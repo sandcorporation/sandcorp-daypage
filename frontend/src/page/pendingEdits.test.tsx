@@ -62,4 +62,29 @@ describe('놓기 전의 편집', () => {
     fire('pointerup')
     expect(moved).not.toHaveBeenCalled()
   })
+
+  // #288 손잡이를 누르고 제 줄 위에 있을 때 장이 바뀌면 셀 것은 없지만, 끌기는 거두어 장이 바뀐 뒤 끌어 놓아도 옮기지 않는다
+  test('목록 순서 끌기는 장이 바뀌면 놓을 자리가 없어도 거두고, 그 뒤에 끌어 놓아도 옮기지 않는다', async () => {
+    const moved = vi.fn()
+    const { result } = renderHook(() => useReorder(moved))
+    const row = (top: number) => ({ getBoundingClientRect: () => ({ top, bottom: top + 20 }) }) as HTMLElement
+    result.current.rowProps('a').ref(row(0))
+    result.current.rowProps('b').ref(row(20))
+    act(() => result.current.handleProps('a').onPointerDown({ button: 0, pointerId: 1, clientY: 10, preventDefault() {} } as never))
+    expect(result.current.rowClass('a')).toBe('dragging')
+    const fire = (type: string, clientY: number) => {
+      const e = new window.MouseEvent(type, { clientY, cancelable: true })
+      Object.defineProperty(e, 'pointerId', { value: 1 })
+      act(() => void window.dispatchEvent(e))
+    }
+    fire('pointermove', 12)
+    expect(takePendingEdits()).toBe(0)
+    // 끄는 줄 표시는 장이 바뀌는 render 뒤에 지운다
+    await act(async () => {})
+    fire('pointermove', 30)
+    fire('pointerup', 30)
+    expect(moved).not.toHaveBeenCalled()
+    expect(result.current.rowClass('a')).toBe(false)
+    expect(result.current.rowClass('b')).toBe(false)
+  })
 })
