@@ -1,22 +1,32 @@
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
+import { formatBarBelow, shiftIntoBounds } from './formatBarPlacement'
 import { resolveFontSize } from './textStyle'
+import { usePageViewTransform } from './viewContext'
+import { displayDeltaToPage } from './viewTransform'
 
 // 누르는 동안 편집기의 선택·포커스를 지킨다.
 const keep = (e: PointerEvent) => e.preventDefault()
 
 const EDGE = 8
 
-/** 요소가 보일 수 있는 가로 범위: 화면과, 넘침을 잘라 내는 조상들이 겹친 영역 */
+/**
+ * 요소가 보일 수 있는 가로 범위: 화면과, 넘침을 잘라 내는 조상들이 겹친 영역.
+ * 지면 보이는 칸에서는 요소의 scroll-margin(떠 있는 도구 막대 몫)만큼 더 비켜선다.
+ */
 function visibleBounds(el: HTMLElement) {
   let left = EDGE
   let right = window.innerWidth - EDGE
+  const style = getComputedStyle(el)
   for (let p = el.parentElement; p; p = p.parentElement) {
     if (getComputedStyle(p).overflowX === 'visible') continue
     const r = p.getBoundingClientRect()
-    left = Math.max(left, r.left + EDGE)
-    right = Math.min(right, r.right - EDGE)
+    const viewport = p.classList.contains('page-viewport')
+    // 세로 스크롤 막대 자리는 뺀다
+    const innerRight = p.clientWidth ? r.left + p.clientLeft + p.clientWidth : r.right
+    left = Math.max(left, r.left + ((viewport && parseFloat(style.scrollMarginLeft)) || EDGE))
+    right = Math.min(right, innerRight - ((viewport && parseFloat(style.scrollMarginRight)) || EDGE))
   }
   return { left, right }
 }
@@ -31,10 +41,8 @@ const MARKS = [
 type Props = {
   editor: Editor
   scale: number
-  /** 상자가 장 위쪽 끝에 붙어 있으면 아래에 띄운다 */
-  below?: boolean
-  /** 상자가 장 오른쪽 끝에 가까우면 오른쪽에 맞춘다 */
-  alignRight?: boolean
+  /** 장 위쪽 끝에서 상자까지(화면 px). 막대 높이보다 좁으면 아래에 띄운다 */
+  boxTop?: number
   /** 노트 색(#rrggbb). 기본 글자 색 뒤에 붙는다 */
   noteColors?: string[]
   /** 상자 기본 글자 크기(px). 작게·크게 비율과 px 조절의 기준 */
@@ -56,8 +64,7 @@ const TEXT_PX_STEP = 2
 export function FormatBar({
   editor,
   scale,
-  below = false,
-  alignRight = false,
+  boxTop = Infinity,
   noteColors = [],
   baseSize = 28,
   autoFocus = false,
@@ -66,6 +73,35 @@ export function FormatBar({
 }: Props) {
   const [colorsOpen, setColorsOpen] = useState(false)
   const barRef = useRef<HTMLDivElement>(null)
+  const view = usePageViewTransform()
+  // 자리는 막대의 실제 크기와 화면 좌표로 정한다(#294): 상자 왼쪽에 맞춰 두고, 보이는 범위를 벗어난 만큼 민다.
+  const place = useRef(() => {})
+  place.current = () => {
+    const el = barRef.current
+    if (!el) return
+    el.classList.toggle('below', formatBarBelow(boxTop, el.offsetHeight))
+    el.style.translate = ''
+    const rect = el.getBoundingClientRect()
+    const dx = shiftIntoBounds(rect, visibleBounds(el))
+    // 세로는 장 밖(잘려 안 보인다)으로 나간 만큼만 민다(90도 돌린 보기에서는 막대가 세로로 선다). 스크롤 몫은 아래의 스크롤해 보이기가 맡는다.
+    const frame = el.closest('.page-frame')?.getBoundingClientRect()
+    const dy = frame ? shiftIntoBounds({ left: rect.top, right: rect.bottom }, { left: frame.top, right: frame.bottom }) : 0
+    if (!dx && !dy) return
+    // translate는 상자(장) 좌표라, 화면에서의 이동을 보기 회전·거울을 거꾸로 거쳐 옮긴다
+    const d = displayDeltaToPage(view, dx, dy, scale)
+    el.style.translate = `${d.dx}px ${d.dy}px`
+  }
+  // 다시 그릴 때(배율·상자 자리)마다, 그리고 지면 스크롤·창 크기가 바뀔 때 다시 놓는다. 아래의 스크롤해 보이기보다 먼저다.
+  useLayoutEffect(() => place.current())
+  useEffect(() => {
+    const onMove = () => place.current()
+    window.addEventListener('scroll', onMove, { capture: true, passive: true })
+    window.addEventListener('resize', onMove)
+    return () => {
+      window.removeEventListener('scroll', onMove, { capture: true })
+      window.removeEventListener('resize', onMove)
+    }
+  }, [])
   // 열 때 아래 칩·보기 칸·아래 막대 등 바닥에 떠 있는 것에 가리지 않게 스크롤해 보인다(비켜설 몫은 CSS scroll-margin).
   // 키보드로 열었으면 첫 단추로 초점을 옮긴다.
   useLayoutEffect(() => {
@@ -97,7 +133,7 @@ export function FormatBar({
     el.style.translate = ''
     const r = el.getBoundingClientRect()
     const b = visibleBounds(el)
-    const dx = r.right > b.right ? Math.max(b.right - r.right, b.left - r.left) : r.left < b.left ? b.left - r.left : 0
+    const dx = shiftIntoBounds(r, b)
     if (dx) el.style.translate = `${dx}px 0`
   }, [colorsOpen, noteColors.length])
   const state = useEditorState({
@@ -133,7 +169,7 @@ export function FormatBar({
   return (
     <div
       ref={barRef}
-      className={`format-bar${below ? ' below' : ''}${alignRight ? ' align-right' : ''}`}
+      className="format-bar"
       role="toolbar"
       aria-label="글자 서식"
       style={{ transform: `scale(${1 / scale})` }}

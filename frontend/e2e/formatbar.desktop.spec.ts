@@ -99,3 +99,46 @@ test('#291 글 상자 안에서 Shift+화살표·Shift+Home은 글 일부를 고
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('hello world')
   expect(await page.locator('.textbox').boundingBox()).toEqual(before)
 })
+
+// #294 폰 터치(390·375·412): 맞추기·작은 배율에서 지면 왼쪽·가운데·오른쪽의 상자에서 연 막대의 단추가 모두 화면 안에 있다.
+/** 막대 단추 가운데 화면(창과 지면 보이는 칸) 밖으로 나간 수 */
+function buttonsOutside(page: Page) {
+  return page.evaluate(() => {
+    const vp = document.querySelector('.page-viewport')!.getBoundingClientRect()
+    const left = Math.max(0, vp.left)
+    const right = Math.min(window.innerWidth, vp.right)
+    return [...document.querySelectorAll('.format-bar button')].filter((b) => {
+      const r = b.getBoundingClientRect()
+      return r.left < left || r.right > right || r.top < 0 || r.bottom > window.innerHeight
+    }).length
+  })
+}
+
+const PHONES = [
+  { width: 390, height: 844 },
+  { width: 375, height: 667 },
+  { width: 412, height: 915 },
+]
+
+for (const viewport of PHONES) {
+  test.describe(`폰 터치 ${viewport.width}`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+    // 상자를 만들 자리: 지면 폭에 대한 비율
+    for (const at of [0.04, 0.4, 0.8]) {
+      test(`#294 ${viewport.width} 맞추기 배율, 지면 ${at} 자리의 상자: 서식 막대 단추가 모두 화면 안`, async ({ page }) => {
+        const saved = await openNote(page)
+        const frame = (await page.locator('.page-frame').boundingBox())!
+        await page.getByRole('button', { name: /^글씨/ }).first().tap()
+        await page.touchscreen.tap(frame.x + frame.width * at, frame.y + frame.height / 3)
+        await page.keyboard.insertText('hello')
+        await expect.poll(() => saved.boxes().length).toBe(1)
+        await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
+        await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
+        await page.screenshot({ path: `test-results/shots-294/${viewport.width}-${at}.png` })
+        expect(await buttonsOutside(page)).toBe(0)
+        expect((await barIsClear(page)).covered).toBe(0)
+      })
+    }
+  })
+}

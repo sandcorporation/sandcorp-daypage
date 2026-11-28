@@ -16,8 +16,6 @@ import { PAN_START_EVENT } from './touchPan'
 import type { EditPreview } from './useEditTools'
 import { TEXT_DRAG_SLOP, usePendingEdit } from './pendingEdits'
 
-/** 서식 막대의 화면 폭(px, 대략). 장 오른쪽 끝에서 잘리지 않게 자리를 정할 때 쓴다. */
-const FORMAT_BAR_WIDTH = 480
 /** '○○ 이어 쓰는 중'이 상자 오른쪽에 들어갈 화면 폭(px, 대략) */
 const EDITING_LABEL_ROOM = 170
 
@@ -342,8 +340,7 @@ function TextBoxView({
       {formatOpen && editor && !readOnly && <FormatBar
           editor={editor}
           scale={scale}
-          below={y * scale < 56}
-          alignRight={x + FORMAT_BAR_WIDTH / scale > PAGE_WIDTH}
+          boxTop={y * scale}
           noteColors={noteColors}
           baseSize={box.fontSize}
           autoFocus={formatOpen === 'keyboard'}

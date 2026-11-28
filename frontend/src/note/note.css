@@ -758,17 +758,11 @@
   top: calc(100% + 6px);
   transform-origin: 0 0;
 }
-.format-bar.align-right {
-  left: auto;
-  right: -2px;
-  transform-origin: 100% 100%;
-}
-.format-bar.below.align-right {
-  transform-origin: 100% 0;
-}
 @media (max-width: 720px) {
   .format-bar {
     flex-wrap: wrap;
+    /* 좁은 상자에 붙어도 상자 폭에 눌려 더 접히지 않는다 */
+    width: max-content;
     max-width: 260px;
     white-space: normal;
   }
