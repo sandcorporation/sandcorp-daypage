@@ -338,6 +338,7 @@ function TextBoxView({
           title="끌어서 옮기기 · 눌러서 서식 · 화살표 키로 한 칸씩"
           style={{ transform: `scale(${1 / scale})` }}
           aria-expanded={formatOpen}
+          data-stays-on-escape=""
           onPointerDown={(e) => startDrag('move', e)}
           onPointerMove={moveDrag}
           onPointerUp={(e) => {

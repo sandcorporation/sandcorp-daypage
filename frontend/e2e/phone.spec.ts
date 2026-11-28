@@ -55,3 +55,21 @@ test('#172 이름 입력칸이 보이고 머리말 팝오버가 화면 안에 �
   }
   expect(await noSideScroll(page)).toBe(true)
 })
+
+// #287 폰의 도구 막대는 가로 스크롤 상자라 그 안의 창은 잘린다. 글꼴 목록은 보이고 탭으로 골라져야 한다.
+for (const width of [375, 390, 412]) {
+  test(`#287 ${width} 폭에서 글꼴 목록이 보이고 탭으로 글꼴이 바뀐다`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await openNote(page)
+    await page.getByRole('button', { name: '글씨', exact: true }).tap()
+    await page.getByRole('button', { name: /^글꼴:/ }).tap()
+    const options = page.getByRole('group', { name: '글꼴' }).getByRole('button')
+    for (const option of await options.all()) expect.soft(await blockedBy(option)).toBe('')
+    await page.screenshot({ path: `test-results/shots-287/font-menu-${width}.png` })
+    const second = options.nth(1)
+    const name = await second.locator('.font-option-name').innerText()
+    await second.tap()
+    await expect(page.getByRole('group', { name: '글꼴' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: `글꼴: ${name}` })).toBeVisible()
+  })
+}

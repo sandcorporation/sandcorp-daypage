@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps } from 'react'
 import { Toolbar } from './Toolbar'
+import { PHONE_QUERY } from '../components/useIsPhone'
 
 type Props = ComponentProps<typeof Toolbar>
 
@@ -531,4 +532,53 @@ test('편집기에 초점이 있으면 열린 글꼴 목록만 Escape를 가로�
   expect(behind).toHaveBeenCalledTimes(1)
   window.removeEventListener('keydown', behind)
   editor.remove()
+})
+
+describe('폰 폭의 글꼴 목록(#287)', () => {
+  const openByKeyboard = async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY }))
+    const props = setup({ showFont: true })
+    const button = screen.getByRole('button', { name: /^글꼴:/ })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    const menu = screen.getByRole('group', { name: '글꼴' })
+    return { props, button, menu, options: within(menu).getAllByRole('button') }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('잘리지 않게 body에 붙이고, 목록 안을 눌러도 닫지 않으며 고를 수 있다', async () => {
+    const { props, menu, options } = await openByKeyboard()
+    expect(menu.parentElement).toBe(document.body)
+    fireEvent.pointerDown(menu)
+    expect(menu).toBeInTheDocument()
+    await userEvent.click(options[1])
+    expect(props.onFont).toHaveBeenCalledTimes(1)
+    expect(menu).not.toBeInTheDocument()
+  })
+
+  test('Tab은 단추에서 목록으로 이어지고, 목록 끝에서 나가면 닫는다', async () => {
+    const { button, menu, options } = await openByKeyboard()
+    for (const option of options) {
+      await userEvent.tab()
+      expect(option).toHaveFocus()
+    }
+    await userEvent.tab({ shift: true })
+    expect(options.at(-2)).toHaveFocus()
+    options[0].focus()
+    await userEvent.tab({ shift: true })
+    expect(button).toHaveFocus()
+    expect(menu).toBeInTheDocument()
+    options.at(-1)!.focus()
+    await userEvent.tab()
+    expect(menu).not.toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  test('목록에 초점이 있을 때 Escape로 닫고 초점을 글꼴 단추에 둔다', async () => {
+    const { button, menu, options } = await openByKeyboard()
+    options[1].focus()
+    await userEvent.keyboard('{Escape}')
+    expect(menu).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
+  })
 })
