@@ -5,6 +5,8 @@ const BOX = { x: 100, y: 100, width: 200, height: 150 }
 
 // 장이 바뀌는 순간 놓지 않은 끌기 → 「저장되지 않은 n개」에 셀지(#278·#280·#288 같은 꼴).
 // 열: 누르기만(SLOP 안) / 끄는 중 줄 위(바뀐 자리) / 끄는 중 줄 사이·빈 자리(제자리) / 놓은 직후(쥔 것 없음)
+// 목록 순서의 「줄 사이」는 끄는 줄 바로 옆 틈이다: 틈은 가까운 줄로 놓아(useReorder rowAt, #295) 그 줄이 제 줄이면 over는 null이다.
+// 남의 줄에 가까운 틈은 「줄 위」 열과 같다.
 type Row = [name: string, press: HeldEdit, overRow: HeldEdit, between: HeldEdit, counts: [boolean, boolean, boolean]]
 
 const TABLE: Row[] = [
@@ -17,7 +19,7 @@ const TABLE: Row[] = [
   ['지우개', { kind: 'erase', hits: 0 }, { kind: 'erase', hits: 2 }, { kind: 'erase', hits: 0 }, [false, true, false]],
   // 손잡이로 누르면 바로 끌기지만 놓을 자리가 없으면(제 줄 위) 놓아도 순서가 그대로다
   ['레이어 순서(손잡이)', { kind: 'reorder', id: 'l2', active: true, over: null }, { kind: 'reorder', id: 'l2', active: true, over: 'base' }, { kind: 'reorder', id: 'l2', active: true, over: null }, [false, true, false]],
-  ['사진 순서(줄)', { kind: 'reorder', id: 'p1', active: false, over: null }, { kind: 'reorder', id: 'p1', active: true, over: 'p2' }, { kind: 'reorder', id: 'p1', active: true, over: 'p1' }, [false, true, false]],
+  ['사진 순서(줄)', { kind: 'reorder', id: 'p1', active: false, over: null }, { kind: 'reorder', id: 'p1', active: true, over: 'p2' }, { kind: 'reorder', id: 'p1', active: true, over: null }, [false, true, false]],
 ]
 
 describe('장 교체 때 놓지 않은 편집', () => {

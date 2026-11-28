@@ -1,4 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
+import * as encoding from 'lib0/encoding'
+import * as syncProtocol from 'y-protocols/sync'
+import * as Y from 'yjs'
 import { nextFrames, openNote, savedStrokes } from './helpers'
 
 // #170 새 페이지 시각: 키보드로 고르는 동안은 저장하지 않고, Enter로만 바꾼다
@@ -163,4 +166,90 @@ test('#288 손잡이를 누른 채 장이 넘어간 뒤 끌어 놓아도 새 장
   await expect(names).toHaveText(['레이어 1'])
   await expect(page.locator('.toast')).not.toHaveText(/저장되지 않았어요/)
   expect(errors).toEqual([])
+})
+
+// 1×1 PNG
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
+
+/** 올린 사진(src) 셋을 장 문서에 붙이는 yjs 갱신(서버와 화면 둘 다에 보낸다) */
+function photosUpdate(srcs: string[]): Buffer {
+  const doc = new Y.Doc()
+  doc.transact(() => {
+    srcs.forEach((src, i) => {
+      const m = new Y.Map<unknown>()
+      for (const [k, v] of Object.entries({ x: 40 + i * 30, y: 40, width: 80, height: 60, src, author: '나', createdAt: i + 1, order: i })) m.set(k, v)
+      doc.getMap('photos').set(`photo${i}`, m)
+    })
+  })
+  const message = encoding.createEncoder()
+  encoding.writeVarUint(message, 0) // MESSAGE_SYNC
+  syncProtocol.writeUpdate(message, Y.encodeStateAsUpdate(doc))
+  return Buffer.from(encoding.toUint8Array(message))
+}
+
+// #295 사진 순서 바꾸기 한 번은 보이는 사진들의 순서를 다시 매기지만, 장이 바뀐 뒤 서버에 닿아 버려져도 1개로 센다(레이어 순서와 같다).
+// 봉인 직후·화면이 바뀌기 전에 놓은 것을 흉내 내려고 그동안 오가는 것을 붙잡아 두었다가 봉인 뒤에 보낸다.
+test('#295 봉인 직후 서버에 닿은 사진 순서 바꾸기 한 번은 저장되지 않은 1개로 센다', async ({ page }) => {
+  const hour = (new Date().getUTCHours() + 9) % 24
+  test.skip(hour === 0, 'KST 0시대에는 지난 봉인 시각을 고를 수 없다')
+  await page.route('**/api/client-config', async (route) => {
+    const res = await route.fetch()
+    await route.fulfill({ response: res, json: { ...((await res.json()) as object), photos: true } })
+  })
+  let hold = false
+  const up: (string | Buffer)[] = []
+  const down: (string | Buffer)[] = []
+  let release = () => {}
+  let seed: (srcs: string[]) => Promise<void> = async () => {}
+  await page.routeWebSocket(/\/ws\/notes\//, (ws) => {
+    const server = ws.connectToServer()
+    let committed: (() => void) | undefined
+    ws.onMessage((m) => (hold ? up.push(m) : server.send(m)))
+    server.onMessage((m) => {
+      // 시드 뒤에 보낸 sync step1의 답(step2)은 시드가 저장된 뒤에 온다(consumers._answer)
+      if (committed && typeof m !== 'string' && m[0] === 0 && m[1] === 1) return void committed()
+      if (hold) down.push(m)
+      else ws.send(m)
+    })
+    // 시드가 앞 장에 저장되기를 기다린다: 기다리지 않으면 순서 바꾸기와 한 저장 묶음이 되어 봉인 전에 받은 것으로 앞 장에 든다
+    seed = (srcs) => {
+      const update = photosUpdate(srcs)
+      server.send(update)
+      ws.send(update)
+      const step1 = encoding.createEncoder()
+      encoding.writeVarUint(step1, 0) // MESSAGE_SYNC
+      syncProtocol.writeSyncStep1(step1, new Y.Doc())
+      const done = new Promise<void>((resolve) => (committed = resolve)).then(() => void (committed = undefined))
+      server.send(Buffer.from(encoding.toUint8Array(step1)))
+      return done
+    }
+    release = () => {
+      hold = false
+      for (const m of up.splice(0)) server.send(m)
+      for (const m of down.splice(0)) ws.send(m)
+    }
+  })
+  await openNote(page)
+  const noteId = new URL(page.url()).pathname.split('/')[2]
+  const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
+  const headers = { 'X-CSRFToken': csrf, Referer: page.url() }
+  const srcs = await Promise.all(
+    [0, 1, 2].map(async () => {
+      const res = await page.context().request.post(`/api/notes/${noteId}/photos`, { data: PNG, headers: { ...headers, 'Content-Type': 'image/png' } })
+      expect(res.ok()).toBe(true)
+      return ((await res.json()) as { id: string }).id
+    }),
+  )
+  await seed(srcs)
+  await page.getByRole('button', { name: '사진', exact: true }).click()
+  const names = page.locator('.photo-panel .layer-name')
+  await expect(names).toHaveText(['사진 3', '사진 2', '사진 1'])
+
+  hold = true
+  // 맨 아래(사진 1)를 한 칸 위로: 사진 1·2의 순서가 함께 바뀐다
+  await page.getByRole('button', { name: '사진 1 순서 바꾸기' }).press('Alt+ArrowUp')
+  await expect(names).toHaveText(['사진 3', '사진 1', '사진 2'])
+  await page.context().request.patch(`/api/notes/${noteId}`, { data: { sealHour: hour }, headers })
+  release()
+  await expect(page.locator('.toast')).toHaveText(/장이 바뀌는 순간 1개는 저장되지 않았어요/)
 })
