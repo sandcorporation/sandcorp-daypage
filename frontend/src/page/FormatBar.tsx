@@ -123,6 +123,7 @@ export function FormatBar({ editor, scale, below = false, alignRight = false, no
           aria-label={`글자 색: ${colorName(state.color)}`}
           title="글자 색"
           aria-expanded={colorsOpen}
+          data-stays-on-escape=""
           onPointerDown={keep}
           onClick={() => setColorsOpen((v) => !v)}
         >
