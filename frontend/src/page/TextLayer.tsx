@@ -13,7 +13,7 @@ import { clampBoxWidth, fitBoxInPage, nudgeBox, removeIfEmpty, shouldRemoveOnBlu
 import type { ToolKind } from './tools'
 import { PAN_START_EVENT } from './touchPan'
 import type { EditPreview } from './useEditTools'
-import { usePendingEdit } from './pendingEdits'
+import { TEXT_DRAG_SLOP, usePendingEdit } from './pendingEdits'
 
 /** 서식 막대의 화면 폭(px, 대략). 장 오른쪽 끝에서 잘리지 않게 자리를 정할 때 쓴다. */
 const FORMAT_BAR_WIDTH = 480
@@ -238,8 +238,7 @@ function TextBoxView({
   usePendingEdit(() => {
     const s = dragStart.current
     dragStart.current = null
-    // 놓을 때처럼 4px 미만은 누른 것이라 잃은 편집이 아니다
-    return !!s && s.moved >= 4
+    return s && { kind: 'text', moved: s.moved }
   })
 
   function startDrag(kind: 'move' | 'resize', e: ReactPointerEvent<HTMLElement>) {
@@ -283,7 +282,7 @@ function TextBoxView({
     const { dx, dy } = pageDeltaOf(view, s.client, s.rect, s.last, frameRect(), scale)
     const moved = Math.max(s.moved, Math.hypot(dx, dy) * scale)
     // 장 위에서 거의 움직이지 않았으면 클릭으로 보고 쓰지 않는다(스크롤로 옮겨진 것도 움직인 것).
-    if (moved < 4) return !!e
+    if (moved < TEXT_DRAG_SLOP) return !!e
     if (s.kind === 'move') {
       const p = snapBoxPosition({ x: s.box.x + dx, y: s.box.y + dy }, s.box.width)
       if (p.x !== s.box.x || p.y !== s.box.y) updateTextBox(doc, box.id, { x: p.x, y: p.y }, origin)

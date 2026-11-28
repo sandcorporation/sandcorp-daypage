@@ -116,3 +116,51 @@ test('#280 획을 끌던 중에 장이 넘어가면 저장되지 않았다고 �
   await page.getByRole('button', { name: '지난 페이지 보기' }).click()
   await expect(page).toHaveURL(new RegExp(`/note/${noteId}/history/\\d{4}-\\d{2}-\\d{2}`))
 })
+
+/** 레이어 둘을 두고 위 줄(레이어 2) 손잡이를 누른 채, 만든 사람의 다른 창에서 새 페이지 시각을 지금으로 바꾼다 */
+async function holdLayerAcrossRoll(page: Page, dragBeforeRoll: boolean) {
+  const hour = (new Date().getUTCHours() + 9) % 24
+  test.skip(hour === 0, 'KST 0시대에는 지난 봉인 시각을 고를 수 없다')
+  await openNote(page)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.getByRole('button', { name: '레이어', exact: true }).click()
+  await page.getByRole('button', { name: '+ 새 레이어' }).click()
+  const names = page.locator('.layer-row .layer-name')
+  await expect(names).toHaveText(['레이어 2', '레이어 1'])
+  const grip = (await page.getByRole('button', { name: '레이어 2 순서 바꾸기' }).boundingBox())!
+  const below = (await page.locator('.layer-row').nth(1).boundingBox())!
+  const x = grip.x + grip.width / 2
+  const target = below.y + below.height - 4
+  await page.mouse.move(x, grip.y + grip.height / 2)
+  await page.mouse.down()
+  if (dragBeforeRoll) await page.mouse.move(x, target, { steps: 4 })
+
+  const noteId = new URL(page.url()).pathname.split('/')[2]
+  const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
+  await page.context().request.patch(`/api/notes/${noteId}`, { data: { sealHour: hour }, headers: { 'X-CSRFToken': csrf, Referer: page.url() } })
+  await expect(names).toHaveText(['레이어 1'])
+  return { names, errors, x, target }
+}
+
+// #288 레이어 순서를 손잡이로 끄는 중에 장이 넘어가면 그 순서는 어느 장에도 남지 않고 저장 안 됨으로 센다
+test('#288 레이어 순서를 끌던 중에 장이 넘어가면 저장되지 않았다고 알리고 늦게 놓아도 새 장에 쓰지 않는다', async ({ page }) => {
+  const { names, errors } = await holdLayerAcrossRoll(page, true)
+  await expect(page.locator('.toast')).toHaveText(/장이 바뀌는 순간 1개는 저장되지 않았어요/)
+  await page.mouse.up()
+  await expect(names).toHaveText(['레이어 1'])
+  await expect(page.locator('.layer-row.dragging, .layer-row.drop-above, .layer-row.drop-below')).toHaveCount(0)
+  expect(errors).toEqual([])
+})
+
+// #288 손잡이만 누른 채(놓을 자리 없음) 장이 넘어가면 셀 것은 없고, 그 뒤에 끌어 놓아도 옛 순서를 새 장에 쓰지 않는다
+test('#288 손잡이를 누른 채 장이 넘어간 뒤 끌어 놓아도 새 장의 레이어는 그대로다', async ({ page }) => {
+  const { names, errors, x, target } = await holdLayerAcrossRoll(page, false)
+  await expect(page.locator('.toast')).toHaveText(/새 페이지가 열렸어요/)
+  await expect(page.locator('.layer-row.dragging')).toHaveCount(0)
+  await page.mouse.move(x, target + 40, { steps: 4 })
+  await page.mouse.up()
+  await expect(names).toHaveText(['레이어 1'])
+  await expect(page.locator('.toast')).not.toHaveText(/저장되지 않았어요/)
+  expect(errors).toEqual([])
+})

@@ -97,7 +97,8 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
   const { node: announced, announce } = useAnnouncer()
   function move(id: string, to: number) {
     const from = indexOf(id)
-    if (to < 0 || to >= layers.length || to === from) return
+    // 이 장에 없는 줄(장이 바뀌기 전에 잡은 것)은 옮기지 않는다
+    if (from < 0 || to < 0 || to >= layers.length || to === from) return
     moveLayer(doc, id, to, origin)
     announce(`${layers[from].name} 순서를 바꿨어요`)
   }

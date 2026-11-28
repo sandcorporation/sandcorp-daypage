@@ -53,7 +53,8 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
   const { node: announced, announce } = useAnnouncer()
   function move(id: string, to: number) {
     const from = indexOf(id)
-    if (to < 0 || to >= photos.length || to === from) return
+    // 이 장에 없는 줄(장이 바뀌기 전에 잡은 것)은 옮기지 않는다
+    if (from < 0 || to < 0 || to >= photos.length || to === from) return
     movePhoto(doc, id, to, origin)
     announce(`${label.get(id) ?? '사진'} 순서를 바꿨어요`)
   }
