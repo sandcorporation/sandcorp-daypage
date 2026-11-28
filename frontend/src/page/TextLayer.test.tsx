@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as Y from 'yjs'
+import { hasOpenLayer } from '../components/openLayer'
 import { textboxesMap } from './doc'
 import { TextLayer } from './TextLayer'
 import { createTextBoxAt } from './textbox'
@@ -121,6 +122,18 @@ describe('선택 도구로 섞어 고르기', () => {
 })
 
 describe('서식 막대 키보드·읽기 전용(#291)', () => {
+  beforeEach(() => {
+    // jsdom에는 ResizeObserver가 없다(편집 중 넘침 맞추기가 쓴다)
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
   function mount(readOnly: boolean) {
     const doc = new Y.Doc()
     const id = createTextBoxAt(doc, { x: 300, y: 400 }, { color: '#000', author: '나' })
@@ -161,6 +174,18 @@ describe('서식 막대 키보드·읽기 전용(#291)', () => {
     await userEvent.keyboard('{Escape}')
     expect(screen.queryByRole('toolbar', { name: '글자 서식' })).not.toBeInTheDocument()
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '글 상자' }))
+  })
+
+  test('열린 서식 막대는 Esc가 먼저 닫을 것으로 잡히고, 초점이 막대 밖으로 나가면 닫힌다', async () => {
+    mount(false)
+    const outside = document.body.appendChild(document.createElement('button'))
+    screen.getByRole('button', { name: /글 상자 옮기기/ }).focus()
+    await userEvent.keyboard('{Enter}')
+    expect(hasOpenLayer()).toBe(true)
+    act(() => outside.focus())
+    expect(screen.queryByRole('toolbar', { name: '글자 서식' })).not.toBeInTheDocument()
+    expect(hasOpenLayer()).toBe(false)
+    outside.remove()
   })
 
   test('읽기 전용 글 상자는 aria-readonly="true"', () => {

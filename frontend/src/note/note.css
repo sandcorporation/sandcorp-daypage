@@ -931,6 +931,11 @@
 .note-screen .page-viewport:has(.curve-bar) {
   --cover-curve: calc(var(--note-curve-h) + 8px);
 }
+/* 서식 막대를 열면 떠 있는 것(바닥 칩·보기 칸·막대) 밖으로 스크롤해 보인다(#291). 비켜설 몫은 위 여백과 같다. */
+.note-screen .format-bar {
+  scroll-margin: calc(8px + var(--cover-top, 0px)) calc(8px + var(--cover-right, 0px))
+    calc(var(--note-floor) + var(--cover-bottom, 0px) + var(--cover-curve, 0px) + 8px) calc(8px + var(--cover-left, 0px));
+}
 
 /* 알림은 바닥에 떠 있는 것을 가리지 않는다(#282): 아래 칩·보기 칸 위, 곡선 막대나 아래 도구 막대가 있으면 그 위.
    아래 도구 막대 몫은 막대가 아래에 놓이는 폭·모드에서만 더한다(막대 자리 규칙 옆). */

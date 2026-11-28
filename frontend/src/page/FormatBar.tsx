@@ -1,5 +1,5 @@
 import { useEditorState, type Editor } from '@tiptap/react'
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
 import { resolveFontSize } from './textStyle'
 
@@ -39,6 +39,12 @@ type Props = {
   noteColors?: string[]
   /** 상자 기본 글자 크기(px). 작게·크게 비율과 px 조절의 기준 */
   baseSize?: number
+  /** 키보드로 열었으면 첫 단추로 초점을 옮긴다 */
+  autoFocus?: boolean
+  /** Esc: 막대를 닫는다(글 상자로 초점을 돌리는 것은 부르는 쪽) */
+  onClose?: () => void
+  /** 초점이 막대 밖으로 나갔다. 새 초점 자리(없으면 null) */
+  onFocusOut?: (to: EventTarget | null) => void
 }
 
 /** 글자 크기를 px로 정할 때의 범위와 한 번에 바꾸는 양 */
@@ -47,8 +53,42 @@ const TEXT_PX_MAX = 72
 const TEXT_PX_STEP = 2
 
 /** 편집 중인 글 상자 위에 뜨는 서식 막대. 장 레이어의 축소를 거꾸로 키워 화면에서 일정한 크기로 보인다. */
-export function FormatBar({ editor, scale, below = false, alignRight = false, noteColors = [], baseSize = 28 }: Props) {
+export function FormatBar({
+  editor,
+  scale,
+  below = false,
+  alignRight = false,
+  noteColors = [],
+  baseSize = 28,
+  autoFocus = false,
+  onClose,
+  onFocusOut,
+}: Props) {
   const [colorsOpen, setColorsOpen] = useState(false)
+  const barRef = useRef<HTMLDivElement>(null)
+  // 열 때 아래 칩·보기 칸·아래 막대 등 바닥에 떠 있는 것에 가리지 않게 스크롤해 보인다(비켜설 몫은 CSS scroll-margin).
+  // 키보드로 열었으면 첫 단추로 초점을 옮긴다.
+  useLayoutEffect(() => {
+    const el = barRef.current
+    if (!el) return
+    el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    if (autoFocus) el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
+    // 여는 순간만
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // 열려 있는 동안 Esc는 막대를 닫는다(초점이 편집기에 있어도). 캡처에서 전파를 끊어 집중 모드 나가기 등까지 가지 않게 한다.
+  const close = useRef(onClose)
+  close.current = onClose
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || !close.current) return
+      e.preventDefault()
+      e.stopPropagation()
+      close.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
   const colorsRef = useRef<HTMLSpanElement>(null)
   // 펼친 색 줄이 보이는 범위 밖으로 나가면 안쪽으로 민다(넓으면 왼쪽 끝을 맞춘다).
   useLayoutEffect(() => {
@@ -92,10 +132,14 @@ export function FormatBar({ editor, scale, below = false, alignRight = false, no
 
   return (
     <div
+      ref={barRef}
       className={`format-bar${below ? ' below' : ''}${alignRight ? ' align-right' : ''}`}
       role="toolbar"
       aria-label="글자 서식"
       style={{ transform: `scale(${1 / scale})` }}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) onFocusOut?.(e.relatedTarget)
+      }}
       onPointerDown={(e) => {
         keep(e)
         e.stopPropagation()

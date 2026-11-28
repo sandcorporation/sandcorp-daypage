@@ -1,3 +1,4 @@
+import { Selection } from '@tiptap/pm/state'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import * as Y from 'yjs'
@@ -202,11 +203,14 @@ function TextBoxView({
 
   function toggleFormat(via: 'pointer' | 'keyboard') {
     if (!editor || readOnly) return
-    setFormatOpen((open) => {
-      // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다.
-      if (!open && !editor.isFocused) editor.commands.focus('end')
-      return open ? false : via
-    })
+    if (formatOpen) return setFormatOpen(false)
+    // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다(글 끝에서).
+    // commands.focus는 한 프레임 늦게 초점을 가져가 키보드로 연 막대의 초점을 빼앗으므로 바로 준다.
+    if (!editor.isFocused) {
+      editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)))
+      editor.view.focus()
+    }
+    setFormatOpen(via)
   }
   const x = (drag?.x ?? box.x) + offset.dx
   const y = (drag?.y ?? box.y) + offset.dy
@@ -345,7 +349,7 @@ function TextBoxView({
           autoFocus={formatOpen === 'keyboard'}
           onClose={() => {
             setFormatOpen(false)
-            editor.commands.focus()
+            editor.view.focus()
           }}
           onFocusOut={(to) => {
             // 막대에서 편집기로 돌아가면 편집 중 그대로, 그 밖으로 나가면 편집을 마친다
@@ -360,8 +364,7 @@ function TextBoxView({
           aria-label="글 상자 옮기기·서식 (끌어서 옮기기, 눌러서 서식)"
           title="끌어서 옮기기 · 눌러서 서식 · 화살표 키로 한 칸씩"
           style={{ transform: `scale(${1 / scale})` }}
-          aria-expanded={formatOpen}
-          data-stays-on-escape=""
+          aria-expanded={!!formatOpen}
           onPointerDown={(e) => startDrag('move', e)}
           onPointerMove={moveDrag}
           onPointerUp={(e) => {
