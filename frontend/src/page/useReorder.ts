@@ -6,6 +6,21 @@ const IDLE = { dragging: null, over: null, above: false }
 /** 줄을 끌기로 보기 전에 이만큼(px) 움직여야 한다(그보다 적으면 누르기) */
 export const REORDER_SLOP = 6
 
+type Row = { id: string; top: number; bottom: number }
+
+/**
+ * 끄는 손가락 높이(y)에서 놓을 줄. 줄 위면 그 줄, 줄 사이 틈이면 틈의 위·아래 절반으로 가까운 줄,
+ * 목록 위 밖이면 첫 줄, 아래 밖이면 끝 줄. rows는 위에서 아래 순서.
+ */
+export function rowAt(rows: readonly Row[], y: number): Row | undefined {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    if (y < r.top) return i === 0 || y >= (rows[i - 1].bottom + r.top) / 2 ? r : rows[i - 1]
+    if (y < r.bottom) return r
+  }
+  return rows[rows.length - 1]
+}
+
 type Drag = {
   id: string
   pointerId: number
@@ -14,7 +29,7 @@ type Drag = {
   active: boolean
   fromHandle: boolean
   /** 끌기를 시작할 때 잰 줄들의 세로 자리(보이는 순서) */
-  rows: { id: string; top: number; bottom: number }[]
+  rows: Row[]
   over: string | null
 }
 
@@ -64,11 +79,7 @@ export function useReorder(onReorder: (from: string, to: string) => void) {
         d.active = true
       }
       ev.preventDefault()
-      const first = d.rows[0]
-      const last = d.rows[d.rows.length - 1]
-      const hit =
-        d.rows.find((r) => ev.clientY >= r.top && ev.clientY < r.bottom) ??
-        (first && ev.clientY < first.top ? first : last)
+      const hit = rowAt(d.rows, ev.clientY)
       const over = hit && hit.id !== d.id ? hit.id : null
       d.over = over
       const at = (rid: string | null) => d.rows.findIndex((r) => r.id === rid)

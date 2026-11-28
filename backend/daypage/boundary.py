@@ -112,8 +112,16 @@ def origin_of(kind: Kind, key: str, old: frozenset[str], carried: set[str]) -> O
     return Origin.NEW
 
 
-def lost_group(kind: Kind, map_name: str, key: str) -> tuple[str, str]:
-    """버린 편집을 셀 단위. 한 획을 지우개로 자른 조각들과 원래 획 지우기는 하나로, 레이어 하나의 필드들도 하나로 센다."""
+# 사진 겹침 순서는 순서 바꾸기 한 번이 보이는 사진들의 order를 다시 매긴다(frontend/src/page/photos.ts movePhoto)
+PHOTO_ORDER = "order"
+WHOLE = "*"  # 항목째(만들기·지우기) 또는 그 안 깊은 곳(글 상자 내용)을 바꾼 편집
+
+
+def lost_group(kind: Kind, map_name: str, key: str, fields: frozenset[str] = frozenset({WHOLE})) -> tuple[str, str]:
+    """버린 편집을 셀 단위. 한 획을 지우개로 자른 조각들과 원래 획 지우기는 하나로, 레이어 하나의 필드들도 하나로,
+    한 갱신 안에서 사진 order만 바꾼 것들(순서 바꾸기 한 번)도 하나로 센다. fields는 그 항목에서 바꾼 필드."""
+    if kind is Kind.PHOTO and fields == {PHOTO_ORDER}:
+        return map_name, PHOTO_ORDER
     if kind is Kind.STROKE:
         return map_name, piece_prefix(key)
     if kind is Kind.OTHER:
@@ -167,22 +175,28 @@ class LateEdits:
         return doc
 
 
-def touched(doc: Doc, update: bytes) -> list[tuple[str, str]]:
-    """update를 doc에 더하고, 그 편집이 건드린 (맵 이름, 맵 키)를 돌려준다(새로 만든 것·고친 것·지운 것)."""
+def touched(doc: Doc, update: bytes) -> dict[tuple[str, str], frozenset[str]]:
+    """update를 doc에 더하고, 그 편집이 건드린 (맵 이름, 맵 키)와 그 항목에서 바꾼 필드를 돌려준다(새로 만든 것·고친 것·
+    지운 것). 항목째 바꾸었거나 필드보다 깊은 곳을 바꾸었으면 필드에 WHOLE이 든다."""
     # 늘 쓰는 맵은 처음 쓰는 갱신이어도 지켜본다. 그 밖의 맵(레이어 등)은 문서에 이미 있으면 지켜보고, 이 갱신이 처음
     # 만든 것이면 더한 뒤 그 안의 키를 모두 건드린 것으로 본다.
     names = list(dict.fromkeys([*CARRYABLE, *(n for n in doc.keys() if n not in IGNORED)]))
-    seen: dict[tuple[str, str], None] = {}
+    seen: dict[tuple[str, str], set[str]] = {}
 
     def watcher(name: str):
         def on_events(events) -> None:
             for event in events:
                 path = list(getattr(event, "path", []))
                 if path:
-                    seen[(name, str(path[0]))] = None
+                    fields = seen.setdefault((name, str(path[0])), set())
+                    keys = getattr(event, "keys", None) if len(path) == 1 else None
+                    if keys:
+                        fields.update(str(k) for k in keys)
+                    else:
+                        fields.add(WHOLE)
                 else:
                     for key in getattr(event, "keys", {}):
-                        seen[(name, str(key))] = None
+                        seen.setdefault((name, str(key)), set()).add(WHOLE)
 
         return on_events
 
@@ -198,8 +212,8 @@ def touched(doc: Doc, update: bytes) -> list[tuple[str, str]]:
     for name in doc.keys():
         if name not in names and name not in IGNORED:
             for key in doc.get(name, type=Map).keys():
-                seen[(name, str(key))] = None
-    return list(seen)
+                seen.setdefault((name, str(key)), set()).add(WHOLE)
+    return {k: frozenset(v) for k, v in seen.items()}
 
 
 def copy_value(target: Map, key: str, value) -> None:
@@ -256,14 +270,14 @@ def route_late(
     moved: list[tuple[str, str]] = []
     lost: set[tuple[str, str]] = set()
     photo_src: set[str] = set()
-    for name, key in touched(late, update):
+    for (name, key), fields in touched(late, update).items():
         kind = KIND_OF_MAP.get(name, Kind.OTHER)
         old = ledger.old.get(name, frozenset())
         carried = ledger.carried.setdefault(name, set())
         origin = origin_of(kind, key, old, carried)
         dest = destination(kind, origin, received_at, opened_at, due_at, sealed_at)
         if dest is Destination.DROP:
-            lost.add(lost_group(kind, name, key))
+            lost.add(lost_group(kind, name, key, fields))
             continue
         if dest is Destination.OLD_PAGE:
             # 부르는 쪽이 is_open으로 먼저 걸러 앞 장에 넣는다: 여기 오지 않는다

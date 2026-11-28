@@ -26,4 +26,12 @@ with psycopg.connect(
         c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
 PY
 uv run python manage.py migrate --noinput >/dev/null
-exec uv run uvicorn config.asgi:application --port "${E2E_BACKEND_PORT:-8010}"
+# 사진 저장소는 프로세스 안의 메모리 저장소로 둔다(사진을 올리는 시험이 실제 Photo 행을 만든다, #295).
+# client-config의 photos는 그대로 꺼져 있어 사진을 쓰는 시험만 client-config를 바꿔 켠다.
+exec uv run python -c '
+import os, uvicorn
+from config.asgi import application
+from daypage import photos
+photos.set_store(photos.MemoryStore())
+uvicorn.run(application, port=int(os.environ.get("E2E_BACKEND_PORT", "8010")))
+'

@@ -194,6 +194,40 @@ def test_ledger_moves_new_things_and_counts_edits_to_old_ones():
     assert str(content) == "<paragraph><bold>봉인 직전 상자</bold></paragraph>"
 
 
+def photo(created: int, order: int | None = None) -> Map:
+    fields = {"src": f"{created:032d}", "createdAt": created, "x": 0, "y": 0, "width": 10, "height": 10}
+    return Map(fields if order is None else {**fields, "order": order})
+
+
+def test_one_photo_reorder_after_the_page_closed_counts_once():
+    """(#295) 사진 순서 바꾸기 한 번은 보이는 사진들의 order를 다시 매긴다: 버린 편집 1개(레이어 순서와 같다)."""
+    c = Client()
+    for i in range(3):
+        c.edit(lambda i=i: c.photos.update({f"p{i}": photo(i, i)}))
+    c.edit(lambda: c.layers.update({"L1/order": 1, "L2/order": 2}))
+    ledger = boundary.LateEdits()
+    ledger.start(c.doc.get_update())
+
+    def reorder():
+        # 맨 위(p2)를 맨 아래로: 셋 모두 order가 바뀐다(movePhoto)
+        for key, order in (("p2", 0), ("p0", 1), ("p1", 2)):
+            c.photos[key]["order"] = order
+
+    routed, _ = take(ledger, c.edit(reorder))
+    assert routed.lost == 1
+    routed, _ = take(ledger, c.edit(lambda: c.layers.update({"L2/order": 0.5})))
+    assert routed.lost == 1
+
+    # 순서가 아닌 편집은 사진마다 센다: 순서 바꾸기와 다른 사진 옮기기가 한 갱신에 오면 둘
+    def reorder_and_move():
+        c.photos["p0"]["order"] = 0
+        c.photos["p2"]["order"] = 1
+        c.photos["p1"]["x"] = 40
+
+    routed, _ = take(ledger, c.edit(reorder_and_move))
+    assert routed.lost == 2
+
+
 def test_ledger_follows_later_edits_to_a_carried_stroke():
     """(2) 옮긴 획을 바로 자르거나 옮기면 새 장에서도 그대로 된다(원래 획과 조각이 겹치지 않는다)."""
     c = Client()
