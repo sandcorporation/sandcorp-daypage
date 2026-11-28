@@ -106,8 +106,8 @@ function TextBoxView({
   const picked = tool === 'select' && !!selectedTexts?.includes(box.id)
   const fragment = textBoxContent(doc, box.id)
   const [focused, setFocused] = useState(false)
-  // 서식 막대는 옮기기 손잡이를 (끌지 않고) 눌렀을 때만 연다.
-  const [formatOpen, setFormatOpen] = useState(false)
+  // 서식 막대는 옮기기 손잡이를 (끌지 않고) 눌렀을 때만 연다. 키보드로 열었으면 막대 첫 단추로 초점을 옮긴다.
+  const [formatOpen, setFormatOpen] = useState<false | 'pointer' | 'keyboard'>(false)
   const [drag, setDrag] = useState<{ x: number; y: number; width: number } | null>(null)
   // 편집기 콜백은 처음 만들 때 고정되므로 최신 값은 ref로 읽는다.
   const latest = useRef({ me, othersEditing: false })
@@ -136,25 +136,39 @@ function TextBoxView({
           class: 'textbox-editor',
           'aria-label': '글 상자',
           spellcheck: 'false',
+          // 기록(지난 장)의 상자는 편집 칸이 아니라 읽기 전용으로 읽힌다
+          ...(readOnly ? { 'aria-readonly': 'true' } : {}),
         },
       },
       onFocus: () => {
         setFocused(true)
         onEditing(box.id)
       },
-      onBlur: () => {
-        setFocused(false)
-        setFormatOpen(false)
-        onEditing(null)
-        // 내가 만든 빈 상자이고 다른 사람이 쓰고 있지 않으면 지운다.
-        window.setTimeout(() => {
-          const { me: mine, othersEditing } = latest.current
-          if (shouldRemoveOnBlur(doc, box.id, mine, othersEditing)) removeIfEmpty(doc, box.id, origin)
-        }, 0)
+      onBlur: ({ event }) => {
+        // 초점이 이 상자의 서식 막대로 가면 편집은 이어진다(키보드로 막대를 쓰는 동안)
+        if (inFormatBar(event.relatedTarget)) return
+        leaveEditing()
       },
     },
     [fragment, readOnly],
   )
+
+  function inFormatBar(target: EventTarget | null) {
+    const bar = rootRef.current?.querySelector('.format-bar')
+    return !!bar && target instanceof Node && bar.contains(target)
+  }
+
+  /** 편집기와 서식 막대 밖으로 초점이 나갔다: 편집을 마친다. */
+  function leaveEditing() {
+    setFocused(false)
+    setFormatOpen(false)
+    onEditing(null)
+    // 내가 만든 빈 상자이고 다른 사람이 쓰고 있지 않으면 지운다.
+    window.setTimeout(() => {
+      const { me: mine, othersEditing } = latest.current
+      if (shouldRemoveOnBlur(doc, box.id, mine, othersEditing)) removeIfEmpty(doc, box.id, origin)
+    }, 0)
+  }
 
   useEffect(() => {
     if (editor && focusId === box.id) {
@@ -186,12 +200,12 @@ function TextBoxView({
     if (!interactive) setFormatOpen(false)
   }, [interactive])
 
-  function toggleFormat() {
+  function toggleFormat(via: 'pointer' | 'keyboard') {
     if (!editor || readOnly) return
     setFormatOpen((open) => {
       // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다.
       if (!open && !editor.isFocused) editor.commands.focus('end')
-      return !open
+      return open ? false : via
     })
   }
   const x = (drag?.x ?? box.x) + offset.dx
@@ -329,6 +343,15 @@ function TextBoxView({
           alignRight={x + FORMAT_BAR_WIDTH / scale > PAGE_WIDTH}
           noteColors={noteColors}
           baseSize={box.fontSize}
+          autoFocus={formatOpen === 'keyboard'}
+          onClose={() => {
+            setFormatOpen(false)
+            editor.commands.focus()
+          }}
+          onFocusOut={(to) => {
+            // 막대에서 편집기로 돌아가면 편집 중 그대로, 그 밖으로 나가면 편집을 마친다
+            if (!(to instanceof Node && editor.view.dom.contains(to))) leaveEditing()
+          }}
         />}
       {interactive && (
         <button
@@ -342,12 +365,12 @@ function TextBoxView({
           onPointerDown={(e) => startDrag('move', e)}
           onPointerMove={moveDrag}
           onPointerUp={(e) => {
-            if (endDrag(e)) toggleFormat()
+            if (endDrag(e)) toggleFormat('pointer')
           }}
           onPointerCancel={cancelDrag}
           onClick={(e) => {
             // 키보드(Enter·Space)로 누른 경우. 마우스·터치는 pointerup에서 처리한다.
-            if (e.detail === 0) toggleFormat()
+            if (e.detail === 0) toggleFormat('keyboard')
           }}
           onKeyDown={(e) => {
             const next = nudgeBox(box, e.key)

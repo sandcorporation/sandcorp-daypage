@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import * as Y from 'yjs'
 import { textboxesMap } from './doc'
 import { TextLayer } from './TextLayer'
@@ -116,5 +117,71 @@ describe('선택 도구로 섞어 고르기', () => {
     expect(el().style.left).toBe(left)
     rerender(<TextLayer {...props} selectedTexts={[id]} />)
     expect(el().classList.contains('is-picked')).toBe(true)
+  })
+})
+
+describe('서식 막대 키보드·읽기 전용(#291)', () => {
+  function mount(readOnly: boolean) {
+    const doc = new Y.Doc()
+    const id = createTextBoxAt(doc, { x: 300, y: 400 }, { color: '#000', author: '나' })
+    render(
+      <div className="page-frame">
+        <TextLayer
+          doc={doc}
+          tool="text"
+          scale={1}
+          readOnly={readOnly}
+          origin="me"
+          focusId={null}
+          onFocusHandled={() => {}}
+          onEditing={() => {}}
+          editors={new Map()}
+          me="나"
+        />
+      </div>,
+    )
+    const pos = () => {
+      const m = textboxesMap(doc).get(id)!
+      return { x: m.get('x') as number, y: m.get('y') as number }
+    }
+    return { pos }
+  }
+
+  test('키보드(Enter)로 서식 막대를 열면 막대 첫 단추로 초점이 가고, Esc로 닫으면 글 상자로 돌아온다', async () => {
+    mount(false)
+    const grip = screen.getByRole('button', { name: /글 상자 옮기기/ })
+    grip.focus()
+    await userEvent.keyboard('{Enter}')
+    const bar = screen.getByRole('toolbar', { name: '글자 서식' })
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '굵게' }))
+    // 막대 안에서 Tab으로 다음 단추로 간다(막대가 닫히지 않는다)
+    await userEvent.tab()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '기울임' }))
+    expect(bar).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(screen.queryByRole('toolbar', { name: '글자 서식' })).not.toBeInTheDocument()
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: '글 상자' }))
+  })
+
+  test('읽기 전용 글 상자는 aria-readonly="true"', () => {
+    mount(true)
+    expect(screen.getByRole('textbox', { name: '글 상자' })).toHaveAttribute('aria-readonly', 'true')
+  })
+
+  test('편집할 수 있는 글 상자에는 aria-readonly가 없다', () => {
+    mount(false)
+    expect(screen.getByRole('textbox', { name: '글 상자' })).not.toHaveAttribute('aria-readonly')
+  })
+
+  test('편집기 안의 Shift+화살표·Shift+End는 상자 옮기기가 가로채지 않는다', () => {
+    const { pos } = mount(false)
+    const start = pos()
+    const editor = screen.getByRole('textbox', { name: '글 상자' })
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'End']) {
+      const ev = new KeyboardEvent('keydown', { key, shiftKey: true, bubbles: true, cancelable: true })
+      editor.dispatchEvent(ev)
+      expect(ev.defaultPrevented).toBe(false)
+    }
+    expect(pos()).toEqual(start)
   })
 })
