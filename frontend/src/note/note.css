@@ -691,12 +691,10 @@
   color: var(--muted-2);
   white-space: nowrap;
 }
-@media (max-width: 720px) {
-  .font-menu {
-    left: auto;
-    right: 0;
-    top: calc(100% + 8px);
-  }
+/* 폰 폭: body에 붙이고 위치(top·left)는 FontPicker가 단추 좌표로 정한다 */
+.font-menu-floating {
+  position: fixed;
+  z-index: 45;
 }
 
 /* 서식 막대 */

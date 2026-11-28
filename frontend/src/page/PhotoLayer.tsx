@@ -199,7 +199,7 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   usePendingEdit(() => {
     const held = start.current !== null
     start.current = null
-    return held && !!drag && (drag.x !== photo.x || drag.y !== photo.y || drag.width !== photo.width || drag.height !== photo.height)
+    return held ? { kind: 'photo', from: photo, to: drag } : null
   })
 
   function begin(kind: 'move' | 'resize', e: ReactPointerEvent<HTMLElement>) {

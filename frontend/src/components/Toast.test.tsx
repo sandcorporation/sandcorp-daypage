@@ -1,5 +1,6 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { FontPicker } from '../page/FontPicker'
 import { useToast } from './Toast'
 
 test('버튼 달린 알림: 누르면 할 일을 부르고 알림을 닫는다', () => {
@@ -146,4 +147,98 @@ test('짧은 알림이 keep 알림을 덮었다가 끝나면 keep 알림이 단�
   } finally {
     vi.useRealTimers()
   }
+})
+
+/** 종이(초점을 대신 받을 자리)와 글꼴 목록이 있는, <main> 없는 노트 화면 자리 */
+function NoteHarness() {
+  const { toast, show } = useToast()
+  return (
+    <div>
+      <button type="button" onClick={() => show('새 페이지가 열렸어요', { label: '지난 페이지 보기', onClick: () => {} }, 'rolled')}>
+        넘기기
+      </button>
+      <button type="button" onClick={() => show('되돌릴 것이 없어요.')}>
+        짧게
+      </button>
+      <button type="button" onClick={() => show('획 1개를 지웠어요.', { label: '되돌리기', onClick: () => {} })}>
+        지우기
+      </button>
+      <FontPicker font="gothic" onFont={() => {}} />
+      <div aria-label="종이" role="region" data-focus-fallback="" />
+      {toast}
+    </div>
+  )
+}
+
+test.each(['알림 닫기', '지난 페이지 보기'])('「%s」에 초점이 있을 때 짧은 알림이 덮으면 초점은 오기 전 자리로 간다(#286)', (name) => {
+  render(<NoteHarness />)
+  press('넘기기')
+  const from = screen.getByRole('button', { name: '넘기기' })
+  act(() => from.focus())
+  act(() => screen.getByRole('button', { name }).focus())
+  // 단축키가 띄우는 알림처럼 초점을 옮기지 않고 덮는다
+  press('짧게')
+  expect(from).toHaveFocus()
+})
+
+test('덮는 알림에도 단추가 있으면 초점 있던 단추를 다른 일의 단추로 바꿔 쓰지 않는다(#286)', () => {
+  render(<NoteHarness />)
+  press('넘기기')
+  act(() => screen.getByRole('button', { name: '지난 페이지 보기' }).focus())
+  press('지우기')
+  expect(screen.getByRole('button', { name: '되돌리기' })).not.toHaveFocus()
+  expect(screen.getByRole('region', { name: '종이' })).toHaveFocus()
+})
+
+test('돌아갈 자리를 모르면 알림이 시간 끝에 사라질 때 초점은 종이로 간다(#286)', () => {
+  vi.useFakeTimers()
+  try {
+    render(<NoteHarness />)
+    press('지우기')
+    act(() => screen.getByRole('button', { name: '되돌리기' }).focus())
+    act(() => void vi.advanceTimersByTime(6_100))
+    expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull()
+    expect(screen.getByRole('region', { name: '종이' })).toHaveFocus()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('글꼴 목록이 열려 있으면 Escape 한 번은 목록만 닫고 keep 알림은 남는다(#286)', async () => {
+  render(<NoteHarness />)
+  press('넘기기')
+  await userEvent.click(screen.getByRole('button', { name: /^글꼴:/ }))
+  expect(screen.getByRole('group', { name: '글꼴' })).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: '글꼴' })).toBeNull()
+  expect(screen.getByRole('status')).toHaveTextContent('새 페이지가 열렸어요')
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+})
+
+test('Escape로 닫히지 않는 펼침(글자 서식 줄)은 keep 알림의 Escape를 막지 않는다(#286)', async () => {
+  render(
+    <>
+      <button type="button" aria-expanded="true" data-stays-on-escape="">
+        서식
+      </button>
+      <NoteHarness />
+    </>,
+  )
+  press('넘기기')
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+})
+
+test.each(['클릭', 'Enter'])('빈 곳에서 온 초점은 ×를 %s로 눌러 닫으면 종이로 간다(#286)', async (how) => {
+  render(<NoteHarness />)
+  press('넘기기')
+  const close = screen.getByRole('button', { name: '알림 닫기' })
+  if (how === '클릭') await userEvent.click(close)
+  else {
+    act(() => close.focus())
+    await userEvent.keyboard('{Enter}')
+  }
+  expect(screen.getByRole('status')).toBeEmptyDOMElement()
+  expect(screen.getByRole('region', { name: '종이' })).toHaveFocus()
 })
