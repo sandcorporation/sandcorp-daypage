@@ -15,14 +15,35 @@ export function FontPicker({ font, onFont }: Props) {
 
   useEffect(() => {
     if (!open) return
-    return onOutsidePress(
+    // 열려 있는 동안만 Escape를 가로챈다. 캡처에서 전파를 끊어 같은 키가 뒤의 처리(곡선 취소·집중 모드 나가기)까지 가지 않게 한다.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return
+      e.preventDefault()
+      e.stopPropagation()
+      // 편집기에 남은 초점은 옮기지 않는다
+      if (ref.current?.contains(document.activeElement)) buttonRef.current?.focus()
+      setOpen(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    const offPress = onOutsidePress(
       (t) => ref.current?.contains(t) ?? false,
       () => setOpen(false),
     )
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      offPress()
+    }
   }, [open])
 
   return (
-    <div className="font-picker" ref={ref}>
+    <div
+      className="font-picker"
+      ref={ref}
+      onBlur={(e) => {
+        // Tab 등으로 초점이 밖의 요소로 옮겨 가면 닫는다
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+      }}
+    >
       <button
         ref={buttonRef}
         type="button"
@@ -30,7 +51,6 @@ export function FontPicker({ font, onFont }: Props) {
         aria-label={`글꼴: ${current.name}`}
         title={`글꼴: ${current.name}`}
         aria-expanded={open}
-        aria-haspopup="listbox"
         onPointerDown={keepFocus}
         onClick={() => setOpen((v) => !v)}
         style={{ fontFamily: current.family }}
@@ -38,28 +58,26 @@ export function FontPicker({ font, onFont }: Props) {
         가
       </button>
       {open && (
-        <ul className="font-menu" role="listbox" aria-label="글꼴">
+        <div className="font-menu" role="group" aria-label="글꼴">
           {FONTS.map((f) => (
-            <li key={f.id}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={f.id === current.id}
-                className="font-option"
-                onPointerDown={keepFocus}
-                onClick={() => {
-                  // 키보드로 고르면 초점이 있던 목록이 사라진다(마우스는 keepFocus로 편집기에 남는다)
-                  if (ref.current?.contains(document.activeElement)) buttonRef.current?.focus()
-                  onFont(f.id)
-                  setOpen(false)
-                }}
-              >
-                <span style={{ fontFamily: f.family, fontSize: f.size }}>가나다 Abc</span>
-                <span className="font-option-name">{f.name}</span>
-              </button>
-            </li>
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={f.id === current.id}
+              className="font-option"
+              onPointerDown={keepFocus}
+              onClick={() => {
+                // 키보드로 고르면 초점이 있던 목록이 사라진다(마우스는 keepFocus로 편집기에 남는다)
+                if (ref.current?.contains(document.activeElement)) buttonRef.current?.focus()
+                onFont(f.id)
+                setOpen(false)
+              }}
+            >
+              <span style={{ fontFamily: f.family, fontSize: f.size }}>가나다 Abc</span>
+              <span className="font-option-name">{f.name}</span>
+            </button>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   )

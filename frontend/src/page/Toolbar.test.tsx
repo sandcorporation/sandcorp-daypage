@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps } from 'react'
 import { Toolbar } from './Toolbar'
@@ -484,9 +484,51 @@ test('키보드로 글꼴을 고르면 초점이 글꼴 단추로 돌아간다',
   setup({ showFont: true })
   const button = screen.getByRole('button', { name: /^글꼴:/ })
   await userEvent.click(button)
-  screen.getAllByRole('option')[1].focus()
+  within(screen.getByRole('group', { name: '글꼴' })).getAllByRole('button')[1].focus()
   await userEvent.keyboard('{Enter}')
-  expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
   expect(document.activeElement).not.toBe(document.body)
   expect(button).toHaveFocus()
+})
+
+test.each(['단추', '목록'])('글꼴 목록은 %s에 초점이 있을 때 Escape로 닫고 초점을 글꼴 단추에 둔다', async (where) => {
+  setup({ showFont: true })
+  const button = screen.getByRole('button', { name: /^글꼴:/ })
+  button.focus()
+  await userEvent.keyboard('{Enter}')
+  if (where === '목록') await userEvent.tab()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+  expect(button).toHaveFocus()
+})
+
+test('글꼴 목록 안의 Tab 이동에는 열려 있고, 밖으로 나가면 닫는다', async () => {
+  setup({ showFont: true })
+  screen.getByRole('button', { name: /^글꼴:/ }).focus()
+  await userEvent.keyboard('{Enter}')
+  const options = within(screen.getByRole('group', { name: '글꼴' })).getAllByRole('button')
+  for (const option of options) {
+    await userEvent.tab()
+    expect(option).toHaveFocus()
+  }
+  await userEvent.tab()
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+})
+
+test('편집기에 초점이 있으면 열린 글꼴 목록만 Escape를 가로채 닫고 초점은 옮기지 않는다', async () => {
+  setup({ showFont: true })
+  const editor = document.body.appendChild(document.createElement('textarea'))
+  const behind = vi.fn()
+  window.addEventListener('keydown', behind)
+  editor.focus()
+  // 마우스로 열면 초점이 편집기에 남는다(keepFocus)
+  fireEvent.click(screen.getByRole('button', { name: /^글꼴:/ }))
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+  expect(editor).toHaveFocus()
+  expect(behind).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Escape}')
+  expect(behind).toHaveBeenCalledTimes(1)
+  window.removeEventListener('keydown', behind)
+  editor.remove()
 })
