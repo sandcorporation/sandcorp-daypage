@@ -54,7 +54,7 @@ function FontCase() {
 const closers = [
   { name: '도구 창(ToolPopover)', Closer: PopoverCase, popup: 'dialog' },
   { name: '머리글 팝오버(useDismiss)', Closer: DismissCase, popup: 'dialog' },
-  { name: '글꼴 목록(FontPicker)', Closer: FontCase, popup: 'listbox' },
+  { name: '글꼴 목록(FontPicker)', Closer: FontCase, popup: 'group' },
 ]
 
 function setup(Closer: () => React.ReactNode) {
