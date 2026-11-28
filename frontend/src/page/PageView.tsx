@@ -1539,6 +1539,7 @@ export function PageView({
     <div
       ref={viewportRef}
       className="page-viewport"
+      data-focus-fallback=""
       role="region"
       aria-label={viewLocked ? '종이' : '종이 — 화살표로 움직이기'}
       style={viewLocked ? { overflow: 'hidden' } : undefined}
