@@ -936,6 +936,15 @@
   --cover-curve: calc(var(--note-curve-h) + 8px);
 }
 
+/* 알림은 바닥에 떠 있는 것을 가리지 않는다(#282): 아래 칩·보기 칸 위, 곡선 막대나 아래 도구 막대가 있으면 그 위.
+   아래 도구 막대 몫은 막대가 아래에 놓이는 폭·모드에서만 더한다(막대 자리 규칙 옆). */
+.note-screen .toast {
+  bottom: calc(var(--note-floor) + var(--toast-over-toolbar, 0px) + var(--toast-over-curve, 0px));
+}
+.note-screen:has(.curve-bar) .toast {
+  --toast-over-curve: calc(var(--note-curve-h) + 8px);
+}
+
 /* 글 상자 옮기기 손잡이: 화면에서 일정한 크기로 보이도록 장 배율을 거꾸로 적용한다 */
 .textbox-grip {
   position: absolute;
@@ -2138,6 +2147,9 @@
   .note-body[data-dock='bottom'] {
     padding-bottom: var(--note-floor);
   }
+  .note-screen:has(.note-body[data-dock='bottom']) .toast {
+    --toast-over-toolbar: calc(var(--note-toolbar-h, 67px) + 8px);
+  }
   /* 곡선 막대는 아래 도구 막대 위. 막대 높이는 줄 수에 따라 다르다(Toolbar가 --note-toolbar-h로 알린다) */
   .note-screen .note-body[data-dock='bottom'] .curve-bar {
     bottom: calc(var(--note-floor) + var(--note-toolbar-h, 67px) + 8px);
@@ -2472,6 +2484,9 @@
 }
 .note-screen[data-focus] .toolbar[data-dock='top'] {
   bottom: auto;
+}
+.note-screen[data-focus]:has(.note-body[data-dock='bottom']) .toast {
+  --toast-over-toolbar: calc(var(--note-toolbar-h, 67px) + 8px);
 }
 /* 집중 모드의 아래 막대는 휴대폰 폭에서도 아래에 뜬다 */
 .note-screen[data-focus] .note-body[data-dock='bottom'] .curve-bar {
