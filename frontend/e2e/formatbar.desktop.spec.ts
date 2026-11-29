@@ -565,6 +565,55 @@ test('#318 1280 키보드: Shift+화살표로 고른 글자 → Shift+Tab 손잡
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('world')
 })
 
+// #322 손잡이에 가 있는 동안 남이 고른 단어 앞에 글자를 쳐도, 막대의 색은 고른 그 단어에만 걸린다.
+test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 앞에 글자 입력 → A가 색 주황이면 「world」만 칠해진다', async ({ page, browser, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const saved = await openNote(page)
+  // B는 A가 상자를 만드는 동안 같은 노트를 연다(시험 시간 한도)
+  const opening = (async () => {
+    const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
+    const other = await context.newPage()
+    await context.request.get('/auth/dev-login?kakao_id=9002&next=/api/me')
+    await other.goto(page.url())
+    await other.locator('.page-frame').waitFor()
+    await other.keyboard.press('t')
+    return { context, other }
+  })()
+  const vp = (await page.locator('.page-viewport').boundingBox())!
+  await page.keyboard.press('t')
+  await page.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 3)
+  await page.keyboard.insertText('hello world')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  // B가 다 열린 뒤에 고른다(B가 들어오며 오는 동기화가 Shift+화살표 사이에 끼면 고른 범위가 줄어든다)
+  const { context, other } = await opening
+  const editor = page.getByRole('textbox', { name: '글 상자' })
+  const theirs = other.getByRole('textbox', { name: '글 상자' })
+  await expect(theirs).toHaveText('hello world')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('world')
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: /글 상자 옮기기/ })).toBeFocused()
+
+  await theirs.click()
+  await expect(theirs).toBeFocused()
+  await other.keyboard.press('Home')
+  await other.keyboard.insertText('ab ')
+  await expect(theirs).toHaveText('ab hello world')
+  await expect(editor).toHaveText('ab hello world')
+
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: '굵게' })).toBeFocused()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '글자 색 주황' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(editor.locator('span[style*="color"]')).toHaveText('world')
+  await expect(theirs.locator('span[style*="color"]')).toHaveText('world')
+  await page.screenshot({ path: 'test-results/shots-322/peer-insert-color-1280.png' })
+  await context.close()
+})
+
 // #318 폰 터치 390: 글 상자 밖(보기 칸 단추)을 누른 뒤 친 글자는 앞서 쓰던 상자로 가지 않는다.
 test.describe('#318 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
