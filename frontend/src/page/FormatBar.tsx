@@ -1,7 +1,9 @@
+import { getMarkAttributes, isMarkActive, type ChainedCommands } from '@tiptap/core'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
 import { formatBarBelow, shiftIntoBounds } from './formatBarPlacement'
+import { formatScope, scopedState } from './formatScope'
 import { resolveFontSize } from './textStyle'
 import { usePageViewTransform } from './viewContext'
 import { displayDeltaToPage } from './viewTransform'
@@ -138,27 +140,39 @@ export function FormatBar({
   }, [colorsOpen, noteColors.length])
   const state = useEditorState({
     editor,
-    selector: ({ editor: e }) => ({
-      bold: e.isActive('bold'),
-      italic: e.isActive('italic'),
-      underline: e.isActive('underline'),
-      strike: e.isActive('strike'),
-      color: (e.getAttributes('textStyle').color as string | undefined) ?? null,
-      fontSize: (e.getAttributes('textStyle').fontSize as string | undefined) ?? null,
-    }),
+    // 눌림 표시는 서식이 걸릴 범위(커서가 접혀 있으면 상자 글 전체)의 실제 서식이다(#301)
+    selector: ({ editor: e }) => {
+      const s = scopedState(e.state)
+      const style = getMarkAttributes(s, 'textStyle')
+      return {
+        bold: isMarkActive(s, 'bold'),
+        italic: isMarkActive(s, 'italic'),
+        underline: isMarkActive(s, 'underline'),
+        strike: isMarkActive(s, 'strike'),
+        color: (style.color as string | undefined) ?? null,
+        fontSize: (style.fontSize as string | undefined) ?? null,
+      }
+    },
   })
 
+  // 서식 명령을 서식이 걸릴 범위에 건다: 커서가 접혀 있으면 상자 글 전체를 잠깐 골라 걸고 커서를 제자리로 돌린다(#301).
+  const apply = (cmd: (c: ChainedCommands) => ChainedCommands) => {
+    const sel = editor.state.selection
+    const scope = formatScope(editor.state)
+    const chain = editor.chain().focus()
+    if (scope && sel.empty) cmd(chain.setTextSelection(scope)).setTextSelection(sel.from).run()
+    else cmd(chain).run()
+  }
   const run = (fn: () => void) => () => fn()
   // 지금 글자 크기(px). 마크가 없으면 상자 기본 크기
   const px = resolveFontSize(baseSize, state.fontSize)
   const setPx = (next: number) => () => {
     const v = Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, next))
-    editor.chain().focus().setFontSize(`${v}px`).run()
+    apply((c) => c.setFontSize(`${v}px`))
   }
   // 색을 고르면 펼친 색 줄을 닫는다. null이면 상자 기본색으로 되돌린다.
   const pickColor = (color: string | null) => () => {
-    if (color === null) editor.chain().focus().unsetColor().run()
-    else editor.chain().focus().setColor(color).run()
+    apply((c) => (color === null ? c.unsetColor() : c.setColor(color)))
     setColorsOpen(false)
   }
   const colorName = (color: string | null) =>
@@ -190,7 +204,7 @@ export function FormatBar({
           title={`${m.label} (${m.short})`}
           aria-pressed={state[m.mark]}
           onPointerDown={keep}
-          onClick={run(() => editor.chain().focus().toggleMark(m.mark).run())}
+          onClick={run(() => apply((c) => c.toggleMark(m.mark)))}
         >
           <span style={m.style}>{m.glyph}</span>
         </button>
@@ -255,9 +269,7 @@ export function FormatBar({
           aria-pressed={state.fontSize === s.value}
           onPointerDown={keep}
           onClick={run(() =>
-            s.value === null
-              ? editor.chain().focus().unsetFontSize().run()
-              : editor.chain().focus().setFontSize(s.value).run(),
+            apply((c) => (s.value === null ? c.unsetFontSize() : c.setFontSize(s.value))),
           )}
         >
           <span style={{ fontSize: s.id === 'small' ? 11 : s.id === 'large' ? 17 : 14 }}>가</span>
