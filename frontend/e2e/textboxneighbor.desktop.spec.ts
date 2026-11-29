@@ -1,7 +1,14 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openNote } from './helpers'
 import { zoomPercent } from './helpers'
-import { expectNeighborWins, expectPageEdgeHandleResizes, expectRotatedHandleResizes, expectRotatedNeighborWins, type Press } from './neighborBoxes'
+import {
+  expectNeighborWins,
+  expectPageEdgeHandleResizes,
+  expectRotatedHandleResizes,
+  expectRotatedNeighborWins,
+  expectStackedRowHandleResizes,
+  type Press,
+} from './neighborBoxes'
 
 // #342·#349 마우스: 고른 상자의 폭 손잡이(보이는 몸·넓힌 영역)가 오른쪽에 붙은 상자의 글을 가로채지 않는다.
 test.use({ viewport: { width: 1280, height: 800 } })
@@ -59,4 +66,11 @@ test('#360 1280 마우스: 장 오른쪽 끝에 닿은 상자의 폭 손잡이�
   const saved = await openNote(page)
   await page.keyboard.press('t')
   await expectPageEdgeHandleResizes(page, saved, mouse(page))
+})
+
+// #368 위·아래 상자가 이 상자 밑까지 뻗어 몸 줄에 걸치면 폭 손잡이가 그 상자 왼쪽 끝(이 상자 왼쪽 바깥)으로 당겨졌다
+test('#368 1280 마우스: 줄 상자 셋(세로 4px 겹침) + 가운데 오른쪽 옆 상자에서 가운데 상자 폭 손잡이가 오른쪽에 서고 끌면 폭이 바뀐다', async ({ page }) => {
+  const saved = await openNote(page)
+  await page.keyboard.press('t')
+  await expectStackedRowHandleResizes(page, saved, mouse(page))
 })
