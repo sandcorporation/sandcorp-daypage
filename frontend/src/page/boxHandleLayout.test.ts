@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { boxHandleLayout, WIDTH_HANDLE, WIDTH_HIT, type HandleLayout, type HitArea } from './boxHandles'
+import { boxHandleLayout, NEIGHBOR_GAP, WIDTH_HANDLE, WIDTH_HIT, type HandleLayout, type HitArea } from './boxHandles'
 import { GRIP } from './formatBarPlacement'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import type { Rotation } from './viewTransform'
@@ -20,7 +20,7 @@ const overlaps = (a: R, b: R) => Math.min(a.right, b.right) - Math.max(a.left, b
 const W = 400
 const XS = { '장 왼쪽 끝': 0, 가운데: (PAGE_WIDTH - W) / 2, '장 오른쪽 끝': PAGE_WIDTH - W }
 const YS = { '장 위 끝': 0, 가운데: 1184, '장 아래 끝': PAGE_HEIGHT - 120 }
-const SCALES = [0.2, 0.35, 0.7, 1, 2]
+const SCALES = [0.2, 0.35, 0.5, 0.7, 1, 2]
 
 /** 겹침 표 ①: ⠿가 어느 쪽에 서도 몸∩⠿ = ∅, 넓힌 영역∩⠿ = ∅, 몸은 늘 12×30(화면 px) */
 const gripCases = Object.entries(XS).flatMap(([xn, x]) =>
@@ -72,11 +72,13 @@ test.each(neighborCases)('간격 $gap(화면 px) · 배율 $scale · 세로 어�
   const box = { x: 300, y: 1184, width: W, height: 40 }
   const next = { left: W + gap / scale, top: dy, width: 300, height: 40 }
   const l = boxHandleLayout({ box, scale, page: PAGE, neighbors: [next] })
-  expect(overlaps(bodyOf(l), rect(next))).toBe(false)
-  expect(overlaps(hitOf(l, scale), rect(next))).toBe(false)
+  // 옆 상자를 틈만큼 넓힌 칸과도 겹치지 않는다(맞붙으면 터치 대상 보정이 옆 상자 글 누름을 손잡이로 옮긴다)
+  const near = rect({ left: next.left - NEIGHBOR_GAP / scale, top: next.top - NEIGHBOR_GAP / scale, width: next.width + (2 * NEIGHBOR_GAP) / scale, height: next.height + (2 * NEIGHBOR_GAP) / scale })
+  expect(overlaps(bodyOf(l), near)).toBe(false)
+  expect(overlaps(hitOf(l, scale), near)).toBe(false)
   expect(l.body.width * scale).toBeCloseTo(WIDTH_HANDLE.width)
-  // 상자 안쪽으로 들여도 몸 오른쪽 끝은 상자 오른쪽 끝에 닿아 있다(누를 길이 남는다)
-  expect(bodyOf(l).right).toBeGreaterThanOrEqual(W - 1e-9)
+  // 상자 안쪽으로 들여도 몸 오른쪽 끝은 상자 오른쪽 끝에서 틈 안쪽에 있다(누를 길이 남는다)
+  expect(bodyOf(l).right).toBeGreaterThanOrEqual(W - NEIGHBOR_GAP / scale - 1e-9)
 })
 
 test('붙은 상자 사이에서 ⠿가 오른쪽에 서도 몸·⠿·옆 상자가 서로 겹치지 않는다', () => {
@@ -99,6 +101,6 @@ test('멀리 떨어진 상자·세로로 비켜 선 상자는 손잡이를 옮�
 
 test('상자를 덮은 상자: 몸은 상자 오른쪽 끝 안에 머물러 누를 길이 남는다', () => {
   const l = boxHandleLayout({ box: { x: 300, y: 1184, width: W, height: 40 }, scale: 1, page: PAGE, neighbors: [{ left: 200, top: 0, width: 300, height: 40 }] })
-  expect(bodyOf(l).right).toBeCloseTo(W)
+  expect(bodyOf(l).right).toBeCloseTo(W - NEIGHBOR_GAP)
   expect(l.body.width).toBeCloseTo(WIDTH_HANDLE.width)
 })

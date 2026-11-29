@@ -36,6 +36,9 @@ export const WIDTH_HANDLE = { inset: 4, width: 12, height: 30 }
 /** 넓힌 누르는 영역(#337): 손잡이 몸 기준, 바깥으로 손가락 크기(36×44) */
 export const WIDTH_HIT: HitArea = { left: 4, top: -7, width: 36, height: 44 }
 
+/** 옆 상자와 비워 둘 틈(화면 px). 손잡이가 옆 상자 글에 맞붙으면 Chromium 터치 대상 보정이 그 글 왼쪽 1~2px 누름을 손잡이로 옮긴다(#349) */
+export const NEIGHBOR_GAP = 4
+
 const areaOf = (r: HitArea) => Math.max(0, r.width) * Math.max(0, r.height)
 
 /** 넓힌 영역 z에서 사각형 o를 뺀 조각(o의 왼쪽·오른쪽·위·아래) 가운데 가장 큰 것. 겹치지 않으면 z 그대로 */
@@ -71,8 +74,9 @@ export type HandleLayout = {
 /**
  * 글 상자 손잡이 셋(폭 손잡이 몸·그 넓힌 누르는 영역·⠿)의 자리를 함께 정한다(#349, 앞선 결함 #337·#342).
  * 서로, 그리고 오른쪽에 붙은 옆 상자의 글을 덮지 않는다(누름을 엉뚱한 것이 가져가지 않는다):
+ * 옆 상자는 사방으로 NEIGHBOR_GAP만큼 넓혀 견준다(맞붙지 않게 틈을 둔다).
  * 1. 몸: 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 나온다. 몸의 세로 범위에 걸린 옆 상자가 그 자리에 오면
- *    옆 상자 왼쪽 끝까지 상자 안쪽으로 들인다(크기는 줄이지 않는다). 다만 상자 오른쪽 끝보다 안으로는 들이지 않는다:
+ *    옆 상자 왼쪽(틈 포함)까지 상자 안쪽으로 들인다(크기는 줄이지 않는다). 다만 상자 오른쪽 끝에서 틈만큼보다 더 안으로는 들이지 않는다:
  *    옆 상자가 이 상자를 덮고 있으면 비켜 설 곳이 없으니 상자 끝에 남겨 누를 길을 지킨다.
  * 2. ⠿: placeGrip. 오른쪽에 서면 몸이 상자 밖으로 나온 몫(clearRight) 너머에 선다.
  * 3. 넓힌 영역: WIDTH_HIT에서 ⠿와 옆 상자를 뺀 조각 가운데 가장 큰 것(carve). 남을 조각이 없으면 넓히지 않는다(폭 0).
@@ -88,7 +92,8 @@ export function boxHandleLayout(s: {
   neighbors?: readonly HitArea[]
 }): HandleLayout {
   const { box, scale } = s
-  const neighbors = s.neighbors ?? []
+  const pad = NEIGHBOR_GAP / scale
+  const neighbors = (s.neighbors ?? []).map((o) => ({ left: o.left - pad, top: o.top - pad, width: o.width + 2 * pad, height: o.height + 2 * pad }))
   const width = WIDTH_HANDLE.width / scale
   const height = WIDTH_HANDLE.height / scale
   const top = box.height / 2 - height / 2
@@ -96,7 +101,7 @@ export function boxHandleLayout(s: {
   const limit = neighbors
     .filter((o) => o.top < top + height && o.top + o.height > top && o.left + o.width > want)
     .reduce((m, o) => Math.min(m, o.left), want + width)
-  const right = Math.min(want + width, Math.max(limit, box.width))
+  const right = Math.min(want + width, Math.max(limit, box.width - pad))
   const body = { left: right - width, top, width, height }
   const clearRight = Math.max(0, right - box.width)
   const grip = placeGrip(box, scale, s.page, s.view, s.hidden, clearRight)

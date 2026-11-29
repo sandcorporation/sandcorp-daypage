@@ -43,15 +43,64 @@ export async function adjacentBoxes(page: Page, saved: Awaited<ReturnType<typeof
   return { a, b, onB, widthOf: async (l: Locator) => (await l.boundingBox())!.width }
 }
 
-/** 오른쪽 상자 왼쪽 글을 누르고 치면 B에 들어가고, 끌어도 A의 폭은 그대로다 */
-export async function expectNeighborWins(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press, gap: number) {
+/**
+ * 오른쪽 상자 왼쪽 글을 누르고 치면 B에 들어가고, A를 다시 쓰는 중으로 두고(A의 손잡이가 살아 있다) 같은 자리를 끌어도 A의 폭은 그대로다.
+ * at: 누를 자리 — B 글 왼쪽 끝에서 at px 안(보이는 폭 손잡이 몸이 덮던 자리, #349). 빼면 폭 손잡이 너머 10px(넓힌 영역이 덮던 자리, #342).
+ */
+export async function expectNeighborWins(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press, gap: number, at?: number) {
   const { a, b, onB, widthOf } = await adjacentBoxes(page, saved, press, gap)
   const aWidth = await widthOf(a)
-  await press.tap(onB)
+  const p = at === undefined ? onB : { x: (await b.boundingBox())!.x + at, y: onB.y }
+  await press.tap(p)
   await expect(b.locator('.textbox-editor')).toBeFocused()
   await page.keyboard.insertText('Q')
   await expect(b.locator('.textbox-editor')).toContainText('Q')
   await expect(a.locator('.textbox-editor')).toHaveText('one')
-  await press.drag(onB, { x: onB.x + 40, y: onB.y })
+  const ab = (await a.boundingBox())!
+  await press.tap({ x: ab.x + 8, y: onB.y })
+  await expect(a.getByRole('separator', { name: '글 상자 폭 조절' })).toBeVisible()
+  await press.drag(p, { x: p.x + 40, y: p.y })
   expect(await widthOf(a)).toBe(aWidth)
+}
+
+/**
+ * #349 보기를 180° 돌리면 ⠿가 상자 오른쪽(화면 왼쪽)에 선다: 폭 손잡이 몸과 겹치지 않고, 몸 가운데를 끌면 폭이 바뀐다(상자가 옮겨지지 않는다).
+ * rotate: 「시계 방향으로 돌리기」를 한 번 누른다.
+ */
+export async function expectRotatedHandleResizes(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press, rotate: () => Promise<void>) {
+  await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
+  await rotate()
+  await rotate()
+  // 보이는 지면 칸의 오른쪽 2/3 자리: 돌린 보기에서 장 왼쪽 1/3쯤이라 장 오른쪽(화면 왼쪽)에 ⠿ 칸이 있다
+  const at = await page.evaluate(() => {
+    const f = document.querySelector('.page-frame')!.getBoundingClientRect()
+    const v = document.querySelector('.page-viewport')!.getBoundingClientRect()
+    const left = Math.max(f.left, v.left, 0)
+    const right = Math.min(f.right, v.right, innerWidth)
+    const top = Math.max(f.top, v.top, 0)
+    const bottom = Math.min(f.bottom, v.bottom, innerHeight)
+    return { x: left + (right - left) * 0.7, y: top + (bottom - top) / 3 }
+  })
+  await press.tap(at)
+  const writing = page.locator('.textbox.is-focused .textbox-editor')
+  await expect(writing).toBeFocused()
+  await page.keyboard.insertText('one')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  const box = page.locator('.textbox.is-focused')
+  const grip = box.getByRole('button', { name: /글 상자 옮기기/ })
+  const handle = box.getByRole('separator', { name: '글 상자 폭 조절' })
+  await expect(grip).toHaveAttribute('data-side', 'right')
+  await expect(handle).toBeVisible()
+  const g = (await grip.boundingBox())!
+  const h = (await handle.boundingBox())!
+  // 몸과 ⠿가 화면에서 겹치지 않는다
+  expect(Math.min(g.x + g.width, h.x + h.width) - Math.max(g.x, h.x)).toBeLessThanOrEqual(0.5)
+  const [before] = saved.boxes()
+  const widthBefore = (await box.boundingBox())!.width
+  const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 }
+  // 180° 돌린 보기: 화면 왼쪽으로 끌면 장 오른쪽으로 넓어진다
+  await press.drag(from, { x: from.x - 40, y: from.y })
+  await expect.poll(async () => (await box.boundingBox())!.width).toBeGreaterThan(widthBefore + 20)
+  // 상자는 옮겨지지 않는다(⠿가 누름을 가져가지 않았다)
+  expect(saved.boxes()[0]).toMatchObject({ x: before.x, y: before.y })
 }
