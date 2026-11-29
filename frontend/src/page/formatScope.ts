@@ -44,6 +44,21 @@ export function applyInScope(editor: Editor, cmd: (c: ChainedCommands) => Chaine
 
 export type Range = { from: number; to: number }
 
+/** 고른 범위: 고르기 시작한 곳(anchor)과 지금 끝(head) */
+export type Ends = { anchor: number; head: number }
+
+/**
+ * 편집기가 키를 받기 전·초점을 내주기 전에 쓸 선택(#318·#358). null이면 편집기 선택을 그대로 쓴다.
+ * 키보드로 고른 범위(Shift+화살표)는 브라우저가 화면 선택을 먼저 바꾸고 편집기는 selectionchange로 늦게 읽는다.
+ * 그 전에 온 키(Ctrl+B 등)·초점 이동은 편집기의 옛 선택(접힌 커서·한 글자)에 걸리므로, 화면 선택이 편집기 안에 있고 다르면 화면 선택을 쓴다.
+ * 한글 조합 중에는 화면 선택이 조합 글자를 따라가므로 건드리지 않는다(편집기가 조합을 마친 뒤 읽는다).
+ */
+export function selectionBeforeKey(o: { editor: Ends; dom: Ends | null; composing: boolean }): Ends | null {
+  if (o.composing || !o.dom) return null
+  if (o.dom.anchor === o.editor.anchor && o.dom.head === o.editor.head) return null
+  return o.dom
+}
+
 /** 편집기(또는 서식 막대)를 떠난 초점이 간 곳: 그 상자의 손잡이, 편집기·막대, 그 밖 */
 export type FocusTo = 'grip' | 'editing' | 'elsewhere'
 
