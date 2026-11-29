@@ -1,6 +1,8 @@
 import type { ChainedCommands, Editor } from '@tiptap/core'
 import type { Mark } from '@tiptap/pm/model'
 import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { absolutePositionToRelativePosition, relativePositionToAbsolutePosition, ySyncPluginKey, type SyncPluginState } from '@tiptap/y-tiptap'
+import * as Y from 'yjs'
 import { resolveFontSize } from './textStyle'
 
 export type FormatScope = { from: number; to: number } | null
@@ -46,16 +48,53 @@ export type Range = { from: number; to: number }
 export type FocusTo = 'grip' | 'editing' | 'elsewhere'
 
 /**
+ * 남긴 선택(#318·#322). 상자 글이 공유 문서에 묶여 있으면 Y 상대 위치로 남겨, 그사이 글이 바뀌어도(남의 편집·되돌리기·서버 갱신)
+ * 같은 글자를 가리킨다: 시작은 범위 첫 글자에, 끝은 범위 끝 글자에 붙는다(범위 바로 앞·뒤에 친 글은 범위에 들지 않는다).
+ * 묶여 있지 않으면 절대 위치.
+ */
+export type Kept = { from: Y.RelativePosition; to: Y.RelativePosition } | Range
+
+function bindingOf(state: EditorState) {
+  return (ySyncPluginKey.getState(state) as SyncPluginState | undefined)?.binding
+}
+
+/**
  * 초점이 옮겨 갈 때 막대를 열면 쓸 선택을 남길지(#318). 편집기·막대에서 곧장 그 상자의 손잡이로 갔으면(Shift+Tab)
  * 떠날 때의 선택을 남긴다. 편집기로 돌아가면 편집기의 선택이 살아 있고, 그 밖으로 가면 버린다.
  */
-export function keptAfterFocus(to: FocusTo, selection: Range): Range | null {
-  return to === 'grip' ? { from: selection.from, to: selection.to } : null
+export function keptAfterFocus(to: FocusTo, state: EditorState): Kept | null {
+  if (to !== 'grip') return null
+  const { from, to: end } = state.selection
+  const binding = bindingOf(state)
+  if (!binding) return { from, to: end }
+  const at = (pos: number, assoc: 0 | -1) => {
+    // y-tiptap은 왼쪽 글자에 붙는 위치(assoc −1)를 준다. 시작은 오른쪽 글자(범위 첫 글자)에 붙인다.
+    const left = absolutePositionToRelativePosition(pos, binding.type, binding.mapping)
+    if (assoc < 0) return left
+    const abs = Y.createAbsolutePositionFromRelativePosition(left, binding.doc)
+    return abs ? Y.createRelativePositionFromTypeIndex(abs.type, abs.index, 0) : left
+  }
+  return { from: at(from, 0), to: at(end, -1) }
+}
+
+/**
+ * 남긴 선택이 지금 글에서 가리키는 범위(#322). 범위 글자가 모두 지워졌으면 그 자리 접힌 커서, 위치를 못 찾으면 null(글 끝 커서로).
+ */
+export function keptRange(state: EditorState, kept: Kept | null): Range | null {
+  if (!kept) return null
+  if (typeof kept.from === 'number' && typeof kept.to === 'number') return { from: kept.from, to: kept.to }
+  const binding = bindingOf(state)
+  if (!binding) return null
+  const abs = (rel: Y.RelativePosition) => relativePositionToAbsolutePosition(binding.doc, binding.type, rel, binding.mapping)
+  const from = abs(kept.from as Y.RelativePosition)
+  const to = abs(kept.to as Y.RelativePosition)
+  if (from === null || to === null) return null
+  return from < to ? { from, to } : { from: to, to }
 }
 
 /**
  * 손잡이로 막대를 열 때 편집기에 둘 선택(#318). 편집기에 초점이 남아 있으면(마우스로 손잡이를 누르면 남는다) 지금 선택,
- * 편집기에서 곧장 손잡이로 왔으면 남긴 선택(글이 줄었으면 끝에서 자른다), 그 밖에는 글 끝 커서.
+ * 편집기에서 곧장 손잡이로 왔으면 남긴 선택(keptRange로 지금 글에 옮긴 것, 글 밖이면 자른다), 그 밖에는 글 끝 커서.
  * 서식이 걸릴 범위는 이 선택으로 정해진다(formatScope): 고른 범위면 그 범위, 접힌 커서면 상자 글 전체.
  */
 export function selectionOnOpen(o: { focused: boolean; current: Range; kept: Range | null; start: number; end: number }): Range {

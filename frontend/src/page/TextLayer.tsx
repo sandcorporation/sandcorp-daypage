@@ -15,7 +15,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
 import { CharCounter } from './CharCounter'
 import { FormatBar } from './FormatBar'
-import { keptAfterFocus, selectionOnOpen, type FocusTo, type Range } from './formatScope'
+import { keptAfterFocus, keptRange, selectionOnOpen, type FocusTo, type Kept } from './formatScope'
 import { clampBoxWidth, fitBoxInPage, nudgeBox, removeIfEmpty, shouldRemoveOnBlur, snapBoxPosition } from './textbox'
 import type { ToolKind } from './tools'
 import { PAN_START_EVENT } from './touchPan'
@@ -135,8 +135,8 @@ function TextBoxView({
   latest.current = { me, othersEditing: (editors.get(box.id) ?? []).length > 0 }
   const rootRef = useRef<HTMLDivElement>(null)
   const gripRef = useRef<HTMLButtonElement>(null)
-  // 편집기·막대에서 곧장 손잡이로 갔을 때의 선택: 손잡이로 연 막대가 그 범위에 서식을 건다(#318)
-  const keptSelection = useRef<Range | null>(null)
+  // 편집기·막대에서 곧장 손잡이로 갔을 때의 선택: 손잡이로 연 막대가 그 범위에 서식을 건다(#318). 그사이 글이 바뀌어도 같은 글자를 가리킨다(#322)
+  const keptSelection = useRef<Kept | null>(null)
   // 상자 높이(장 px): 손잡이를 상자 아래·위 어디에 둘지 정한다(#306)
   const [boxHeight, setBoxHeight] = useState<number>(LINE_GAP)
   useEffect(() => {
@@ -182,7 +182,7 @@ function TextBoxView({
       },
       onBlur: ({ editor: e, event }) => {
         syncDomSelection(e.view)
-        keptSelection.current = keptAfterFocus(focusTo(event.relatedTarget), e.state.selection)
+        keptSelection.current = keptAfterFocus(focusTo(event.relatedTarget), e.state)
         // 초점이 이 상자의 서식 막대로 가면 편집은 이어진다(키보드로 막대를 쓰는 동안)
         if (inFormatBar(event.relatedTarget)) return
         leaveEditing()
@@ -262,7 +262,7 @@ function TextBoxView({
       const at = selectionOnOpen({
         focused: false,
         current: selection,
-        kept: keptSelection.current,
+        kept: keptRange(editor.state, keptSelection.current),
         start: Selection.atStart(content).from,
         end: Selection.atEnd(content).to,
       })
@@ -438,7 +438,7 @@ function TextBoxView({
             editor.view.focus()
           }}
           onFocusOut={(to) => {
-            keptSelection.current = keptAfterFocus(focusTo(to), editor.state.selection)
+            keptSelection.current = keptAfterFocus(focusTo(to), editor.state)
             // 막대에서 편집기로 돌아가면 편집 중 그대로, 그 밖으로 나가면 편집을 마친다
             if (!(to instanceof Node && editor.view.dom.contains(to))) leaveEditing()
           }}
