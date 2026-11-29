@@ -116,6 +116,16 @@ for (const size of [
     await expect(remove).toBeInViewport({ ratio: 1 })
     await expect.poll(() => remove.evaluate(reachable)).toBe(true)
 
+    // 리뷰 회귀 tsr14: 창의 단추는 모두 이름이 있고, Esc로 닫으면 연 단추로 초점이 돌아오며 Enter로 다시 열린다
+    const unnamed = await dialog.getByRole('button').evaluateAll((bs) => bs.filter((b) => !(b.getAttribute('aria-label') || b.textContent || '').trim()).length)
+    expect(unnamed).toBe(0)
+    const badge = page.getByRole('button', { name: /^참여 / })
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await expect(badge).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(dialog).toBeVisible()
+
     // Tab으로 가도 보이는 곳으로 오고, 노트 화면은 밀리지 않는다. 모든 단추가 눌리는 자리에 온다
     await dialog.evaluate((el) => el.scrollTo(0, 0))
     await dialog.getByRole('combobox', { name: /정원/ }).focus()
