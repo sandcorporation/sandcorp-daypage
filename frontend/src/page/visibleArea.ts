@@ -1,4 +1,4 @@
-import type { Covers, Rect } from './formatBarPlacement'
+import { sortCovers, type Covers, type Rect } from './formatBarPlacement'
 
 /**
  * 지면 위에 떠 있는 것(서식 막대·⠿ 손잡이)이 보이고 눌리는 칸을 화면에서 읽는 한 곳(#308).
@@ -33,11 +33,12 @@ export function visibleBounds(el: HTMLElement, edge = 8): Rect {
   return { left, right, top, bottom }
 }
 
-/** 화면 위·아래 가장자리에 떠 있는 것(보이는 칸의 세로 끝을 깎는다): 머리글·위 도구 막대 / 바닥 칩·보기 칸·아래 도구 막대·곡선 막대 */
+/**
+ * 화면 위·아래 가장자리에 떠 있는 것(보이는 칸의 세로 끝을 깎는다): 머리글·도구 막대·바닥 칩·보기 칸·곡선 막대.
+ * 위·아래는 붙임 저장값(data-dock)이 아니라 화면에 놓인 자리로 가른다(#319, sortCovers).
+ */
 export function floatingCovers(): Covers {
-  const rects = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect())
-  return {
-    top: rects('.note-header, .toolbar[data-dock="top"]'),
-    bottom: rects('.bottom-area > *, .toolbar[data-dock="bottom"], .curve-bar'),
-  }
+  const rects = [...document.querySelectorAll('.note-header, .toolbar, .bottom-area > *, .curve-bar')].map((e) => e.getBoundingClientRect())
+  const { top, bottom } = sortCovers({ width: window.innerWidth, height: window.innerHeight }, rects)
+  return { top, bottom }
 }

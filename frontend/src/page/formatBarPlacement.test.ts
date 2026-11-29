@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { GRIP, hiddenGripSides, insideArea, pageRectOnScreen, placeFormatBar, placeGrip, shiftIntoBounds, verticalBounds, type Rect } from './formatBarPlacement'
+import { GRIP, hiddenGripSides, insideArea, pageRectOnScreen, placeFormatBar, placeGrip, shiftIntoBounds, sortCovers, verticalBounds, type Covers, type Rect } from './formatBarPlacement'
 import { displayToPage, pageToDisplay, viewBox, type Rotation, type ViewTransform } from './viewTransform'
 
 // 화면 폭 · 배율 · 상자 x(장 좌표)에서 상자 왼쪽에 맞춰 둔 막대를 밀어 보이는 범위에 넣는다(#294).
@@ -191,6 +191,7 @@ describe('placeGrip · placeFormatBar 전이표', () => {
 
 // 전이표(#308): 화면 × 도구 막대 자리 × 보기 회전 × 상자 자리 → 도구 막대·서식 막대·손잡이가 보이는 칸 안에 있고 서로·보기 칸을 가리지 않는다.
 // 바탕(머리글·도구 막대·칩·보기 칸·지면 칸·장)은 e2e(터치, 배율 1)에서 잰 값이다. 720px 이하는 도구 막대가 늘 위다.
+// #319: dock은 붙임 저장값이다. 720px 이하는 저장값과 상관없이 막대가 위에 놓여, 저장값 넷이 모두 같은 바탕이다(저장값 ≠ 실제 자리).
 type Chrome = { win: [number, number]; header: Rect; toolbar: Rect; chips: Rect; view: Rect; viewport: Rect; frame: Rect; dock: 'top' | 'bottom' | 'left' | 'right' }
 const R = (a: number[]): Rect => rect(a[0], a[1], a[2], a[3])
 const chrome = (win: [number, number], dock: Chrome['dock'], m: Record<'header' | 'toolbar' | 'chips' | 'view' | 'viewport' | 'frame', number[]>): Chrome => ({
@@ -203,7 +204,7 @@ const chrome = (win: [number, number], dock: Chrome['dock'], m: Record<'header' 
   viewport: R(m.viewport),
   frame: R(m.frame),
 })
-const PHONE = (win: [number, number], m: Parameters<typeof chrome>[2]) => [chrome(win, 'top', m)]
+const PHONE = (win: [number, number], m: Parameters<typeof chrome>[2]) => (['top', 'bottom', 'left', 'right'] as const).map((dock) => chrome(win, dock, m))
 const SCREENS: Chrome[] = [
   ...PHONE([390, 844], { header: [0, 0, 390, 88], toolbar: [12, 100, 378, 154], chips: [12, 800, 189, 832], view: [12, 686, 378, 792], viewport: [12, 170, 378, 844], frame: [12, 170, 378, 719] }),
   ...PHONE([667, 375], { header: [0, 0, 667, 50], toolbar: [12, 62, 655, 116], chips: [12, 331, 189, 363], view: [241, 313, 655, 363], viewport: [12, 132, 655, 375], frame: [12, 132, 655, 1097] }),
@@ -222,7 +223,7 @@ const BEFORE_844_BOTTOM = chrome([844, 390], 'bottom', { header: [0, 0, 844, 121
 
 const overlaps = (a: Rect, b: Rect) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
 const within = (a: Rect, b: Rect) => a.left >= b.left - 0.5 && a.right <= b.right + 0.5 && a.top >= b.top - 0.5 && a.bottom <= b.bottom + 0.5
-const name = (c: Chrome) => `${c.win[0]}×${c.win[1]} ${c.win[0] > 720 ? c.dock : '위(휴대폰)'}`
+const name = (c: Chrome) => `${c.win[0]}×${c.win[1]} ${c.win[0] > 720 ? c.dock : `저장 ${c.dock} → 위(휴대폰)`}`
 const chromeProblems = (c: Chrome) => {
   const screen = rect(0, 0, c.win[0], c.win[1])
   const problems: string[] = []
@@ -231,9 +232,12 @@ const chromeProblems = (c: Chrome) => {
   if (overlaps(c.chips, c.view)) problems.push('칩과 보기 칸이 겹침')
   return problems
 }
-const covers = (c: Chrome) => ({
-  top: [c.header, ...(c.dock === 'top' || c.win[0] <= 720 ? [c.toolbar] : [])],
-  bottom: [c.chips, c.view, ...(c.dock === 'bottom' && c.win[0] > 720 ? [c.toolbar] : [])],
+/** 화면(floatingCovers)과 같이 사각형 자리로 가른 가림 */
+const covers = (c: Chrome): Covers => sortCovers({ width: c.win[0], height: c.win[1] }, [c.header, c.toolbar, c.chips, c.view])
+/** 고치기 전(staging 1bda311) floatingCovers: 붙임 저장값(data-dock 속성)으로 위·아래를 골랐다 */
+const attributeCovers = (c: Chrome): Covers => ({
+  top: [c.header, ...(c.dock === 'top' ? [c.toolbar] : [])],
+  bottom: [c.chips, c.view, ...(c.dock === 'bottom' ? [c.toolbar] : [])],
 })
 
 describe('전이표: 바탕(#308)', () => {
@@ -256,13 +260,13 @@ const SPOTS = [
 ] as const
 
 /** 한 경우: 장을 지면 칸 맨 위로 올린 채(스크롤 0) 보이는 칸의 자리에 상자를 두고, 손잡이·서식 막대를 고른 뒤 막대가 지면을 옮기면 같이 옮긴다 */
-function layout(c: Chrome, rotation: Rotation, fx: number, fy: number) {
+function layout(c: Chrome, rotation: Rotation, fx: number, fy: number, coversOf: (c: Chrome) => Covers = covers) {
   const view: ViewTransform = { rotation, mirror: false }
   const vb = viewBox(view, PAGE_WIDTH, PAGE_HEIGHT)
   const scale = (c.frame.right - c.frame.left) / vb.width
   const frame = { left: c.frame.left, top: c.frame.top }
   const bounds = rect(Math.max(8, c.viewport.left + 8), Math.max(8, c.viewport.top + 8), Math.min(c.win[0] - 8, c.viewport.right - 8), Math.min(c.win[1] - 8, c.viewport.bottom - 8))
-  const cov = covers(c)
+  const cov = coversOf(c)
   const v = verticalBounds({ left: bounds.left, right: bounds.right }, bounds, cov, 0)
   // 화면에서 보이는 장 칸(가장자리 손잡이 칸 40px은 남긴다)
   const area = rect(Math.max(bounds.left, c.frame.left) + 40, Math.max(v.left, c.frame.top) + 40, Math.min(bounds.right, c.frame.right) - 40, Math.min(v.right, c.frame.bottom) - 40)
@@ -305,18 +309,63 @@ function layout(c: Chrome, rotation: Rotation, fx: number, fy: number) {
 
 const TABLE = SCREENS.flatMap((c) => ROTATIONS.flatMap((rotation) => SPOTS.map(([spot, fx, fy]) => ({ c, rotation, spot, fx, fy, n: `${name(c)} · ${rotation}° · ${spot}` }))))
 
+function problemsOf(c: Chrome, rotation: Rotation, fx: number, fy: number, coversOf?: (c: Chrome) => Covers) {
+  const l = layout(c, rotation, fx, fy, coversOf)
+  // 서식 막대·손잡이를 놓을 때 쓴 가림이 틀렸어도 판정은 화면의 실제 자리로 한다
+  const truth = { ...l.barArea, covers: covers(c) }
+  const problems: string[] = []
+  if (!insideArea(l.grip, { ...l.gripArea, covers: truth.covers })) problems.push(`손잡이(${l.side})가 보이는 칸 밖`)
+  if (!insideArea(l.bar, truth)) problems.push('서식 막대가 보이는 칸 밖')
+  if (overlaps(l.bar, l.grip)) problems.push('서식 막대가 손잡이를 가림')
+  if (overlaps(l.bar, l.box)) problems.push('서식 막대가 글을 가림')
+  for (const [n, r] of [['도구 막대', l.toolbar], ['보기 칸', l.view]] as const) {
+    if (overlaps(l.bar, r)) problems.push(`서식 막대가 ${n}과 겹침`)
+    if (overlaps(l.grip, r)) problems.push(`손잡이가 ${n}과 겹침`)
+  }
+  return problems
+}
+
 describe('전이표: 손잡이·서식 막대(#308)', () => {
   test.each(TABLE)('$n', ({ c, rotation, fx, fy }) => {
-    const l = layout(c, rotation, fx, fy)
-    const problems: string[] = []
-    if (!insideArea(l.grip, l.gripArea)) problems.push(`손잡이(${l.side})가 보이는 칸 밖`)
-    if (!insideArea(l.bar, l.barArea)) problems.push('서식 막대가 보이는 칸 밖')
-    if (overlaps(l.bar, l.grip)) problems.push('서식 막대가 손잡이를 가림')
-    if (overlaps(l.bar, l.box)) problems.push('서식 막대가 글을 가림')
-    for (const [n, r] of [['도구 막대', l.toolbar], ['보기 칸', l.view]] as const) {
-      if (overlaps(l.bar, r)) problems.push(`서식 막대가 ${n}과 겹침`)
-      if (overlaps(l.grip, r)) problems.push(`손잡이가 ${n}과 겹침`)
-    }
-    expect(problems).toEqual([])
+    expect(problemsOf(c, rotation, fx, fy)).toEqual([])
+  })
+  // #319: 붙임 저장값 「아래」로 남은 휴대폰 세로(가로에서 아래에 붙인 뒤 돌림)에서 고치기 전에는 위에 놓인 막대를 바닥 가림으로 셌다
+  test('고치기 전 390×844 저장 bottom: 서식 막대가 손잡이를 덮거나 보이는 칸 밖에 놓였다', () => {
+    const c = SCREENS.find((s) => s.win[0] === 390 && s.dock === 'bottom')!
+    const broken = ROTATIONS.flatMap((rotation) => SPOTS.flatMap(([, fx, fy]) => problemsOf(c, rotation, fx, fy, attributeCovers)))
+    expect(broken.length).toBeGreaterThan(0)
+  })
+})
+
+// #319 sortCovers 표: 붙임 저장값 넷 × 화면 다섯 → 떠 있는 것은 실제 자리(사각형)로 위·아래·옆에 든다. 720px 이하는 저장값과 상관없이 막대가 위다.
+const PLACES: { win: [number, number]; header: number[]; chips: number[]; view: number[]; toolbar: Record<Chrome['dock'], number[]> }[] = [
+  { win: [390, 844], header: [0, 0, 390, 88], chips: [12, 800, 189, 832], view: [12, 686, 378, 792], toolbar: { top: [12, 100, 378, 154], bottom: [12, 100, 378, 154], left: [12, 100, 378, 154], right: [12, 100, 378, 154] } },
+  { win: [667, 375], header: [0, 0, 667, 50], chips: [12, 331, 189, 363], view: [241, 313, 655, 363], toolbar: { top: [12, 62, 655, 116], bottom: [12, 62, 655, 116], left: [12, 62, 655, 116], right: [12, 62, 655, 116] } },
+  { win: [640, 400], header: [0, 0, 640, 50], chips: [12, 356, 162, 388], view: [214, 338, 628, 388], toolbar: { top: [12, 62, 628, 116], bottom: [12, 62, 628, 116], left: [12, 62, 628, 116], right: [12, 62, 628, 116] } },
+  { win: [844, 390], header: [0, 0, 844, 50], chips: [16, 340, 246, 374], view: [410, 324, 828, 374], toolbar: { top: [67, 66, 777, 132], bottom: [67, 250, 777, 316], left: [20, 66, 137, 312], right: [707, 66, 824, 312] } },
+  { win: [1280, 800], header: [0, 0, 1280, 121], chips: [16, 748, 479, 784], view: [846, 734, 1264, 784], toolbar: { top: [285, 137, 995, 203], bottom: [285, 660, 995, 726], left: [20, 137, 137, 493], right: [1143, 137, 1260, 493] } },
+]
+const SORT_TABLE = PLACES.flatMap((p) =>
+  (['top', 'bottom', 'left', 'right'] as const).map((dock) => {
+    const actual = p.win[0] <= 720 ? 'top' : dock
+    return { p, dock, want: actual === 'left' || actual === 'right' ? 'side' : actual, n: `${p.win[0]}×${p.win[1]} 저장 ${dock} → 실제 ${actual}` }
+  }),
+)
+
+describe('sortCovers(#319)', () => {
+  test.each(SORT_TABLE)('$n', ({ p, dock, want }) => {
+    const toolbar = R(p.toolbar[dock])
+    const header = R(p.header)
+    const chips = R(p.chips)
+    const view = R(p.view)
+    const got = sortCovers({ width: p.win[0], height: p.win[1] }, [header, toolbar, chips, view])
+    expect(got).toEqual({
+      top: want === 'top' ? [header, toolbar] : [header],
+      bottom: want === 'bottom' ? [toolbar, chips, view] : [chips, view],
+      side: want === 'side' ? [toolbar] : [],
+    })
+  })
+  test('크기 없는 것(숨긴 요소)은 어디에도 넣지 않는다', () => {
+    expect(sortCovers({ width: 390, height: 844 }, [rect(0, 0, 0, 0), rect(10, 800, 10, 830)])).toEqual({ top: [], bottom: [], side: [] })
   })
 })
