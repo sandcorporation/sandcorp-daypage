@@ -71,15 +71,24 @@ export type HandleLayout = {
   clearRight: number
 }
 
+/** 상자 바깥 테두리에서 글이 시작하는 거리(장 px): 상자 테두리 2 + 글 여백 6(note.css `.textbox`·`.textbox-editor`). 이 안쪽이 자기 글 자리다 */
+export const TEXT_INSET = 8
+
+const hits = (a: HitArea, b: HitArea) =>
+  Math.min(a.left + a.width, b.left + b.width) - Math.max(a.left, b.left) > 1e-9 && Math.min(a.top + a.height, b.top + b.height) - Math.max(a.top, b.top) > 1e-9
+const within = (a: HitArea, b: HitArea) =>
+  a.left >= b.left - 1e-9 && a.top >= b.top - 1e-9 && a.left + a.width <= b.left + b.width + 1e-9 && a.top + a.height <= b.top + b.height + 1e-9
+
 /**
- * 글 상자 손잡이 셋(폭 손잡이 몸·그 넓힌 누르는 영역·⠿)의 자리를 함께 정한다(#349, 앞선 결함 #337·#342).
- * 서로, 그리고 오른쪽에 붙은 옆 상자의 글을 덮지 않는다(누름을 엉뚱한 것이 가져가지 않는다):
+ * 글 상자 손잡이 셋(폭 손잡이 몸·그 넓힌 누르는 영역·⠿)의 자리를 함께 정한다(#349·#360, 앞선 결함 #337·#342).
+ * 서로, 옆 상자의 글, 자기 글(상자에서 TEXT_INSET 안쪽)을 덮지 않고(누름을 엉뚱한 것이 가져가지 않는다), 장 밖으로 잘리지 않는다:
  * 옆 상자는 사방으로 NEIGHBOR_GAP만큼 넓혀 견준다(맞붙지 않게 틈을 둔다).
- * 1. 몸: 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 나온다. 몸의 세로 범위에 걸린 옆 상자가 그 자리에 오면
- *    옆 상자 왼쪽(틈 포함)까지 상자 안쪽으로 들인다(크기는 줄이지 않는다). 다만 상자 오른쪽 끝에서 틈만큼보다 더 안으로는 들이지 않는다:
- *    옆 상자가 이 상자를 덮고 있으면 비켜 설 곳이 없으니 상자 끝에 남겨 누를 길을 지킨다.
- * 2. ⠿: placeGrip. 오른쪽에 서면 몸이 상자 밖으로 나온 몫(clearRight) 너머에 선다.
- * 3. 넓힌 영역: WIDTH_HIT에서 ⠿와 옆 상자를 뺀 조각 가운데 가장 큰 것(carve). 남을 조각이 없으면 넓히지 않는다(폭 0).
+ * 1. 몸: 아래 자리를 차례로 보고, 장 안에 다 들어가며 옆 상자·자기 글과 겹치지 않는 첫 자리에 선다(크기는 줄이지 않는다).
+ *    ① 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 ② ①이 막히면 오른쪽 끝을 옆 상자 왼쪽(틈 포함)·장 오른쪽 끝까지 당긴 자리
+ *    ③ 상자 아래 바깥, 오른쪽 끝에 맞춰 ④ 상자 위 바깥, 오른쪽 끝에 맞춰.
+ *    어디도 안 되면 ②를 상자 오른쪽 끝에서 틈만큼 안쪽까지만 당기고 장 안으로 민다: 옆 상자가 이 상자를 덮고 있으면 비켜 설 곳이 없으니 누를 길을 지킨다.
+ * 2. ⠿: placeGrip. 옆 상자(넓히지 않은 칸)·몸과 겹치는 자리는 「자리 없음」으로 친다. 오른쪽에 서면 몸이 상자 밖으로 나온 몫(clearRight) 너머에 선다.
+ * 3. 넓힌 영역: WIDTH_HIT에서 ⠿·옆 상자·자기 글을 뺀 조각 가운데 가장 큰 것(carve). 남을 조각이 없으면 넓히지 않는다(폭 0).
  * 모두 같은 장 좌표 안에 있어 보기 회전·거울과 상관없이 장 좌표로 견준다. CSS(note.css `.textbox-handle`)는 이 결과만 그린다.
  * neighbors: 같은 지면의 다른 상자(장 px, 상자 왼쪽 위 기준).
  */
@@ -94,24 +103,31 @@ export function boxHandleLayout(s: {
   const { box, scale } = s
   const pad = NEIGHBOR_GAP / scale
   const neighbors = (s.neighbors ?? []).map((o) => ({ left: o.left - pad, top: o.top - pad, width: o.width + 2 * pad, height: o.height + 2 * pad }))
+  const pageArea = { left: -box.x, top: -box.y, width: s.page.width, height: s.page.height }
+  const ownText = { left: TEXT_INSET, top: 0, width: Math.max(0, box.width - 2 * TEXT_INSET), height: box.height }
   const width = WIDTH_HANDLE.width / scale
   const height = WIDTH_HANDLE.height / scale
-  const top = box.height / 2 - height / 2
+  // 상자 세로 가운데. 장 위·아래 끝에 닿은 낮은 상자에서는 장 안으로 민다
+  const mid = Math.min(Math.max(box.height / 2 - height / 2, -box.y), s.page.height - box.y - height)
   const want = box.width - WIDTH_HANDLE.inset
+  const pageRight = s.page.width - box.x
   const limit = neighbors
-    .filter((o) => o.top < top + height && o.top + o.height > top && o.left + o.width > want)
-    .reduce((m, o) => Math.min(m, o.left), want + width)
-  const right = Math.min(want + width, Math.max(limit, box.width - pad))
-  const body = { left: right - width, top, width, height }
-  const clearRight = Math.max(0, right - box.width)
-  const grip = placeGrip(box, scale, s.page, s.view, s.hidden, clearRight)
+    .filter((o) => o.top < mid + height && o.top + o.height > mid && o.left + o.width > want)
+    .reduce((m, o) => Math.min(m, o.left), Math.min(want + width, pageRight))
+  const at = (right: number, top: number): HitArea => ({ left: right - width, top, width, height })
+  const candidates = [at(want + width, mid), at(limit, mid), at(box.width, box.height + pad), at(box.width, -pad - height)]
+  const free = (b: HitArea) => within(b, pageArea) && !hits(b, ownText) && !neighbors.some((o) => hits(b, o))
+  const body = candidates.find(free) ?? at(Math.min(pageRight, Math.min(want + width, Math.max(limit, box.width - pad))), mid)
+  const clearRight = body.top === mid ? Math.max(0, body.left + width - box.width) : 0
+  // ⠿는 옆 상자 그 자체와 견준다: 틈까지 넓히면 맞붙은 상자 곁에서 위·아래 자리까지 모서리 몇 px로 막혀 ⠿가 자기 글 위로 밀린다
+  const grip = placeGrip(box, scale, s.page, s.view, s.hidden, clearRight, [body, ...(s.neighbors ?? [])])
   const toBody = (o: HitArea): HitArea => ({
     left: (o.left - body.left) * scale,
     top: (o.top - body.top) * scale,
     width: o.width * scale,
     height: o.height * scale,
   })
-  const avoid = [{ left: grip.x, top: grip.y, width: GRIP.width / scale, height: GRIP.height / scale }, ...neighbors]
+  const avoid = [{ left: grip.x, top: grip.y, width: GRIP.width / scale, height: GRIP.height / scale }, ownText, ...neighbors]
   const hit = avoid.reduce((z, o) => carve(z, toBody(o)), WIDTH_HIT)
   return { grip, body, hit, clearRight }
 }

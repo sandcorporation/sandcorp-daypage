@@ -104,3 +104,77 @@ export async function expectRotatedHandleResizes(page: Page, saved: Awaited<Retu
   // 상자는 옮겨지지 않는다(⠿가 누름을 가져가지 않았다)
   expect(saved.boxes()[0]).toMatchObject({ x: before.x, y: before.y })
 }
+
+/**
+ * #360 보기 180°에서 ⠿는 장 오른쪽(화면 왼쪽)을 먼저 고른다: 그 쪽에 상자 B가 맞붙어 있으면 ⠿·폭 손잡이가 B의 글 앞쪽을 덮었다.
+ * B를 먼저 만들고, A를 B의 화면 오른쪽(장 왼쪽)에 gap(화면 px)만큼 띄워 만든 뒤, A를 쓰는 중으로 두고 B 글 앞쪽 at px를 누른다.
+ * 돌린 보기에서 누른 점은 상자의 장 왼쪽 위, 곧 화면 오른쪽 아래다.
+ */
+export async function expectRotatedNeighborWins(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press, gap: number, at: number) {
+  await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
+  const frame = (await page.locator('.page-frame').boundingBox())!
+  const view = (await page.locator('.page-viewport').boundingBox())!
+  const left = Math.max(frame.x, view.x)
+  const right = Math.min(frame.x + frame.width, view.x + view.width)
+  const y = Math.max(frame.y, view.y) + view.height / 2
+  const writing = page.locator('.textbox.is-focused .textbox-editor')
+  await press.tap({ x: left + (right - left) * 0.45, y })
+  await expect(writing).toBeFocused()
+  await page.keyboard.insertText('two')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  const bId = await page.locator('.textbox', { hasText: 'two' }).getAttribute('data-box-id')
+  const b = page.locator(`.textbox[data-box-id="${bId}"]`)
+  const bb = (await b.boundingBox())!
+  await press.tap({ x: bb.x + 2 * bb.width + gap, y: bb.y + bb.height })
+  await expect(page.locator('.textbox.is-focused')).not.toHaveAttribute('data-box-id', bId!)
+  await expect(writing).toBeFocused()
+  await page.keyboard.insertText('one')
+  await expect.poll(() => saved.boxes().length).toBe(2)
+  const a = page.locator('.textbox', { hasText: 'one' })
+  const ab = (await a.boundingBox())!
+  // 정말 맞붙었다(A가 B의 화면 오른쪽, 간격 0~8px, 세로로 겹친다)
+  expect(ab.x - (bb.x + bb.width)).toBeGreaterThanOrEqual(-0.5)
+  expect(ab.x - (bb.x + bb.width)).toBeLessThanOrEqual(8)
+  expect(Math.min(ab.y + ab.height, bb.y + bb.height) - Math.max(ab.y, bb.y)).toBeGreaterThan(10)
+  const grip = a.getByRole('button', { name: /글 상자 옮기기/ })
+  await expect(grip).toBeVisible()
+  // B 글 앞쪽(B의 장 왼쪽 = 화면 오른쪽 끝에서 at px 안)
+  const p = { x: bb.x + bb.width - at, y: bb.y + bb.height / 2 }
+  await press.tap(p)
+  await expect(b.locator('.textbox-editor')).toBeFocused()
+  await expect(page.locator('.format-bar')).toHaveCount(0)
+  await page.keyboard.insertText('Q')
+  await expect(b.locator('.textbox-editor')).toContainText('Q')
+  await expect(a.locator('.textbox-editor')).toHaveText('one')
+}
+
+/**
+ * #360 장 오른쪽 끝에 닿은 상자: 폭 손잡이가 장 밖으로 잘리지 않고(장 안에 12px 다 보인다) 끌면 폭이 바뀐다.
+ * 장 오른쪽 끝 가까이를 누르면 상자는 장 끝에 닿게 선다(clampBoxWidth).
+ */
+export async function expectPageEdgeHandleResizes(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+  await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
+  const frame = (await page.locator('.page-frame').boundingBox())!
+  const view = (await page.locator('.page-viewport').boundingBox())!
+  const right = Math.min(frame.x + frame.width, view.x + view.width)
+  await press.tap({ x: right - 8, y: Math.max(frame.y, view.y) + view.height / 3 })
+  const box = page.locator('.textbox.is-focused')
+  await expect(box.locator('.textbox-editor')).toBeFocused()
+  await page.keyboard.insertText('edge')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  const bx = (await box.boundingBox())!
+  // 상자가 장 오른쪽 끝에 닿았다
+  expect(frame.x + frame.width - (bx.x + bx.width)).toBeLessThanOrEqual(4)
+  const handle = box.getByRole('separator', { name: '글 상자 폭 조절' })
+  await expect(handle).toBeVisible()
+  const h = (await handle.boundingBox())!
+  // 손잡이는 장 안에 다 들어 있다(장 밖은 .page-frame이 잘라 누를 수 없다)
+  expect(h.x + h.width).toBeLessThanOrEqual(frame.x + frame.width + 0.5)
+  expect(h.width).toBeGreaterThanOrEqual(11.5)
+  const before = saved.boxes()[0]
+  const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 }
+  await press.drag(from, { x: from.x - 60, y: from.y })
+  await expect.poll(async () => (await box.boundingBox())!.width).toBeLessThan(bx.width - 30)
+  // 상자는 옮겨지지 않는다(⠿가 누름을 가져가지 않았다)
+  expect(saved.boxes()[0]).toMatchObject({ x: before.x, y: before.y })
+}

@@ -141,6 +141,8 @@ const GRIP_LEFT_ROOM = 36
 export type GripSide = 'left' | 'under' | 'above' | 'right' | 'inside'
 type PageBox = { x: number; y: number; width: number; height: number }
 type Placed = { side: GripSide; x: number; y: number }
+/** 장 px 사각형(상자 왼쪽 위 기준) */
+type Area = { left: number; top: number; width: number; height: number }
 
 /** 장 쪽(상자 왼쪽·아래·위·오른쪽)의 장 좌표 방향 */
 const PAGE_DIR: Record<Exclude<GripSide, 'inside'>, [number, number]> = { left: [-1, 0], under: [0, 1], above: [0, -1], right: [1, 0] }
@@ -153,7 +155,14 @@ const SCREEN_ORDER: [number, number][] = [
 ]
 
 /** 상자 네 쪽의 손잡이 자리(장 px, 상자 왼쪽 위 기준)와 그 쪽에 장 칸이 있는지. 화면 방향 차례로 늘어놓는다 */
-function gripCandidates(box: PageBox, scale: number, page: { width: number; height: number }, view: ViewTransform, clearRight = 0) {
+function gripCandidates(
+  box: PageBox,
+  scale: number,
+  page: { width: number; height: number },
+  view: ViewTransform,
+  clearRight = 0,
+  avoid: readonly Area[] = [],
+) {
   const w = GRIP.width / scale
   const h = GRIP.height / scale
   const gap = GRIP_GAP / scale
@@ -161,13 +170,19 @@ function gripCandidates(box: PageBox, scale: number, page: { width: number; heig
   // 장 안으로 민 상대 위치
   const dx = (want: number) => clamp(want, -box.x, page.width - w - box.x)
   const dy = (want: number) => clamp(want, -box.y, page.height - h - box.y)
-  const sides: Record<Exclude<GripSide, 'inside'>, { room: boolean; x: number; y: number }> = {
+  const raw: Record<Exclude<GripSide, 'inside'>, { room: boolean; x: number; y: number }> = {
     left: { room: box.x * scale >= GRIP_LEFT_ROOM, x: -w, y: dy(-gap) },
     under: { room: box.y + box.height + gap + h <= page.height, x: dx(-gap), y: box.height + gap },
     above: { room: box.y - gap - h >= 0, x: dx(-gap), y: -gap - h },
     // 오른쪽: 상자 밖으로 나온 폭 손잡이 몸(clearRight, boxHandleLayout) 너머에 선다(#349)
     right: { room: box.x + box.width + clearRight + w <= page.width, x: box.width + clearRight, y: dy(-gap) },
   }
+  // 옆 상자·폭 손잡이 몸(avoid)과 겹치는 자리도 「자리 없음」이다(#360): ⠿가 그 위에 서면 그 누름을 가져간다
+  const blocked = (x: number, y: number) =>
+    avoid.some((o) => Math.min(x + w, o.left + o.width) - Math.max(x, o.left) > 1e-9 && Math.min(y + h, o.top + o.height) - Math.max(y, o.top) > 1e-9)
+  const sides = Object.fromEntries(
+    Object.entries(raw).map(([k, v]) => [k, { ...v, room: v.room && !blocked(v.x, v.y) }]),
+  ) as typeof raw
   // 장 방향 → 화면 방향(보기 회전·거울의 선형 부분)
   const [a, b, c, d] = viewMatrix(view, 1, 1)
   const onScreen = (side: keyof typeof PAGE_DIR) => {
@@ -186,6 +201,7 @@ function gripCandidates(box: PageBox, scale: number, page: { width: number; heig
  * 아래도 장 끝이면 상자 위 바깥 → 상자 오른쪽 → 어디도 안 되면 상자 안. 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
  * hidden에 든 쪽(화면에서 가리거나 잘리는 쪽, hiddenGripSides)은 다른 쪽에 칸이 있으면 건너뛴다.
  * clearRight: 상자 오른쪽 밖으로 비워 둘 거리(장 px, 폭 손잡이 몸). 자리는 boxHandleLayout이 폭 손잡이와 함께 정한다.
+ * avoid: 겹치면 그 쪽을 「자리 없음」으로 칠 사각형(장 px, 상자 기준 — 옆 상자·폭 손잡이 몸, #360).
  */
 export function placeGrip(
   box: PageBox,
@@ -194,8 +210,9 @@ export function placeGrip(
   view: ViewTransform = VIEW_IDENTITY,
   hidden: readonly GripSide[] = [],
   clearRight = 0,
+  avoid: readonly Area[] = [],
 ): Placed {
-  const { ordered, inside } = gripCandidates(box, scale, page, view, clearRight)
+  const { ordered, inside } = gripCandidates(box, scale, page, view, clearRight, avoid)
   const roomy = ordered.filter((s) => s.room)
   const pick = roomy.find((s) => !hidden.includes(s.side)) ?? roomy[0] ?? inside
   return { side: pick.side, x: pick.x, y: pick.y }
