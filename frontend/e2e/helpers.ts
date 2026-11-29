@@ -17,8 +17,11 @@ export type Saved = {
 
 const MESSAGE_SYNC = 0
 
-/** dev-login → 새 노트(API) → 노트 화면. 웹소켓으로 나가는 Yjs 갱신을 엿보아 저장된 획·글 상자를 읽게 한다. */
-export async function openNote(page: Page): Promise<Saved> {
+/**
+ * dev-login → 새 노트(API) → 노트 화면. 웹소켓으로 나가는 Yjs 갱신을 엿보아 저장된 획·글 상자를 읽게 한다.
+ * kakaoId를 주면 그 계정으로 들어간다(칸마다 계정을 따로 쓸 때).
+ */
+export async function openNote(page: Page, { kakaoId = 9001 }: { kakaoId?: number } = {}): Promise<Saved> {
   const doc = new Y.Doc()
   page.on('websocket', (ws) => {
     ws.on('framesent', ({ payload }) => {
@@ -30,7 +33,7 @@ export async function openNote(page: Page): Promise<Saved> {
   })
   // 로그인·노트 만들기는 화면을 거치지 않고 API로(시험 시간 한도)
   const api = page.context().request
-  await api.get('/auth/dev-login?kakao_id=9001&next=/api/me')
+  await api.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
   const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   const res = await api.post('/api/notes', { data: { name: 'e2e', memberLimit: 2 }, headers: { 'X-CSRFToken': csrf } })
   const { id } = (await res.json()) as { id: string }

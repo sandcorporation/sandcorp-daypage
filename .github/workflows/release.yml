@@ -2,7 +2,7 @@
 # Jenkins `sandcorp-daypage`는 production push만 보고, 굽지도 검사하지도 않고 그 sha의 이미지를 받아 oracle에 배포한다
 # (Jenkinsfile → jenkins-shared sandcorpDeploy deployFrom: 'production').
 #
-#   check   pr-check.yml(workflow_call) — PR과 같은 검사(deploy-test·backend·frontend·admin·승격 스크립트 시험). 깨지면 승격이 없다.
+#   check   pr-check.yml(workflow_call) — PR과 같은 검사(deploy-test·backend·frontend·admin·e2e·승격 스크립트 시험). 깨지면 승격이 없다.
 #   image   check와 병렬. image.yml(workflow_call) — 이미지마다 matrix 잡 하나, ghcr <이미지>:<sha>.
 #   promote needs check·image — 둘 다 초록일 때만. 검사가 깨져도 그 sha 이미지는 ghcr에 오를 수 있지만
 #           production이 안 움직이니 배포되지 않는다. production을 이 sha로 fast-forward만(scripts/ci/promote.sh ff).
