@@ -554,10 +554,10 @@ class PageConsumer(AsyncWebsocketConsumer):
         except (Note.DoesNotExist, Page.DoesNotExist):
             return await self.close(code=CLOSE_NOT_FOUND)
         if carried.page.id == self.page_id:
-            # 봉인 예정이 뒤로 미뤄졌는데 아직 못 들었다(또는 바로 봉인이 도는 중): 아직 이 장이다
+            # 봉인 예정이 뒤로 미뤄졌는데 아직 못 들었다(또는 바로 봉인이 도는 중): 아직 이 장이다. 방이 봉인을 알아챈
+            # 뒤여도 저장 주기가 받은 시각대로 가른다(#334, 버리면 셈에도 들지 않았다)
             self.due_at = carried.page.due_at
-            if not self.room.sealed:
-                await self.room.local_update(self, update, received_at)
+            await self.room.local_update(self, update, received_at)
             return
         await self._tell_lost(carried.lost)
         await self._tell_rolled(pages.page_key(carried.page.date, carried.page.seq))

@@ -87,6 +87,10 @@ def _runs(held: list[Held]) -> list[tuple[Member, list[bytes], dt.datetime]]:
     return runs
 
 
+class _Failed(Exception):
+    """편집을 저장하지 못했다(다음 주기에 다시 저장한다)."""
+
+
 class Room:
     def __init__(self, hub: "Hub", page_id: int) -> None:
         self.hub = hub
@@ -114,8 +118,10 @@ class Room:
         self.received = 0
         self.saved = 0
         self.save_changed = asyncio.Condition()
-        # 봉인돼 더 저장할 수 없다 / 마지막 연결이 나가 닫는 중이다
+        # 봉인을 알아챘다(이 뒤로 연결은 받은 편집을 곧장 carry_late로 보낸다) / 늦은 편집을 옮기지 못해 더 다룰 수
+        # 없다 / 마지막 연결이 나가 닫는 중이다
         self.sealed = False
+        self.stuck = False
         self.closed = False
         # 닫힌 장으로 온 편집의 장부(#268, boundary.LateEdits). 장부는 한 번에 하나만 쓴다.
         self.late: boundary.LateEdits | None = None
@@ -160,15 +166,17 @@ class Room:
     # ── 이 프로세스의 연결에서 온 것 ────────────────────────────
 
     async def local_update(self, sender: Member, update: bytes, received_at) -> None:
+        # 모아 두기는 첫 await 전에 한다: 부르는 쪽이 room.sealed를 본 때와 pending에 넣는 때 사이에 봉인을 알아채지
+        # 않게(#334). 봉인 뒤에 들어온 것도 저장 주기가 받은 시각대로 가른다.
         self.ydoc.apply_update(update)
+        self.pending.append((sender, update, received_at))
+        self.received += 1
+        self._schedule_flush()
         message = create_update_message(update)
         for m in self.members:
             if m is not sender:
                 m.push(message)
         await self.to_peers({"type": "hub.update", "update": update})
-        self.pending.append((sender, update, received_at))
-        self.received += 1
-        self._schedule_flush()
 
     async def local_awareness(self, sender: Member, entries: list[awareness.Entry]) -> None:
         now = time.monotonic()
@@ -253,64 +261,93 @@ class Room:
     async def _flush_later(self) -> None:
         """FLUSH_EVERY마다 쌓인 편집을 저장한다. 저장하는 동안 새로 쌓이거나 실패해 되돌아온 편집이 있으면 이어 간다.
         이 태스크가 취소돼도(방 닫기) 진행 중인 저장은 끝까지 간다."""
-        while self.pending and not self.gone and not self.sealed:
+        while self.pending and not self.gone and not self.stuck:
             await asyncio.sleep(FLUSH_EVERY)
             await asyncio.shield(self.flush())
 
     async def flush(self) -> None:
         """모아 둔 편집을 하나로 합쳐 저장한다. 진행 중인 저장이 있으면 끝나기를 기다린 뒤 돈다.
-        봉인됐거나 노트가 지워졌으면 연결들을 닫는다. 그 밖의 실패면 편집을 되돌려 놓아 다음 주기에 다시 저장한다."""
+        노트가 지워졌으면 연결들을 닫고, 닫힌 뒤 받은 편집은 지금 장으로 옮긴다(#334). 그 밖의 실패면 편집을 되돌려 놓아 다음 주기에 다시 저장한다."""
         async with self.saving:
             await self._save()
 
     async def _save(self) -> None:
-        if not self.pending or self.gone or self.sealed:
+        if not self.pending or self.gone or self.stuck:
             return
         held, through = self.pending, self.received
         self.pending = []
         try:
-            count, late = await db(pages.append_held)(self.page_id, [u for _, u, _ in held], [t for _, _, t in held])
+            count, late = await self._append(held)
+        except _Failed:
+            self.pending = held + self.pending
+            self._schedule_flush()
+            return
+        except Page.DoesNotExist:
+            return
+        if not late and not self.sealed:
+            self.saved = through
+            await self._saved_changed()
+            if pages.should_compact(count):
+                try:
+                    await db(pages.compact)(self.page_id)
+                except Exception:  # 편집은 이미 저장됐다. 합치기는 다음 기회에 한다.
+                    logger.exception("장 %s 합치기 실패", self.page_id)
+            return
+        # 받은 시각에 장이 이미 닫힌 편집이 있다(#266, #268, #328): 앞 장에는 넣지 않고 boundary가 정한 대로 지금 장으로 옮긴다.
+        # 봉인을 알아챈 뒤로 연결은 받은 편집을 곧장 carry_late로 보낸다. 그 편집들은 장부 잠금에 줄을 서므로, 잠금을
+        # 쥔 채 저장하는 동안 쌓인 편집까지 같은 판정으로 가른 뒤 받은 차례대로 옮긴다(#334).
+        self.sealed = True
+        async with self.late_lock:
+            while self.pending:
+                more, through = self.pending, self.received
+                self.pending = []
+                try:
+                    _, more_late = await self._append(more)
+                except _Failed:
+                    self.pending = more + self.pending
+                    through -= len(more)
+                    self._schedule_flush()
+                    break
+                except Page.DoesNotExist:
+                    return
+                late += [len(held) + i for i in more_late]
+                held += more
+            key, lost = await self._carry([held[i] for i in late]) if late else (None, {})
+        carried = key is not None
+        self.stuck = bool(late) and not carried
+        # 받은 차례로 앞에서부터 다룬 데까지 saved를 넘긴다(앞 장에 넣은 것, 옮긴 것, 옮기지 못해 그 연결에 센 것)
+        self.saved = through - len(held) + boundary.settled(len(held), late, carried)
+        await self._saved_changed()
+        if late:
+            # 버린 수는 그 편집을 보낸 연결에만 알린다(#278). 교체는 모두에게(알린 연결에는 다시 알리지 않는다).
+            for m in list(self.members):
+                await m.page_sealed(key, lost.get(m, 0))
+
+    async def _append(self, held: list[Held]) -> tuple[int, list[int]]:
+        """held를 받은 시각대로 앞 장에 넣는다(pages.append_held). 노트가 지워졌으면 연결들을 닫고 Page.DoesNotExist,
+        그 밖의 실패면 _Failed(부르는 쪽이 편집을 되돌려 놓는다. saved가 넘어가지 않으니 기다리던 확인도 나가지 않는다)."""
+        try:
+            return await db(pages.append_held)(self.page_id, [u for _, u, _ in held], [t for _, _, t in held])
         except Page.DoesNotExist:  # 그사이 노트가 지워졌다
             self.gone = True
             await self._saved_changed()
             for m in list(self.members):
                 await m.page_gone()
-            return
-        except Exception:
-            # 저장하지 못한 편집을 앞에 되돌려 놓는다. saved가 넘어가지 않으니 기다리던 확인도 나가지 않는다.
-            self.pending = held + self.pending
+            raise
+        except Exception as e:
             if self.closed:
                 raise
             logger.exception("장 %s 편집 저장 실패, 다음 주기에 다시 저장한다", self.page_id)
-            self._schedule_flush()
-            return
-        if late:
-            # 받은 시각에 장이 이미 닫힌 편집(#266, #268, #328): 앞 장에는 넣지 않고 boundary가 정한 대로 지금 장으로 옮긴다.
-            # 그 앞에 받은 편집은 위에서 앞 장에 들어갔다(받은 차례로 앞에서부터 커밋된 데까지 saved를 넘긴다).
-            self.saved = through - len(held) + late[0]
-            self.sealed = True
-            await self._saved_changed()
-            key, lost = await self._carry([held[i] for i in late])
-            # 버린 수는 그 편집을 보낸 연결에만 알린다(#278). 교체는 모두에게.
-            for m in list(self.members):
-                await m.page_sealed(key, lost.get(m, 0))
-            return
-        self.saved = through
-        await self._saved_changed()
-        if pages.should_compact(count):
-            try:
-                await db(pages.compact)(self.page_id)
-            except Exception:  # 편집은 이미 저장됐다. 합치기는 다음 기회에 한다.
-                logger.exception("장 %s 합치기 실패", self.page_id)
+            raise _Failed from e
 
     async def _carry(self, held: list[Held]) -> tuple[str | None, dict[Member, int]]:
-        """저장을 거절당한 편집을 지금 장으로 옮기고 (그 장의 키, 연결마다 버린 편집 수)를 돌려준다. 실패하면 키가 None
+        """장부 잠금을 쥔 채 부른다. 저장을 거절당한 편집을 지금 장으로 옮기고 (그 장의 키, 연결마다 버린 편집 수)를 돌려준다. 실패하면 키가 None
         (편집은 버린다). 받은 차례를 지키며 같은 연결이 잇달아 보낸 것끼리 묶어 옮긴다(앞 편집에 기대는 편집이 있다)."""
         key: str | None = None
         lost: dict[Member, int] = {}
         for sender, updates, received_at in _runs(held):
             try:
-                carried = await self.carry_late(_merge(updates), received_at)
+                carried = await self._carry_one(_merge(updates), received_at)
             except Exception:
                 logger.exception("장 %s 봉인 뒤 편집을 새 장으로 옮기지 못했다", self.page_id)
                 return None, {}
@@ -325,9 +362,13 @@ class Room:
         """닫힌 이 장으로 온 편집을 나눠 옮긴다(pages.carry_late). 옮긴 것은 지금 장을 연 방들에 넘긴다.
         base는 장부를 처음 만들 때 앞 장에 남는 내용(없으면 저장된 장 문서)."""
         async with self.late_lock:
-            if self.late is None:
-                self.late = boundary.LateEdits(base=base)
-            carried = await db(pages.carry_late)(self.page_id, self.late, update, received_at)
+            return await self._carry_one(update, received_at, base)
+
+    async def _carry_one(self, update: bytes, received_at, base: bytes | None = None) -> pages.Carried:
+        """carry_late의 본체. 장부 잠금(late_lock)을 쥔 채 부른다."""
+        if self.late is None:
+            self.late = boundary.LateEdits(base=base)
+        carried = await db(pages.carry_late)(self.page_id, self.late, update, received_at)
         if carried.update is not None and carried.page.id != self.page_id:
             await send_carried(self.hub.layer, carried.page.id, carried.update)
         return carried
@@ -338,9 +379,10 @@ class Room:
 
     async def saved_through(self, through: int) -> bool:
         """이 방이 받은 편집 through개가 모두 커밋되기를 기다린다. 확인(sync step2)은 이것이 참일 때만 나간다.
-        강제로 저장하지 않고 예정된 주기 저장(또는 진행 중 저장)을 기다린다. 봉인·삭제로 더 저장할 수 없으면 False."""
+        강제로 저장하지 않고 예정된 주기 저장(또는 진행 중 저장)을 기다린다. 봉인 뒤 옮긴 편집도 다룬 것으로 센다(#334).
+        삭제됐거나 늦은 편집을 옮기지 못해 더 다룰 수 없으면 False."""
         async with self.save_changed:
-            await self.save_changed.wait_for(lambda: self.saved >= through or self.gone or self.sealed)
+            await self.save_changed.wait_for(lambda: self.saved >= through or self.gone or self.stuck)
         return self.saved >= through
 
     # ── 다른 프로세스 ──────────────────────────────────────────
