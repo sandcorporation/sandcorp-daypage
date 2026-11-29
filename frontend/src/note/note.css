@@ -373,8 +373,11 @@
 .connection-pill.new-version strong {
   color: var(--accent);
 }
-.connection-pill.new-version:hover {
-  background: var(--accent-soft);
+/* 손가락으로 누른 뒤 hover 색이 남지 않게 hover는 마우스 같은 기기에서만(#395) */
+@media (hover: hover) {
+  .connection-pill.new-version:hover {
+    background: var(--accent-soft);
+  }
 }
 
 @media (max-width: 720px) {
@@ -575,10 +578,14 @@
   gap: 8px;
   max-width: 100%;
 }
+.connection-status {
+  display: inline-flex;
+}
 .connection-pill {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font: inherit;
   font-size: 13px;
   color: var(--muted);
   background: var(--white);
@@ -586,6 +593,7 @@
   padding: 8px 12px;
   border-radius: 999px;
   box-shadow: 0 4px 12px rgba(31, 33, 40, 0.08);
+  cursor: default;
 }
 
 .peer-cursor {
@@ -842,8 +850,10 @@
   font-weight: 600;
   cursor: pointer;
 }
-.zoom-control button:hover {
-  background: var(--paper-dark);
+@media (hover: hover) {
+  .zoom-control button:hover {
+    background: var(--paper-dark);
+  }
 }
 .zoom-control button:disabled,
 .zoom-control button[aria-disabled='true'] {
@@ -869,8 +879,10 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.delete-selected:hover {
-  background: var(--paper-dark);
+@media (hover: hover) {
+  .delete-selected:hover {
+    background: var(--paper-dark);
+  }
 }
 
 /* 손가락·화면 고정: 터치 기기에서만 */
@@ -1794,10 +1806,15 @@
   box-shadow: 0 4px 12px rgba(31, 33, 40, 0.08);
   cursor: pointer;
 }
-.news-btn:hover,
 .news-btn[aria-expanded='true'] {
   background: var(--accent-soft);
   border-color: var(--accent);
+}
+@media (hover: hover) {
+  .news-btn:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
 }
 .news-dot {
   position: absolute;
@@ -2850,11 +2867,131 @@
   font-weight: 700;
   cursor: pointer;
 }
-.rotate-control button:hover {
-  background: var(--paper-dark);
+@media (hover: hover) {
+  .rotate-control button:hover,
+  .rotate-toggle:hover {
+    background: var(--paper-dark);
+  }
 }
 .rotate-control button[aria-pressed='true'],
-.rotate-control[data-changed] .view-reset {
+.rotate-control[data-changed] .view-reset,
+.rotate-dock[data-changed] .rotate-toggle,
+.rotate-toggle[aria-expanded='true'] {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* 작은 화면: 연결 점·새 소식·건의 | 손가락·고정·더해 고르기·돌리기를 왼쪽 아래 알약 하나로(#395).
+   알약 48px = 버튼 40px + 위아래 4px. 테두리는 높이를 늘리지 않게 그림자 고리로 그린다.
+   두 칸(.status-corner·.view-dock)은 상자 그대로 알약 안에 나란히 서고(바닥 높이를 재는 쪽이 칸의 사각형을 쓴다),
+   안쪽 4px은 칸이 가진다. 배율 줄은 NotePage가 그리지 않는다. */
+.dock-sep,
+.rotate-toggle {
+  display: none;
+}
+@media (max-width: 720px) {
+  .bottom-area {
+    right: auto;
+    max-width: calc(100% - 2 * var(--note-edge));
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0;
+    background: var(--white);
+    border-radius: 24px;
+    box-shadow:
+      0 0 0 1px var(--line-soft),
+      0 4px 12px rgba(31, 33, 40, 0.08);
+    pointer-events: auto;
+  }
+  .bottom-area .status-corner,
+  .bottom-area .view-dock {
+    flex-wrap: nowrap;
+    gap: 2px;
+    margin: 0;
+    padding: 4px;
+  }
+  .bottom-area .status-corner {
+    padding-right: 0;
+  }
+  .status-corner ~ .view-dock {
+    padding-left: 0;
+  }
+  /* 누른 뒤 탭 강조 사각형이 남지 않게 한다(눌림·펼침은 버튼 색으로 보인다) */
+  .bottom-area button {
+    -webkit-tap-highlight-color: transparent;
+  }
+  .status-corner ~ .view-dock > .dock-sep {
+    display: block;
+    flex: 0 0 1px;
+    height: 24px;
+    margin: 0 4px;
+    background: var(--line-soft);
+  }
+  .bottom-area .connection-pill,
+  .bottom-area .news-btn,
+  .bottom-area .delete-selected,
+  .bottom-area .rotate-toggle {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    min-height: 0;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+  }
+  .bottom-area .connection-pill:not(.new-version) .pill-short,
+  .bottom-area .connection-pill .pill-long,
+  .bottom-area .delete-selected > span {
+    display: none;
+  }
+  .bottom-area .status-dot {
+    width: 10px;
+    height: 10px;
+  }
+  /* 새 버전 알림은 점으로 줄이지 않고 눈에 띄게 둔다 */
+  .bottom-area .connection-pill.new-version {
+    display: inline-flex;
+    gap: 6px;
+    width: auto;
+    padding: 0 12px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .bottom-area .news-dot {
+    right: 4px;
+    top: 4px;
+  }
+  .bottom-area .view-control {
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .rotate-dock {
+    position: relative;
+    display: flex;
+  }
+  .rotate-toggle {
+    color: var(--ink-soft);
+    cursor: pointer;
+  }
+  /* 펼친 돌리기 알약: 알약 위, 오른쪽 끝을 큰 알약에 맞춘다. 화면 왼쪽 밖으로 나가면 RotateControl이 민다 */
+  .rotate-dock .rotate-control {
+    position: absolute;
+    right: -4px;
+    bottom: calc(100% + 12px);
+    transform: translateX(var(--rotate-shift, 0px));
+    z-index: 1;
+    border: 0;
+    box-shadow:
+      0 0 0 1px var(--line-soft),
+      0 4px 12px rgba(31, 33, 40, 0.08);
+  }
 }

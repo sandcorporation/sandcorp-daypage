@@ -73,6 +73,7 @@ import {
 } from "../page/toolbarDock";
 import { stepZoom, ZoomControl, type Zoom } from "./ZoomControl";
 import { ViewControl } from "./ViewControl";
+import { useIsPhone } from "../components/useIsPhone";
 import { DeleteSelectedButton } from "./DeleteSelectedButton";
 import { RotateControl } from "./RotateControl";
 import { VIEW_IDENTITY, mirrorView, rotateView, type ViewTransform } from "../page/viewTransform";
@@ -117,6 +118,8 @@ export function NotePage({ initial }: Props) {
     });
   }, [fatal, note.id]);
   const { toast, show, kept } = useToast();
+  // 작은 화면(아래 도구가 한 알약에 모인다, #395)
+  const phone = useIsPhone();
   const navigate = useNavigate();
   const titleRef = useRef<HTMLHeadingElement>(null);
   useFocusOnArrival(titleRef);
@@ -1245,6 +1248,7 @@ export function NotePage({ initial }: Props) {
               status={switching ? "connected" : status}
               synced={switching || synced}
               newVersion={newVersion}
+              onShow={show}
             />
             <NewsButton />
             <SuggestButton noteId={note.id} context={suggestionContext} />
@@ -1252,6 +1256,8 @@ export function NotePage({ initial }: Props) {
           </div>
         )}
         <div className="view-dock" data-keeps-editing="">
+          {/* 작은 화면에서 한 알약에 모일 때 상태 쪽과 보기 쪽을 가르는 금(#395) */}
+          <span className="dock-sep" aria-hidden="true" />
           {hasSelection(edit.selected) && (
             <DeleteSelectedButton onDelete={deleteFromButton} />
           )}
@@ -1270,7 +1276,8 @@ export function NotePage({ initial }: Props) {
             onMirror={flip}
             onReset={resetView}
           />
-          <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />
+          {/* 작은 화면은 배율 줄을 두지 않는다. 핀치·단축키 확대는 그대로다(#395) */}
+          {!phone && <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />}
           {viewNews}
         </div>
       </BottomArea>
