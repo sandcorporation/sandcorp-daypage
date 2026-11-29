@@ -26,7 +26,8 @@ const covered = (page: Page, bar: '도구' | '곡선' = '도구') =>
 /** 떠 있는 것(도구 막대, 아래 왼쪽·오른쪽 칩, 곡선 막대) 가운데 서로 겹치는 짝 */
 const overlaps = (page: Page) =>
   page.evaluate(() => {
-    const items = [...document.querySelectorAll('.toolbar, .status-corner > *, .view-dock > *, .curve-bar')]
+    // 낭독 알림 문단(.visually-hidden, 1×1px clip)은 그려지지 않으므로 세지 않는다
+    const items = [...document.querySelectorAll('.toolbar, .status-corner > :not(.visually-hidden), .view-dock > :not(.visually-hidden), .curve-bar')]
       .map((el) => ({ name: el.getAttribute('aria-label') ?? el.className, r: el.getBoundingClientRect() }))
       .filter(({ r }) => r.width > 0 && r.height > 0)
     return items.flatMap((a, i) =>
