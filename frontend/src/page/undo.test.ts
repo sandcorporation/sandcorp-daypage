@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import { addStroke, addTextBox, createPageDoc, readStrokes, readTextBoxes, textBoxContent, textBoxText, updateTextBox } from './doc'
 import { textBoxExtensions } from './editorExtensions'
 import { createUndoManager } from './undo'
-import { isTextBoxHistoryKey } from './useUndo'
+import { DEFAULT_KEYMAP, historyKey, keymapFrom, resetKeymapStore, saveKeymap, type HistoryAction } from './shortcuts'
 
 // #309 도구 막대 되돌리기 전이표: 동작 차례 × 되돌리기/다시하기 → 남는 상태.
 // 글 상자 내용·서식(편집기가 쓰는 변경)도 페이지 되돌리기 하나의 이력에 쌓인다.
@@ -184,20 +184,62 @@ test('편집기 안 Ctrl+Z는 편집기 따로의 이력을 쓰지 않는다(페
   w.destroy()
 })
 
+// #316 「글 상자 안·밖 키 → 동작」: 단축키표(기본·바꿈·끔·다른 동작에 줌) × 키 조합. null은 되돌리기가 아님(글 상자에서는 글로 넘김).
+const KEYMAPS = {
+  기본: DEFAULT_KEYMAP,
+  바꿈: keymapFrom({ undo: ['Alt+Z'], redo: ['F2'] }),
+  끔: keymapFrom({ undo: [], redo: [] }),
+  '다른 동작': keymapFrom({ pen: ['Mod+Z'], eraser: ['Mod+Y'], select: ['Mod+Shift+Z'] }),
+  뒤바꿈: keymapFrom({ undo: ['Mod+Y'], redo: ['Mod+Z'] }),
+  '글자 키': keymapFrom({ undo: ['Z'], redo: ['Shift+Z'] }),
+  '편집기 키': keymapFrom({ undo: ['Mod+B'] }),
+}
+const COMBOS = ['Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Alt+Z', 'F2', 'Z', 'Shift+Z', 'Mod+B']
+const U = 'undo'
+const R = 'redo'
+const _ = null
+
+test.each<[keyof typeof KEYMAPS, boolean, (HistoryAction | null)[]]>([
+  //                    Mod+Z Mod+Y Mod+Shift+Z Alt+Z F2 Z Shift+Z Mod+B
+  ['기본', true, [U, R, R, _, _, _, _, _]],
+  ['기본', false, [U, R, R, _, _, _, _, _]],
+  ['바꿈', true, [U, R, R, U, R, _, _, _]],
+  ['바꿈', false, [_, _, _, U, R, _, _, _]],
+  ['끔', true, [U, R, R, _, _, _, _, _]],
+  ['끔', false, [_, _, _, _, _, _, _, _]],
+  ['다른 동작', true, [U, R, R, _, _, _, _, _]],
+  ['다른 동작', false, [_, _, _, _, _, _, _, _]],
+  ['뒤바꿈', true, [R, U, R, _, _, _, _, _]],
+  ['뒤바꿈', false, [R, U, _, _, _, _, _, _]],
+  ['글자 키', true, [U, R, R, _, _, _, _, _]],
+  ['글자 키', false, [_, _, _, _, _, U, R, _]],
+  ['편집기 키', true, [U, R, R, _, _, _, _, U]],
+  ['편집기 키', false, [_, R, R, _, _, _, _, U]],
+])('되돌리기 키: %s 표, 글 상자 안=%s', (name, inTextBox, want) => {
+  expect(COMBOS.map((combo) => historyKey(KEYMAPS[name], combo, inTextBox))).toEqual(want)
+})
+
 test.each([
-  { name: '글 상자 안 Mod+Z → 페이지가 받음', inBox: true, combo: 'Mod+Z', want: true },
-  { name: '글 상자 안 Mod+Shift+Z → 페이지가 받음', inBox: true, combo: 'Mod+Shift+Z', want: true },
-  { name: '글 상자 안 Mod+Y → 페이지가 받음', inBox: true, combo: 'Mod+Y', want: true },
-  { name: '글 상자 안 Mod+B(굵게) → 편집기 몫', inBox: true, combo: 'Mod+B', want: false },
-  { name: '글 상자 안 Z(글자) → 편집기 몫', inBox: true, combo: 'Z', want: false },
-  { name: '이름 칸 Mod+Z → 입력 칸 몫', inBox: false, combo: 'Mod+Z', want: false },
-])('편집기 키 넘기기: $name', ({ inBox, combo, want }) => {
-  const el = document.createElement(inBox ? 'div' : 'input')
-  if (inBox) {
-    el.className = 'textbox-editor'
-    el.contentEditable = 'true'
-    // jsdom은 isContentEditable을 계산하지 않는다
-    Object.defineProperty(el, 'isContentEditable', { value: true })
-  }
-  expect(isTextBoxHistoryKey(el, combo)).toBe(want)
+  { name: '바꾼 되돌리기 키는 삼킨다', init: { key: 'z', code: 'KeyZ', altKey: true }, swallowed: true },
+  { name: '표를 바꿔도 표준 Ctrl+Z는 삼킨다', init: { key: 'z', code: 'KeyZ', ctrlKey: true }, swallowed: true },
+  { name: '글자는 넘긴다', init: { key: 'z', code: 'KeyZ' }, swallowed: false },
+  // 자판 배열이 달라 글자는 z여도 자리가 다르면 단축키가 아니다. 넘기되 편집기 따로의 이력이 받지 않는다
+  { name: '자리가 다른 Ctrl+z는 넘긴다', init: { key: 'z', code: 'KeyW', ctrlKey: true }, swallowed: false },
+])('편집기 키 삼키기: $name', ({ init, swallowed }) => {
+  saveKeymap(KEYMAPS['바꿈'])
+  resetKeymapStore()
+  const w = world()
+  w.create()
+  w.type('가')
+  const editor = new Editor({ element: document.createElement('div'), extensions: textBoxExtensions(textBoxContent(w.doc, ID)) })
+  editor.commands.focus('end')
+  editor.commands.insertContent('다')
+  const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true })
+  editor.view.dom.dispatchEvent(event)
+  expect(event.defaultPrevented).toBe(swallowed)
+  expect(textBoxText(w.doc, ID)).toBe('가다')
+  editor.destroy()
+  w.destroy()
+  localStorage.clear()
+  resetKeymapStore()
 })

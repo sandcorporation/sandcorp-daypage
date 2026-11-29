@@ -38,7 +38,7 @@ import {
 } from "../page/tools";
 import type { ShapeFill, ShapeKind } from "../page/shapes";
 import { hasSelection, useEditTools } from "../page/useEditTools";
-import { isTextBoxHistoryKey, isTypingTarget, useUndo } from "../page/useUndo";
+import { isTextBoxTarget, isTypingTarget, useUndo } from "../page/useUndo";
 import { useNavigate } from "react-router";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
@@ -78,6 +78,7 @@ import {
   actionFor,
   comboOf,
   fetchKeymap,
+  historyKey,
   useKeymap,
 } from "../page/shortcuts";
 import { ShortcutsButton } from "./ShortcutsButton";
@@ -769,12 +770,13 @@ export function NotePage({ initial }: Props) {
     function onKey(e: KeyboardEvent) {
       if (e.isComposing) return;
       const combo = comboOf(e);
-      // 글 상자 안의 되돌리기·다시하기도 도구 막대와 같은 이력으로(#309)
-      const textBoxHistory = isTextBoxHistoryKey(e.target, combo);
-      if (isTypingTarget(e.target) && !textBoxHistory) return;
-      const action = combo && actionFor(keymap, combo);
+      // 글 상자 안에서는 되돌리기·다시하기만 받는다. 도구 막대와 같은 이력이다(#309·#316)
+      const inTextBox = isTextBoxTarget(e.target);
+      if (!combo || (isTypingTarget(e.target) && !inTextBox)) return;
+      const action = inTextBox
+        ? historyKey(keymap, combo, true)
+        : actionFor(keymap, combo);
       if (!action || heldAfterTyping(combo)) return;
-      if (textBoxHistory && action !== "undo" && action !== "redo") return;
       // 누르고 있으면 되풀이되는 것은 되돌리기·다시 하기·확대·축소만
       if (e.repeat && !["undo", "redo", "zoomIn", "zoomOut"].includes(action))
         return;

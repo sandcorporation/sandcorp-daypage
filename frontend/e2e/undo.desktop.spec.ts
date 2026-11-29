@@ -54,6 +54,27 @@ test.describe('1280 마우스', () => {
     await page.keyboard.press('ControlOrMeta+Shift+z')
     await expect(page.locator('.textbox-editor strong')).toHaveText('hello')
   })
+
+  test('#316 1280 바꾼 단축키표: 글 상자 안에서 바꾼 키(되돌리기)·표준 키(다시하기)가 페이지 되돌리기로 간다', async ({ page }) => {
+    // 계정 단축키: 되돌리기를 Alt+Z 하나로
+    await page.route('**/api/me/shortcuts', (route) => route.fulfill({ json: { undo: ['Alt+Z'] } }))
+    const saved = await openNote(page)
+    const frame = (await page.locator('.page-frame').boundingBox())!
+    await page.keyboard.press('t')
+    await page.mouse.click(frame.x + frame.width / 3, frame.y + frame.height / 3)
+    await page.keyboard.insertText('hello')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+    await page.keyboard.press('ControlOrMeta+a')
+    await page.keyboard.press('ControlOrMeta+b')
+    await expect(page.locator('.textbox-editor strong')).toHaveText('hello')
+
+    await page.keyboard.press('Alt+z')
+    await onlyBoldUndone(page, saved)
+    await page.keyboard.press('ControlOrMeta+y')
+    await expect(page.locator('.textbox-editor strong')).toHaveText('hello')
+    await page.keyboard.press('ControlOrMeta+z')
+    await onlyBoldUndone(page, saved)
+  })
 })
 
 test.describe('390 터치', () => {

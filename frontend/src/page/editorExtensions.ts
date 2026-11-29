@@ -6,6 +6,7 @@ import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform'
 import StarterKit from '@tiptap/starter-kit'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
+import { comboOf, getKeymap, historyKey } from './shortcuts'
 import { TextLimit } from './textLimit'
 import { startOwnUndoStep } from './undo'
 
@@ -26,21 +27,29 @@ export const TEXT_COLORS = [
   { name: '진한 노랑', color: '#A16207' },
 ] as const
 
+/** Collaboration의 Mod-z·Mod-y는 편집기 따로의 이력을 쓴다. 어떤 키를 넘겨도 그 이력이 받지 않게 뺀다(#309·#316). */
+const SharedText = Collaboration.extend({ addKeyboardShortcuts: () => ({}) })
+
 /**
  * 글 상자 내용·서식은 페이지 되돌리기(도구 막대 단추와 같은 이력)에 쌓인다(#309).
- * 편집기 안의 되돌리기·다시하기 키는 편집기 따로의 이력(Collaboration)이 받지 않게 막고, 창으로 올라가 페이지 되돌리기가 받는다.
+ * 편집기 안의 되돌리기·다시하기 키(shortcuts.ts의 historyKey)는 편집기가 삼키고, 창으로 올라가 페이지 되돌리기가 받는다.
  */
 const PageHistory = Extension.create<{ fragment: Y.XmlFragment }>({
   name: 'pageHistory',
   // Collaboration(1000)보다 먼저
   priority: 1001,
-  addKeyboardShortcuts() {
-    const swallow = () => true
-    return { 'Mod-z': swallow, 'Mod-y': swallow, 'Shift-Mod-z': swallow }
-  },
   addProseMirrorPlugins() {
     const doc = this.options.fragment.doc
     return [
+      new Plugin({
+        props: {
+          // 삼키면(true) 편집기의 다른 키 처리가 돌지 않고, 이벤트는 창으로 올라간다
+          handleKeyDown: (_view, event) => {
+            const combo = comboOf(event)
+            return !!combo && historyKey(getKeymap(), combo, true) !== null
+          },
+        },
+      }),
       // 서식만 바꾼 변경(굵게·색·크기)은 앞뒤 글 쓰기와 따로 되돌린다
       new Plugin({
         appendTransaction: (trs) => {
@@ -84,6 +93,6 @@ export function textBoxExtensions(fragment?: Y.XmlFragment): Extensions {
     FontSize,
     TextLimit,
   ]
-  if (fragment) extensions.push(PageHistory.configure({ fragment }), Collaboration.configure({ fragment }))
+  if (fragment) extensions.push(PageHistory.configure({ fragment }), SharedText.configure({ fragment }))
   return extensions
 }

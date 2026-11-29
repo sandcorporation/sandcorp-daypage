@@ -43,14 +43,8 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
 }
 
-/** 글 상자 편집기가 받지 않고 창으로 넘기는 되돌리기·다시하기 키(editorExtensions의 PageHistory와 같다) */
-const TEXT_BOX_HISTORY_COMBOS = new Set(['Mod+Z', 'Mod+Shift+Z', 'Mod+Y'])
-
-/**
- * 글 상자 편집기 안에서 누른 되돌리기·다시하기 키인지. 이 키는 입력 중이어도 페이지 되돌리기가 받는다(#309).
- * 편집기가 쓰는 다른 키(굵게 등)는 바꾼 단축키와 겹쳐도 넘기지 않는다.
- */
-export function isTextBoxHistoryKey(target: EventTarget | null, combo: string | null): boolean {
+/** 글 상자 편집기 안인지(읽기 전용 상자는 편집 칸이 아니다) */
+export function isTextBoxTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
-  return !!combo && TEXT_BOX_HISTORY_COMBOS.has(combo) && !!el?.isContentEditable && !!el.closest('.textbox-editor')
+  return !!el?.isContentEditable && !!el.closest('.textbox-editor')
 }
