@@ -22,3 +22,18 @@ export function fingerScrollsOnly(mode: PenOnlyMode, penSeen: boolean): boolean 
   if (mode === 'off') return false
   return penSeen
 }
+
+/** 누른 곳: 글 상자·사진의 손잡이(폭·⠿·사진 옮기기·크기)인가, 그 밖의 지면인가 */
+export type PressOn = 'handle' | 'paper'
+/** 누르기가 하는 일: 화면 옮기기 / 손잡이 끌기 / 지면 도구(그리기·지우기 등)에 맡기기 */
+export type PressAction = 'pan' | 'drag' | 'tool'
+
+/**
+ * 누르기 하나가 무엇을 하는지(#357). 손잡이(TextLayer·PhotoLayer)와 지면(PageView)이 같은 판정을 읽는다.
+ * 손가락이 화면만 옮기는 동안(펜 감지 뒤·펜 전용 켬)에는 손잡이 위의 손가락도 화면만 옮긴다 —
+ * 손잡이도 같이 끌면 화면이 손가락을 따라 움직인 만큼 폭이 거꾸로 바뀐다.
+ */
+export function pressAction(pointerType: string, fingerScrolls: boolean, on: PressOn): PressAction {
+  if (pointerType === 'touch' && fingerScrolls) return 'pan'
+  return on === 'handle' ? 'drag' : 'tool'
+}

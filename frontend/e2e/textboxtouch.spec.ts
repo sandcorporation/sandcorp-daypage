@@ -1,5 +1,5 @@
-import { expect, test } from '@playwright/test'
-import { Hands, openNote, newBoxFocused } from './helpers'
+import { expect, test, type Page } from '@playwright/test'
+import { Hands, newBoxFocused, nextFrames, openNote, zoomPercent } from './helpers'
 
 // #326 태블릿 터치: ⠿ 손잡이는 누른 상자에만 뜨고, 그 손잡이로 건 서식은 그 상자에만 들어간다.
 test.use({ viewport: { width: 820, height: 1180 } })
@@ -71,3 +71,77 @@ for (const width of [820, 390]) {
     })
   })
 }
+
+// #357 펜을 쓴 뒤(손가락은 화면만 옮긴다) 손가락으로 폭 손잡이·⠿를 끌면 보기(맞춤·180° 돌림·200% 확대)와 상관없이
+// 화면만 옮기고 상자는 그대로다. 고치기 전에는 돌림·확대에서 화면이 끌리며 폭이 거꾸로(줄이려는데 늘어) 바뀌었다.
+test.describe('#357 펜 감지 뒤 손가락 × 손잡이', () => {
+  test.use({ viewport: { width: 1180, height: 820 } })
+  const views: [string, (page: Page) => Promise<void>][] = [
+    ['맞춤', async () => {}],
+    // 90°: 화면 세로 스크롤이 장 가로가 되어, 고치기 전에는 손가락을 따라 화면이 움직인 만큼 폭이 바뀌었다
+    ['90° 돌림', async (page) => {
+      await page.keyboard.press('r')
+    }],
+    ['180° 돌림', async (page) => {
+      await page.keyboard.press('r')
+      await page.keyboard.press('r')
+    }],
+    ['200% 확대', async (page) => {
+      // 키는 왕복을 기다리지 않고 한꺼번에 보낸다(시험 시간 한도). 최대 배율(200%)에서 더 누르면 그대로다
+      await Promise.all(Array.from({ length: 6 }, () => page.keyboard.press('Equal')))
+      await expect.poll(() => zoomPercent(page)).toBe(200)
+    }],
+  ]
+  for (const [name, setView] of views) {
+    test(`${name}: 폭 손잡이·⠿를 손가락으로 끌어도 폭·자리는 그대로다`, async ({ page }) => {
+      const saved = await openNote(page)
+      await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
+      const hands = await Hands.on(page)
+      await setView(page)
+      const vp = (await page.locator('.page-viewport').boundingBox())!
+      const at = (fx: number, fy: number) => ({ x: vp.x + vp.width * fx, y: vp.y + vp.height * fy })
+      // 펜 획 하나: 이제 손가락은 화면만 옮긴다
+      await hands.penStroke([0, 1, 2, 3].map((i) => ({ ...at(0.3 + i * 0.02, 0.7) })))
+      await expect.poll(() => saved.strokes().length).toBe(1)
+      await page.getByRole('button', { name: /^글씨/ }).first().tap()
+      await page.mouse.click(at(0.35, 0.4).x, at(0.35, 0.4).y)
+      await newBoxFocused(page)
+      await page.keyboard.insertText('one')
+      await expect.poll(() => saved.boxes().length).toBe(1)
+      const box = page.locator('.textbox', { hasText: 'one' })
+      const widthOf = () => box.evaluate((el) => (el as HTMLElement).style.width)
+      const scrollOf = () => page.locator('.page-viewport').evaluate((el) => ({ x: el.scrollLeft, y: el.scrollTop }))
+      const width = await widthOf()
+      const [{ x, y }] = saved.boxes()
+
+      const grip = box.getByRole('button', { name: /글 상자 옮기기/ })
+      const handle = box.getByRole('separator', { name: '글 상자 폭 조절' })
+      await expect(grip).toBeVisible()
+      await expect(handle).toBeAttached()
+      // 상자 안쪽(폭을 줄이는 쪽)은 화면에서 ⠿가 있는 쪽이다(돌리면 화면 방향이 바뀐다)
+      const inward = Math.sign((await grip.boundingBox())!.x - (await handle.boundingBox())!.x) || -1
+      const before = await scrollOf()
+
+      // 폭 손잡이를 줄이는 쪽으로 끌어도 폭은 그대로다. 확대하면 상자가 화면 밖으로 넘치니 손잡이를 화면 안으로 들인다
+      await handle.scrollIntoViewIfNeeded()
+      const scrolled = await scrollOf()
+      const h = (await handle.boundingBox())!
+      const hc = { x: h.x + h.width / 2, y: h.y + h.height / 2 }
+      await hands.fingerDrag(hc, { x: hc.x + inward * 60, y: hc.y + 30 }, 6)
+      await nextFrames(page)
+      expect(await widthOf()).toBe(width)
+      // 화면을 옮길 자리가 있는 보기(확대)에서는 손가락이 화면을 옮겼다
+      if (name === '200% 확대') expect(await scrollOf()).not.toEqual(scrolled)
+
+      // ⠿를 끌어도 상자는 그대로다. 화면을 처음 자리로 돌려 ⠿를 다시 보이게 한다(보이는 곳 밖의 ⠿는 그리지 않는다)
+      await page.locator('.page-viewport').evaluate((el, p) => el.scrollTo(p.x, p.y), before)
+      await expect(grip).toBeVisible()
+      const g = (await grip.boundingBox())!
+      const gc = { x: g.x + g.width / 2, y: g.y + g.height / 2 }
+      await hands.fingerDrag(gc, { x: gc.x + 50, y: gc.y + 40 }, 6)
+      await nextFrames(page)
+      expect(await widthOf()).toBe(width)
+      expect(saved.boxes()).toEqual([{ id: expect.any(String), x, y }])
+    })
+  }
+})
