@@ -772,6 +772,8 @@ export function NotePage({ initial }: Props) {
       // 글 상자 안과 그 서식 막대에서는 되돌리기·다시하기만 받는다. 도구 막대와 같은 이력이다(#309·#316·#336)
       if (!combo) return;
       const action = keyRoute(keymap, combo, keyTargetOf(e.target));
+      // 표에 없는 표준 되돌리기 키: 브라우저 자체 되돌리기(글 상자 글을 지운다)만 막는다(#338)
+      if (action === "block") return e.preventDefault();
       if (!action || heldAfterTyping(combo)) return;
       // 누르고 있으면 되풀이되는 것은 되돌리기·다시 하기·확대·축소만
       if (e.repeat && !["undo", "redo", "zoomIn", "zoomOut"].includes(action))

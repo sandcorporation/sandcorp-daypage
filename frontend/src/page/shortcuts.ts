@@ -207,14 +207,16 @@ export function historyKey(keymap: Keymap, combo: string, inTextBox: boolean): H
 export type KeyTarget = 'text-box' | 'format-bar' | 'input' | 'page'
 
 /**
- * 노트 화면(창)이 이 키로 할 동작. null이면 키를 그대로 둔다.
+ * 노트 화면(창)이 이 키로 할 동작. 'block'이면 아무것도 하지 않고 기본 동작만 막는다, null이면 키를 그대로 둔다.
  * 글 상자 안과 그 서식 막대에서는 글자 단축키(도구·보기)가 돌지 않고 되돌리기·다시하기만 받는다(historyKey).
- * 입력칸에서는 아무것도 받지 않는다. 그 밖에서는 단축키표를 본다.
+ * 입력칸에서는 아무것도 받지 않는다(입력칸의 되돌리기 등 기본 동작 그대로).
+ * 그 밖에서는 단축키표를 본다. 표준 되돌리기 키가 표에 없으면 막기만 한다(#338): 그대로 두면 브라우저 자체 되돌리기가
+ * 마지막 글 상자의 글을 지운다. 페이지 되돌리기로 받지는 않는다(글 상자 밖에서는 사용자가 정한 표를 따른다).
  */
-export function keyRoute(keymap: Keymap, combo: string, target: KeyTarget): ShortcutAction | null {
+export function keyRoute(keymap: Keymap, combo: string, target: KeyTarget): ShortcutAction | 'block' | null {
   if (target === 'input') return null
   if (target === 'text-box' || target === 'format-bar') return historyKey(keymap, combo, true)
-  return actionFor(keymap, combo)
+  return actionFor(keymap, combo) ?? (combo in STANDARD_HISTORY ? 'block' : null)
 }
 
 /** 키 이벤트가 이 동작의 단축키인지 */
