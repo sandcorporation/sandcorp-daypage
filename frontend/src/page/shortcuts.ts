@@ -171,6 +171,27 @@ export function actionFor(keymap: Keymap, combo: string): ShortcutAction | null 
   return SHORTCUT_ACTIONS.find((a) => keymap[a].includes(combo)) ?? null
 }
 
+export type HistoryAction = 'undo' | 'redo'
+
+/** 단축키표와 상관없이 글 상자 안에서 통하는 표준 되돌리기·다시하기 키 */
+const STANDARD_HISTORY: Record<string, HistoryAction> = { 'Mod+Z': 'undo', 'Mod+Y': 'redo', 'Mod+Shift+Z': 'redo' }
+
+/** 글자를 치지 않는 조합: Ctrl(⌘)·Alt를 곁들였거나 F1~F24 */
+const NOT_TYPING = /^(Mod|Alt)\+|^(Shift\+)?F\d+$/
+
+/**
+ * 이 키 조합이 페이지 되돌리기·다시하기인지. null이면 아니다(글 상자 안에서는 글·편집기 몫).
+ * 글 상자 밖에서는 단축키표만 본다. 안에서는 표의 되돌리기·다시하기 키 중 글자를 치지 않는 것과 표준 키를 받는다.
+ * 표준 키는 표에서 다른 동작에 줘도 남는다(글 상자 안에서는 그 동작이 돌지 않는다).
+ * 편집기가 삼킬 키(editorExtensions)와 창이 처리할 키(NotePage)를 함께 정한다.
+ */
+export function historyKey(keymap: Keymap, combo: string, inTextBox: boolean): HistoryAction | null {
+  const action = actionFor(keymap, combo)
+  const fromTable = action === 'undo' || action === 'redo' ? action : null
+  if (!inTextBox) return fromTable
+  return (NOT_TYPING.test(combo) ? fromTable : null) ?? STANDARD_HISTORY[combo] ?? null
+}
+
 /** 키 이벤트가 이 동작의 단축키인지 */
 export function matches(keymap: Keymap, action: ShortcutAction, e: KeyLike): boolean {
   const combo = comboOf(e)
