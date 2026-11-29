@@ -1187,6 +1187,7 @@ export function NotePage({ initial }: Props) {
             noteColors={note.colors}
             selectedTexts={edit.selected.texts}
             editPreview={edit.live}
+            onEditText={() => setTool("text")}
           />
           {tool === "select" && (
             <PhotoControls
@@ -1216,7 +1217,7 @@ export function NotePage({ initial }: Props) {
             <ShortcutsButton open={keysOpen} onOpen={setKeysOpen} />
           </div>
         )}
-        <div className="view-dock">
+        <div className="view-dock" data-keeps-editing="">
           {hasSelection(edit.selected) && (
             <DeleteSelectedButton onDelete={deleteFromButton} />
           )}

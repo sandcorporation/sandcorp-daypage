@@ -13,7 +13,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
 import { CharCounter } from './CharCounter'
 import { FormatBar } from './FormatBar'
-import { keptAfterFocus, selectionOnOpen, type FocusTo, type Range } from './formatScope'
+import { editingAfterPress, keptAfterFocus, selectionOnOpen, type FocusTo, type PressOn, type PressVia, type Range } from './formatScope'
 import { clampBoxWidth, fitBoxInPage, nudgeBox, removeIfEmpty, shouldRemoveOnBlur, snapBoxPosition } from './textbox'
 import type { ToolKind } from './tools'
 import { PAN_START_EVENT } from './touchPan'
@@ -46,6 +46,47 @@ type Props = {
   selectedTexts?: readonly string[]
   /** 선택 도구로 묶음을 끄는 동안의 미리보기: 고른 글 상자를 같은 만큼 옮겨 보인다 */
   editPreview?: EditPreview
+  /** 글씨·선택 밖의 도구에서 (Tab으로 온) 글 상자를 고치려 할 때: 글씨 도구로 바꾼다(#325) */
+  onEditText?: () => void
+}
+
+/** 쓰는 상자 밖에서 누른 곳의 종류(#325) */
+function pressOnOutside(target: Element): PressOn {
+  if (target.closest('[data-keeps-editing]')) return 'view-button'
+  if (target.closest('.toolbar')) return 'tool'
+  if (target.closest('.textbox')) return 'other-box'
+  return 'paper'
+}
+
+/**
+ * 글 상자를 쓰는 중에 마우스·터치로 보기 단추(돌리기·확대·잉크 색 등)를 누르면 초점을 편집기에 둔 채 단추 동작만 한다(#325).
+ * 단추가 초점을 가져가면 편집 중으로 보이는 채 키가 단축키로 간다.
+ */
+function useKeepEditingOnViewButtons() {
+  useEffect(() => {
+    let via: PressVia = 'mouse'
+    const onDown = (e: MouseEvent) => {
+      if ('pointerType' in e) via = e.pointerType === 'mouse' ? 'mouse' : 'touch'
+      const t = e.target
+      if (!(t instanceof Element) || !t.closest('button')) return
+      if (!(document.activeElement instanceof HTMLElement) || !document.activeElement.closest('.textbox-editor[contenteditable="true"]')) return
+      if (editingAfterPress(pressOnOutside(t), via) === 'keep') e.preventDefault()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('mousedown', onDown, true)
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('mousedown', onDown, true)
+    }
+  }, [])
+}
+
+/** 글씨 도구가 아닐 때 이 키를 치면 글씨 도구로 바꿔 고친다(#325): Enter, 글자(한글 조합 포함), 지우기, Shift+화살표 */
+function editsText(e: KeyboardEvent): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return false
+  if (e.isComposing || e.key === 'Process' || e.key.length === 1) return true
+  if (e.key === 'Enter' || e.key === 'Backspace' || e.key === 'Delete') return true
+  return e.shiftKey && e.key.startsWith('Arrow')
 }
 
 const noSubscribe = () => () => {}
@@ -94,6 +135,7 @@ function useTextBoxes(doc: Y.Doc): TextBox[] {
 
 export function TextLayer(props: Props) {
   const boxes = useTextBoxes(props.doc)
+  useKeepEditingOnViewButtons()
   return (
     <>
       {boxes.map((box) => (
@@ -120,6 +162,7 @@ function TextBoxView({
   noteColors,
   selectedTexts,
   editPreview,
+  onEditText,
 }: ViewProps) {
   const offset = usePreviewOffset(editPreview, box.id)
   const picked = tool === 'select' && !!selectedTexts?.includes(box.id)
@@ -129,8 +172,8 @@ function TextBoxView({
   const [formatOpen, setFormatOpen] = useState<false | 'pointer' | 'keyboard'>(false)
   const [drag, setDrag] = useState<{ x: number; y: number; width: number } | null>(null)
   // 편집기 콜백은 처음 만들 때 고정되므로 최신 값은 ref로 읽는다.
-  const latest = useRef({ me, othersEditing: false })
-  latest.current = { me, othersEditing: (editors.get(box.id) ?? []).length > 0 }
+  const latest = useRef({ me, othersEditing: false, editsHere: true, onEditText })
+  latest.current = { me, othersEditing: (editors.get(box.id) ?? []).length > 0, editsHere: tool === 'text' || tool === 'select', onEditText }
   const rootRef = useRef<HTMLDivElement>(null)
   const gripRef = useRef<HTMLButtonElement>(null)
   // 편집기·막대에서 곧장 손잡이로 갔을 때의 선택: 손잡이로 연 막대가 그 범위에 서식을 건다(#318)
@@ -173,6 +216,15 @@ function TextBoxView({
           // 기록(지난 장)의 상자는 편집 칸이 아니라 읽기 전용으로 읽힌다
           ...(readOnly ? { 'aria-readonly': 'true' } : {}),
         },
+        handleKeyDown: (_view, event) => {
+          // 펜 등 다른 도구에서 Tab으로 온 상자: 고치려는 키면 글씨 도구로 바꾼다(손잡이·Shift+화살표가 산다). Enter는 바꾸기만 한다.
+          const { editsHere, onEditText: toText } = latest.current
+          if (editsHere || !toText || !editsText(event)) return false
+          toText()
+          if (event.key !== 'Enter') return false
+          event.preventDefault()
+          return true
+        },
       },
       onFocus: () => {
         setFocused(true)
@@ -181,8 +233,9 @@ function TextBoxView({
       onBlur: ({ editor: e, event }) => {
         syncDomSelection(e.view)
         keptSelection.current = keptAfterFocus(focusTo(event.relatedTarget), e.state.selection)
-        // 초점이 이 상자의 서식 막대로 가면 편집은 이어진다(키보드로 막대를 쓰는 동안)
-        if (inFormatBar(event.relatedTarget)) return
+        // 초점이 이 상자의 서식 막대로 가면 편집은 이어진다(키보드로 막대를 쓰는 동안). 마우스·터치로 누른 보기 단추·손잡이는
+        // 초점을 가져가지 않으므로(useKeepEditingOnViewButtons·startDrag) 여기 오는 것은 키보드 이동이거나 편집을 마칠 곳이다(#325).
+        if (editingAfterPress(pressOn(event.relatedTarget), 'keyboard') === 'keep') return
         leaveEditing()
       },
     },
@@ -192,6 +245,14 @@ function TextBoxView({
   function inFormatBar(target: EventTarget | null) {
     const bar = rootRef.current?.querySelector('.format-bar')
     return !!bar && target instanceof Node && bar.contains(target)
+  }
+
+  function pressOn(target: EventTarget | null): PressOn {
+    if (!(target instanceof Element)) return 'paper'
+    if (target === gripRef.current) return 'grip'
+    if (rootRef.current?.querySelector('.textbox-editor')?.contains(target)) return 'editor'
+    if (inFormatBar(target)) return 'format-bar'
+    return pressOnOutside(target)
   }
 
   function focusTo(target: EventTarget | null): FocusTo {
@@ -225,6 +286,14 @@ function TextBoxView({
   }, [editor, focusId, box.id, onFocusHandled])
 
   const interactive = !readOnly && (tool === 'text' || tool === 'select')
+  // 다른 도구에서 Tab으로 온 상자: 고칠 길을 읽어 준다(#325)
+  const hint = !readOnly && !interactive && !!onEditText
+  useEffect(() => {
+    const content = rootRef.current?.querySelector('.textbox-editor')
+    if (!content) return
+    if (hint) content.setAttribute('aria-description', 'Enter나 글자를 치면 글씨 도구로 바꿔 고쳐요')
+    else content.removeAttribute('aria-description')
+  }, [hint, editor])
   // 상자가 포인터를 직접 받는지. 선택 도구에서는 몸통을 누르면 지면(선택 도구)이 고르고 옮긴다(다른 획·글 상자와 섞어 고르게).
   // 손잡이·폭 조절은 늘 상자가 처리한다.
   const ownsPointer = interactive && (tool !== 'select' || focused)

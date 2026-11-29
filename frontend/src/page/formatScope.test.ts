@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { textBoxExtensions } from './editorExtensions'
 import { TextSelection } from '@tiptap/pm/state'
-import { applyInScope, formatScope, formatSummary, keptAfterFocus, MIXED, selectionOnOpen, stepFontSizes, type FocusTo } from './formatScope'
+import { applyInScope, editingAfterPress, formatScope, formatSummary, keptAfterFocus, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type PressOn } from './formatScope'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
   const editor = new Editor({ extensions: textBoxExtensions(), content: html })
@@ -117,4 +117,32 @@ test.each(OPENED.flatMap((o) => SELECTIONS.map((s) => ({ ...o, selName: s.name, 
 
 test('#318 남긴 선택이 글보다 길면(그사이 글이 줄었으면) 글 끝에서 자른다', () => {
   expect(selectionOnOpen({ focused: false, current: { from: 1, to: 1 }, kept: { from: 7, to: 30 }, start: 1, end: 9 })).toEqual({ from: 7, to: 9 })
+})
+
+// #325 누른 것의 종류 → 그 상자 편집을 이어 가나(keep)/마치나(leave). 마우스·터치·키보드마다.
+const PRESS: [PressOn, { mouse: 'keep' | 'leave'; touch: 'keep' | 'leave'; keyboard: 'keep' | 'leave' }][] = [
+  ['editor', { mouse: 'keep', touch: 'keep', keyboard: 'keep' }],
+  ['format-bar', { mouse: 'keep', touch: 'keep', keyboard: 'keep' }],
+  ['grip', { mouse: 'keep', touch: 'keep', keyboard: 'leave' }],
+  // 보기 칸 단추(돌리기·확대)·잉크 색·굵기: 누르면 단추 동작만 하고 계속 쓴다. Tab으로 나가면 마친다(초점을 가두지 않는다)
+  ['view-button', { mouse: 'keep', touch: 'keep', keyboard: 'leave' }],
+  ['tool', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+  ['other-box', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+  ['paper', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+]
+test.each(PRESS.flatMap(([on, row]) => (['mouse', 'touch', 'keyboard'] as const).map((via) => ({ on, via, want: row[via] }))))(
+  '#325 $on × $via → $want',
+  ({ on, via, want }) => {
+    expect(editingAfterPress(on, via)).toBe(want)
+  },
+)
+
+// 불변식: 편집 중 모양 ⇔ 키가 편집기(또는 그 막대)로 감. keep이면 초점이 편집기·막대에 남고, leave면 편집 중 모양을 지운다.
+test('#325 불변식: keep ⇔ 키가 편집기·막대로 간다(초점이 편집기·막대·마우스로 누른 단추에 머문다)', () => {
+  for (const [on] of PRESS) {
+    for (const via of ['mouse', 'touch', 'keyboard'] as const) {
+      const keysToEditor = on === 'editor' || on === 'format-bar' || (via !== 'keyboard' && (on === 'grip' || on === 'view-button'))
+      expect(editingAfterPress(on, via) === 'keep').toBe(keysToEditor)
+    }
+  }
 })
