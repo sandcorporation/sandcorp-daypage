@@ -72,9 +72,9 @@ test('#208 바로 보관: 함께 있던 사람은 새 페이지 알림을, 주�
   const guest = await guestContext.newPage()
   await guest.goto(page.url())
   await expect(guest.getByText(/^참여 2 /)).toBeVisible()
-  await expect(guest.getByText('실시간 연결됨 · 자동 저장')).toBeAttached()
+  await expect(guest.getByRole('button', { name: '실시간 연결됨 · 자동 저장' })).toBeAttached()
 
-  await expect(page.getByText('실시간 연결됨 · 자동 저장')).toBeAttached()
+  await expect(page.getByRole('button', { name: '실시간 연결됨 · 자동 저장' })).toBeAttached()
 
   await page.getByRole('button', { name: /^새 페이지 \d/ }).press('Enter')
   const select = page.getByRole('combobox', { name: '새 페이지 시각' })
@@ -89,7 +89,7 @@ test('#208 바로 보관: 함께 있던 사람은 새 페이지 알림을, 주�
 
   await expect.poll(() => said(guest)).toEqual(['새 페이지가 열렸어요. 만든 사람이 새 페이지 시각을 바꿨어요'])
   expect(await said(page)).toEqual([expect.stringMatching(/바꿨어요\. 빈 페이지라 기록에는 남지 않아요$/)])
-  for (const screen of [page, guest]) await expect(screen.getByText('실시간 연결됨 · 자동 저장')).toBeAttached()
+  for (const screen of [page, guest]) await expect(screen.getByRole('button', { name: '실시간 연결됨 · 자동 저장' })).toBeAttached()
   await expect(guest.getByRole('link', { name: '기록', exact: true })).toBeVisible()
   await guestContext.close()
 })

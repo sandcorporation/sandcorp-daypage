@@ -188,9 +188,24 @@ export function frameScale(page: Page) {
   return page.locator('.page-frame').evaluate((el) => el.getBoundingClientRect().width / 1600)
 }
 
-/** 화면 맞춤에서 확대 단추를 n번 눌러 종이가 스크롤되게 한다. */
+/** 화면 맞춤에서 확대 단추를 n번 눌러 종이가 스크롤되게 한다. 작은 화면은 배율 줄이 없어 단축키(=)로 한다(#395). */
 export async function zoomIn(page: Page, times = 2) {
-  for (let i = 0; i < times; i++) await page.getByRole('button', { name: '확대', exact: true }).click()
+  const button = page.getByRole('button', { name: '확대', exact: true })
+  for (let i = 0; i < times; i++) {
+    if (await button.count()) await button.click()
+    else await page.keyboard.press('Equal')
+  }
+}
+
+/** 보기 돌리기 단추(시계·반시계·뒤집기·원위치). 작은 화면은 「돌리기」를 먼저 펼쳐야 나온다(#395). */
+export async function rotateButton(page: Page, name: string) {
+  // 폭을 바꾼 직후에는 아직 넓은 화면 단추가 남아 있을 수 있어 DOM이 아니라 폭(PHONE_QUERY)으로 가른다
+  if ((page.viewportSize()?.width ?? Infinity) <= 720) {
+    const toggle = page.getByRole('button', { name: '돌리기', exact: true })
+    await toggle.waitFor()
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.tap()
+  }
+  return page.getByRole('button', { name, exact: true })
 }
 
 export const scrollTopOf = (page: Page) => page.locator('.page-viewport').evaluate((el) => el.scrollTop)

@@ -106,7 +106,8 @@ test('다른 화면에서 동작을 마치고 오면 제목에 초점을 둔다'
       <HomePage />
     </MemoryRouter>,
   )
-  expect(await screen.findByRole('heading', { level: 1, name: '새 노트 만들기' })).toHaveFocus()
+  const heading = await screen.findByRole('heading', { level: 1, name: '새 노트 만들기' })
+  await waitFor(() => expect(heading).toHaveFocus())
 })
 
 test('내가 만든 노트만 지울 수 있고, 확인하면 지운 뒤 목록에서 사라진다', async () => {
@@ -239,7 +240,7 @@ test('노트를 만드는 동안 단추는 초점을 지키고, 실패해도 초
   expect(fetchMock.mock.calls.filter(([url]) => url === '/api/notes')).toHaveLength(1)
   fail()
   expect(await screen.findByRole('alert')).toHaveTextContent('노트를 만들지 못했어요')
-  expect(button).toHaveFocus()
+  await waitFor(() => expect(button).toHaveFocus())
 })
 
 test('로그아웃하면 첫 화면의 제목에 초점을 둔다', async () => {
@@ -251,8 +252,7 @@ test('로그아웃하면 첫 화면의 제목에 초점을 둔다', async () => 
   renderHome()
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   expect(await screen.findByRole('link', { name: /카카오로 시작하기/ })).toBeInTheDocument()
-  expect(document.activeElement).not.toBe(document.body)
-  expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+  await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
 })
 
 test('노트를 지우면 어느 노트를 지웠는지 알린다', async () => {
@@ -277,6 +277,6 @@ test('노트 화면에서 지우고 오면 알리고, 방문 기록에서는 알
     </MemoryRouter>,
   )
   expect(await screen.findByText('‘모임’ 노트를 지웠어요')).toHaveAttribute('role', 'status')
-  expect(screen.getByRole('heading', { name: '새 노트 만들기' })).toHaveFocus()
+  await waitFor(() => expect(screen.getByRole('heading', { name: '새 노트 만들기' })).toHaveFocus())
   expect(states.at(-1)).toEqual({ focusTitle: true })
 })

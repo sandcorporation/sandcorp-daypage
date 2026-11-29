@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberList } from './MemberList'
 
@@ -82,7 +82,7 @@ test('확인 단계로 가면 초점이 「내보내기 확인」으로 가고, 
   mockServer()
   render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
-  expect(button('푸른 고래 내보내기 확인')).toHaveFocus()
+  await waitFor(() => expect(button('푸른 고래 내보내기 확인')).toHaveFocus())
   await press(button('취소'))
   expect(button('푸른 고래 내보내기')).toHaveFocus()
 })
@@ -114,7 +114,7 @@ test('내보낸 뒤 초점은 목록의 다음 사람으로 간다', async () =>
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   await press(button('푸른 고래 내보내기 확인'))
   await screen.findByRole('button', { name: '푸른 고래 다시 허용' })
-  expect(button('초록 여우 내보내기')).toHaveFocus()
+  await waitFor(() => expect(button('초록 여우 내보내기')).toHaveFocus())
 })
 
 test('다음 사람이 없으면 목록 제목으로, 다시 허용한 뒤에는 「내보낸 사람」 제목으로 간다', async () => {
@@ -123,11 +123,11 @@ test('다음 사람이 없으면 목록 제목으로, 다시 허용한 뒤에는
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   await press(button('푸른 고래 내보내기 확인'))
   const allow = await screen.findByRole('button', { name: '푸른 고래 다시 허용' })
-  expect(screen.getByText('참여자 1명')).toHaveFocus()
+  await waitFor(() => expect(screen.getByText('참여자 1명')).toHaveFocus())
 
   await press(allow)
   await screen.findByText('내보낸 사람이 없어요.')
-  expect(screen.getByText('내보낸 사람')).toHaveFocus()
+  await waitFor(() => expect(screen.getByText('내보낸 사람')).toHaveFocus())
 })
 
 // 다시 허용은 확인 단계가 없어, 초점이 다음 「다시 허용」으로 가면 Enter 두 번에 두 사람을 허용한다(#197)
@@ -142,7 +142,7 @@ test('다시 허용한 뒤 초점은 다른 「다시 허용」 단추에 가지
 
   await press(button('푸른 고래 다시 허용'))
   await vi.waitFor(() => expect(screen.queryByRole('button', { name: '푸른 고래 다시 허용' })).not.toBeInTheDocument())
-  expect(screen.getByText('내보낸 사람')).toHaveFocus()
+  await waitFor(() => expect(screen.getByText('내보낸 사람')).toHaveFocus())
   await userEvent.keyboard('{Enter}')
   expect(calls.filter((c) => c.method === 'DELETE')).toHaveLength(1)
   expect(button('초록 여우 다시 허용')).toBeInTheDocument()
@@ -154,7 +154,7 @@ test('내보내기가 실패하면 초점은 「내보내기 확인」에 남는
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   await press(button('푸른 고래 내보내기 확인'))
   await screen.findByRole('alert')
-  expect(button('푸른 고래 내보내기 확인')).toHaveFocus()
+  await waitFor(() => expect(button('푸른 고래 내보내기 확인')).toHaveFocus())
 })
 
 const list = (memberCount: number, onNotice: (text: string) => void = () => {}) => (
@@ -179,7 +179,8 @@ test.each(['내보내기', '확인'])('「%s」 단추에 초점을 둔 사이 �
   else kick.focus()
   server.change((now) => now.filter((m) => m.id !== 2))
   view.rerender(list(1))
-  expect(await screen.findByText('참여자 1명')).toHaveFocus()
+  const count = await screen.findByText('참여자 1명')
+  await waitFor(() => expect(count).toHaveFocus())
   expect(screen.queryByText(/내보내면 바로 나가고/)).not.toBeInTheDocument()
 })
 
