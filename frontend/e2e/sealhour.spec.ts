@@ -114,7 +114,7 @@ test('#280 획을 끌던 중에 장이 넘어가면 저장되지 않았다고 �
   const noteId = new URL(page.url()).pathname.split('/')[2]
   const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   await page.context().request.patch(`/api/notes/${noteId}`, { data: { sealHour: hour }, headers: { 'X-CSRFToken': csrf, Referer: page.url() } })
-  await expect(page.locator('.toast')).toHaveText(/장이 바뀌는 순간 1개는 저장되지 않았어요/)
+  await expect(page.locator('.toast')).toHaveText(/새 페이지로 넘어가는 순간 쓴 것 중 지난 페이지에 들어가지 않은 것이 있어요/)
   await page.mouse.up()
   await page.getByRole('button', { name: '지난 페이지 보기' }).click()
   await expect(page).toHaveURL(new RegExp(`/note/${noteId}/history/\\d{4}-\\d{2}-\\d{2}`))
@@ -149,7 +149,7 @@ async function holdLayerAcrossRoll(page: Page, dragBeforeRoll: boolean) {
 // #288 레이어 순서를 손잡이로 끄는 중에 장이 넘어가면 그 순서는 어느 장에도 남지 않고 저장 안 됨으로 센다
 test('#288 레이어 순서를 끌던 중에 장이 넘어가면 저장되지 않았다고 알리고 늦게 놓아도 새 장에 쓰지 않는다', async ({ page }) => {
   const { names, errors } = await holdLayerAcrossRoll(page, true)
-  await expect(page.locator('.toast')).toHaveText(/장이 바뀌는 순간 1개는 저장되지 않았어요/)
+  await expect(page.locator('.toast')).toHaveText(/새 페이지로 넘어가는 순간 쓴 것 중 지난 페이지에 들어가지 않은 것이 있어요/)
   await page.mouse.up()
   await expect(names).toHaveText(['레이어 1'])
   await expect(page.locator('.layer-row.dragging, .layer-row.drop-above, .layer-row.drop-below')).toHaveCount(0)
@@ -164,7 +164,7 @@ test('#288 손잡이를 누른 채 장이 넘어간 뒤 끌어 놓아도 새 장
   await page.mouse.move(x, target + 40, { steps: 4 })
   await page.mouse.up()
   await expect(names).toHaveText(['레이어 1'])
-  await expect(page.locator('.toast')).not.toHaveText(/저장되지 않았어요/)
+  await expect(page.locator('.toast')).not.toHaveText(/지난 페이지에 들어가지 않은 것이 있어요/)
   expect(errors).toEqual([])
 })
 
@@ -266,5 +266,5 @@ test('#295 봉인 직후 서버에 닿은 사진 순서 바꾸기 한 번은 저
   await expect(names).toHaveText(['사진 3', '사진 1', '사진 2'])
   await page.context().request.patch(`/api/notes/${noteId}`, { data: { sealHour: hour }, headers })
   release()
-  await expect(page.locator('.toast')).toHaveText(/장이 바뀌는 순간 1개는 저장되지 않았어요/)
+  await expect(page.locator('.toast')).toHaveText(/새 페이지로 넘어가는 순간 쓴 것 중 지난 페이지에 들어가지 않은 것이 있어요/)
 })
