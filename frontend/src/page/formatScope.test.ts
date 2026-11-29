@@ -1,7 +1,10 @@
 import { Editor } from '@tiptap/core'
 import { textBoxExtensions } from './editorExtensions'
 import { TextSelection } from '@tiptap/pm/state'
-import { applyInScope, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type PressOn } from './formatScope'
+import * as Y from 'yjs'
+import { addTextBox, createPageDoc, textBoxContent } from './doc'
+import { applyInScope, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type Kept, type PressOn } from './formatScope'
+import { createUndoManager } from './undo'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
   const editor = new Editor({ extensions: textBoxExtensions(), content: html })
@@ -101,9 +104,9 @@ test.each(OPENED.flatMap((o) => SELECTIONS.map((s) => ({ ...o, selName: s.name, 
   const editor = new Editor({ extensions: textBoxExtensions(), content: '<p>hello world</p>' })
   editor.commands.setTextSelection({ from: sel[0], to: sel[1] })
   // 손잡이에서 떠나면(다른 곳) 남긴 선택을 버린다: 그 뒤 초점 이동은 손잡이 → 다른 곳
-  let kept: { from: number; to: number } | null = null
-  for (const to of how.moves) kept = to === 'elsewhere' && kept ? null : keptAfterFocus(to, editor.state.selection)
-  const at = selectionOnOpen({ focused: how.focused, current: editor.state.selection, kept, start: 1, end: 12 })
+  let kept: Kept | null = null
+  for (const to of how.moves) kept = to === 'elsewhere' && kept ? null : keptAfterFocus(to, editor.state)
+  const at = selectionOnOpen({ focused: how.focused, current: editor.state.selection, kept: keptRange(editor.state, kept), start: 1, end: 12 })
   editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at.from, at.to)))
 
   const keepsRange = sel[0] !== sel[1] && (how.focused || how.moves.at(-1) === 'grip')
@@ -168,4 +171,58 @@ test('#324 키보드로 연 막대의 서식 단추는 초점을 단추에 두�
   editor.destroy()
   host.remove()
   button.remove()
+})
+
+// #322 남긴 선택은 손잡이에 있는 동안 글이 바뀌어도 같은 글자를 가리킨다. 내 편집기는 「hello world」, 「world」(7..12)를 골라 손잡이로 간다.
+// 남: 같은 장을 연 다른 연결의 편집기. 되돌리기: 고르기 전에 앞에 친 「zz」를 손잡이에서 되돌린다.
+const me = { me: true }
+function shared() {
+  const doc = createPageDoc('2026-11-29')
+  addTextBox(doc, { id: 'b', x: 10, y: 10, width: 200, color: '#000', fontSize: 28, author: 'me' }, me)
+  const um = createUndoManager(doc, me)
+  const other = new Y.Doc()
+  Y.applyUpdate(other, Y.encodeStateAsUpdate(doc), 'remote')
+  doc.on('update', (u: Uint8Array, origin: unknown) => origin !== 'remote' && Y.applyUpdate(other, u, 'remote'))
+  other.on('update', (u: Uint8Array, origin: unknown) => origin !== 'remote' && Y.applyUpdate(doc, u, 'remote'))
+  const editorOn = (d: Y.Doc) => new Editor({ element: document.createElement('div'), extensions: textBoxExtensions(textBoxContent(d, 'b')) })
+  const mine = editorOn(doc)
+  mine.commands.insertContentAt(1, 'hello world')
+  um.stopCapturing()
+  return { um, mine, theirs: editorOn(other) }
+}
+type Shared = ReturnType<typeof shared>
+const KEPT_CHANGES: { name: string; before?: (s: Shared) => void; change: (s: Shared) => void; want: string | null }[] = [
+  { name: '남이 앞에 삽입', change: (s) => s.theirs.commands.insertContentAt(1, 'ab'), want: 'world' },
+  { name: '남이 범위 바로 앞에 삽입', change: (s) => s.theirs.commands.insertContentAt(7, 'X'), want: 'world' },
+  { name: '남이 뒤에 삽입', change: (s) => s.theirs.commands.insertContentAt(12, '!!'), want: 'world' },
+  { name: '남이 범위 안 삭제', change: (s) => s.theirs.commands.deleteRange({ from: 8, to: 10 }), want: 'wld' },
+  { name: '남이 앞 글을 지움', change: (s) => s.theirs.commands.deleteRange({ from: 1, to: 4 }), want: 'world' },
+  { name: '남이 범위 글을 전부 삭제', change: (s) => s.theirs.commands.deleteRange({ from: 7, to: 12 }), want: null },
+  {
+    name: '앞에 친 글을 되돌림',
+    before: (s) => {
+      s.mine.commands.insertContentAt(1, 'zz')
+      s.um.stopCapturing()
+    },
+    change: (s) => s.um.undo(),
+    want: 'world',
+  },
+]
+test.each(KEPT_CHANGES)('#322 남긴 뒤 $name → 같은 글자', ({ before, change, want }) => {
+  const s = shared()
+  before?.(s)
+  const start = s.mine.state.doc.textContent.indexOf('world') + 1
+  s.mine.commands.setTextSelection({ from: start, to: start + 5 })
+  const kept = keptAfterFocus('grip', s.mine.state)
+  change(s)
+  const range = keptRange(s.mine.state, kept)
+  expect(range).not.toBeNull()
+  const { from, to } = range!
+  // 지워졌으면 접힌 커서(→ 상자 글 전체 규칙)
+  expect(want === null ? from === to : s.mine.state.doc.textBetween(from, to)).toBe(want === null ? true : want)
+  if (want === null) return
+  // 색을 고르면 그 글자에만 칠한다
+  s.mine.view.dispatch(s.mine.state.tr.setSelection(TextSelection.create(s.mine.state.doc, from, to)))
+  applyInScope(s.mine, (c) => c.setColor(ORANGE))
+  expect(s.mine.getHTML()).toContain(`<span style="color: ${ORANGE_CSS};">${want}</span>`)
 })
