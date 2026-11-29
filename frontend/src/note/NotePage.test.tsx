@@ -6,6 +6,7 @@ import { CHECK_AFTER_MS } from './unsent'
 import { SILENT_AFTER_MS } from './useRealtime'
 import { ARRIVE_AT_TITLE, type ArrivalState } from '../components/useFocusOnArrival'
 import { NotePage } from './NotePage'
+import { LOST_TEXT as LOST } from './lostEdits'
 import type * as Y from 'yjs'
 import { addStroke, addTextBox, readTextBoxes, updateTextBox } from '../page/doc'
 import type { NoteDetail } from './types'
@@ -285,6 +286,74 @@ describe('남은 빈 글 상자 정리', () => {
   })
 })
 
+describe('글씨 도구와 두 손가락(#365)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    vi.useFakeTimers()
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const boxIds = () => readTextBoxes(latest().awareness.doc as Y.Doc).map((b) => b.id)
+  const frame = () => document.querySelector('.page-frame') as HTMLElement
+  const finger = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', id: number, x: number) =>
+    fireEvent[type](frame(), { pointerId: id, pointerType: 'touch', clientX: x, clientY: 100, button: 0, buttons: type === 'pointerUp' ? 0 : 1 })
+
+  function openWithText() {
+    renderNote()
+    act(() => latest().emit('sync', [true]))
+    fireEvent.click(screen.getByRole('button', { name: '글씨' }))
+  }
+
+  /** 첫 손가락을 누르고 gap ms 뒤 둘째 손가락으로 벌려 확대한 뒤 둘 다 뗀다 */
+  async function pinchAfter(gap: number) {
+    finger('pointerDown', 1, 120)
+    await wait(gap)
+    finger('pointerDown', 2, 200)
+    finger('pointerMove', 1, 100)
+    finger('pointerMove', 2, 240)
+    finger('pointerUp', 1, 100)
+    finger('pointerUp', 2, 240)
+    await wait(100)
+  }
+
+  test('손가락 하나로 톡 치면 상자를 만들고 그 상자에 초점을 둔다', async () => {
+    openWithText()
+    finger('pointerDown', 1, 120)
+    finger('pointerUp', 1, 120)
+    await wait(100)
+    expect(boxIds()).toHaveLength(1)
+    expect(document.activeElement).toHaveAttribute('aria-label', '글 상자')
+  })
+
+  test.each([0, 50, 200])('첫 손가락 뒤 %ims에 둘째 손가락이 닿아 확대하면 상자를 만들지 않는다', async (gap) => {
+    openWithText()
+    await pinchAfter(gap)
+    expect(boxIds()).toEqual([])
+    expect(document.activeElement).not.toHaveClass('keyboard-proxy')
+    // 지난번에 남긴 빈 상자를 지우는 정리(들어온 뒤 1.5초)까지 지나도 그대로 없다
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+
+  test('상자를 만들어 둔 채 확대한 뒤 편집을 마치면 빈 상자는 남지 않는다', async () => {
+    openWithText()
+    finger('pointerDown', 1, 120)
+    finger('pointerUp', 1, 120)
+    await wait(100)
+    expect(boxIds()).toHaveLength(1)
+    await pinchAfter(50)
+    // 다른 도구를 눌러 편집을 마친다
+    act(() => screen.getByRole('button', { name: '지우개' }).focus())
+    await wait(10)
+    expect(boxIds()).toEqual([])
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+})
+
 describe('손가락·화면 고정', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -391,9 +460,9 @@ const blankBox = (doc: Y.Doc) => addTextBox(doc, { id: 't1', x: 0, y: 0, width: 
 test.each([
   { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지를 기록으로 옮겼어요' },
   { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요' },
-  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요' },
+  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요' },
 ])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message }) => {
-  const page = moved ? { ...NOTE.page, key: '2026-10-15-2', seq: 2 } : NOTE.page
+  const page = moved ? { ...NOTE.page, key: '2026-10-15-2', seq: 2 } : { ...NOTE.page, dueAt: '2026-10-16T12:00:00+09:00' }
   const patch = vi.fn()
   vi.stubGlobal(
     'fetch',
@@ -662,16 +731,16 @@ describe('새 페이지 알림', () => {
     await waitFor(() => expect(pill()).toBe(DOWN))
   })
 
-  test('장이 바뀌는 순간 서버가 버린 편집이 있으면 새 페이지 알림에 그 수를 함께 말한다(#268)', async () => {
+  test('장이 바뀌는 순간 서버가 버린 편집이 있으면 새 페이지 알림에 함께 말한다(#268)', async () => {
     vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
     await act(async () => before.receive(106, { type: 'edits_lost', count: 2 }))
-    expect(heard('장이 바뀌는 순간 2개는 저장되지 않았어요')).toHaveLength(1)
+    expect(heard(LOST)).toHaveLength(1)
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
     drop(4409, before)
-    await waitFor(() => expect(heard(`${NOTICE}. 장이 바뀌는 순간 2개는 저장되지 않았어요`)).toHaveLength(1))
+    await waitFor(() => expect(heard(`${NOTICE}. ${LOST}`)).toHaveLength(1))
   })
 
   const PHOTO = { id: 'ph1', x: 100, y: 100, width: 200, height: 150, src: 'a.jpg', author: '말랑한 고양이', createdAt: 1 }
@@ -716,7 +785,7 @@ describe('새 페이지 알림', () => {
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
     await screen.findByRole('button', { name: '지난 페이지 보기' })
     await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
-    expect(notice()).toHaveTextContent(`${NOTICE}. 장이 바뀌는 순간 1개는 저장되지 않았어요`)
+    expect(notice()).toHaveTextContent(`${NOTICE}. ${LOST}`)
     expect(screen.getByRole('button', { name: '지난 페이지 보기' })).toBeInTheDocument()
   })
 
@@ -739,7 +808,7 @@ describe('새 페이지 알림', () => {
     fireEvent.pointerDown(grip, { ...at, clientX: 100, clientY: 100, buttons: 1 })
     fireEvent.pointerMove(grip, { ...at, clientX: 180, clientY: 160, buttons: 1 })
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
-    await waitFor(() => expect(notice()).toHaveTextContent(`${NOTICE}. 장이 바뀌는 순간 1개는 저장되지 않았어요`))
+    await waitFor(() => expect(notice()).toHaveTextContent(`${NOTICE}. ${LOST}`))
   })
 
   test.each([
@@ -756,7 +825,7 @@ describe('새 페이지 알림', () => {
     fireEvent.pointerDown(handle, { ...at, clientX: 100, clientY: 100, buttons: 1 })
     fireEvent.pointerMove(handle, { ...at, clientX: 180, clientY: 100, buttons: 1 })
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
-    await waitFor(() => expect(notice()).toHaveTextContent(`${NOTICE}. 장이 바뀌는 순간 1개는 저장되지 않았어요`))
+    await waitFor(() => expect(notice()).toHaveTextContent(`${NOTICE}. ${LOST}`))
   })
 
   test('잡기만 하고 움직이지 않았으면 세지 않는다(#280)', async () => {
@@ -768,7 +837,7 @@ describe('새 페이지 알림', () => {
     fireEvent.pointerDown(grip, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, buttons: 1 })
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
     await screen.findByRole('button', { name: '지난 페이지 보기' })
-    expect(notice()).not.toHaveTextContent('저장되지 않았어요')
+    expect(notice()).not.toHaveTextContent(LOST)
   })
 
   // 교체 알림 뒤에도 옛 연결을 서버가 닫을 때까지 두어 늦게 온 「저장 안 됨」을 받는다(#278, rollover.ts)
@@ -782,7 +851,7 @@ describe('새 페이지 알림', () => {
     expect(before.destroyed).toBe(false)
 
     await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
-    expect(heard('장이 바뀌는 순간 1개는 저장되지 않았어요')).toHaveLength(1)
+    expect(heard(LOST)).toHaveLength(1)
     drop(4409, before)
     expect(before.destroyed).toBe(true)
     expect(pill()).toBe(LIVE)
@@ -796,15 +865,15 @@ describe('새 페이지 알림', () => {
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
     await waitFor(() => expect(latest()).not.toBe(before))
     drop(4409, before)
-    // 끌던 사진을 늦게 놓았다: 옛 문서에 쓴다
-    act(() => before.doc.getMap('scratch').set('late', 1))
-    await waitFor(() => expect(heard('장이 바뀌는 순간 1개는 저장되지 않았어요')).toHaveLength(1))
     // 새 장 문서의 편집은 세지 않는다
     act(() => latest().doc.getMap('scratch').set('fresh', 1))
-    expect(heard('장이 바뀌는 순간 2개는 저장되지 않았어요')).toHaveLength(0)
+    expect(heard(LOST)).toHaveLength(0)
+    // 끌던 사진을 늦게 놓았다: 옛 문서에 쓴다
+    act(() => before.doc.getMap('scratch').set('late', 1))
+    await waitFor(() => expect(heard(LOST)).toHaveLength(1))
   })
 
-  // #312 끊긴 채 고친 것이 봉인을 넘기면, 다시 연결된 길이 어떻든 「n개는 저장되지 않았어요」로 한 번 센다
+  // #312 끊긴 채 고친 것이 봉인을 넘기면, 다시 연결된 길이 어떻든 지난 페이지에 들어가지 않았다고 한 번 알린다
   describe('끊긴 동안 고친 것이 봉인을 넘김(#312)', () => {
     const BOX = { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand' as const, fontSize: 20, author: '말랑한 고양이' }
     /** 글 상자 하나를 둔 채 맞춰진 연결에서 브라우저가 오프라인이 되고, 그 상자의 서식을 두 번 바꾼다 */
@@ -820,7 +889,7 @@ describe('새 페이지 알림', () => {
       return before
     }
     const online = () => act(() => void window.dispatchEvent(new Event('online')))
-    const lostSaid = () => statuses().filter((t) => t.includes('저장되지 않았어요'))
+    const lostSaid = () => statuses().filter((t) => t.includes(LOST))
 
     test('online이 먼저 새 연결을 만들어도 살아 있던 옛 연결이 받은 100·106으로 센다', async () => {
       const before = await offlineFormat()
@@ -831,11 +900,11 @@ describe('새 페이지 알림', () => {
       await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
       await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
       drop(4409, fresh)
-      await waitFor(() => expect(heard(`${NOTICE}. 장이 바뀌는 순간 1개는 저장되지 않았어요`)).toHaveLength(1))
+      await waitFor(() => expect(heard(`${NOTICE}. ${LOST}`)).toHaveLength(1))
       drop(4409, before)
       expect(before.destroyed).toBe(true)
       // 거절된 새 연결이 같은 편집을 또 세지 않는다
-      expect(heard('2개는 저장되지 않았어요')).toEqual([])
+      expect(heard(LOST)).toHaveLength(1)
     })
 
     test('옛 연결이 말없이 닫혀 있고 새 연결이 맞추기 전에 4409로 거절되면 클라이언트가 센다', async () => {
@@ -846,7 +915,7 @@ describe('새 페이지 알림', () => {
       const fresh = latest()
       expect(fresh).not.toBe(before)
       drop(4409, fresh)
-      await waitFor(() => expect(heard('장이 바뀌는 순간 1개는 저장되지 않았어요')).toHaveLength(1))
+      await waitFor(() => expect(heard(LOST)).toHaveLength(1))
     })
 
     test('y-websocket이 먼저 다시 붙어 4409로 거절돼도 센다', async () => {
@@ -855,7 +924,7 @@ describe('새 페이지 알림', () => {
       drop(1006, before)
       act(() => before.emit('status', [{ status: 'connecting' }]))
       drop(4409, before)
-      await waitFor(() => expect(heard('장이 바뀌는 순간 1개는 저장되지 않았어요')).toHaveLength(1))
+      await waitFor(() => expect(heard(LOST)).toHaveLength(1))
     })
 
     test('다시 맞춘 뒤 장이 넘어가면 그 편집은 서버가 맡아 클라이언트는 세지 않는다', async () => {

@@ -32,3 +32,8 @@ export function primeKeyboard(clientX: number, clientY: number): void {
   proxy.style.top = `${Math.max(0, clientY)}px`
   proxy.focus({ preventScroll: true })
 }
+
+/** 띄워 둔 입력 칸의 포커스를 거둔다(탭이 화면 옮기기·확대로 바뀌어 상자를 만들지 않을 때). */
+export function releaseKeyboard(): void {
+  if (proxy && document.activeElement === proxy) proxy.blur()
+}

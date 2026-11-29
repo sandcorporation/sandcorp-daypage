@@ -199,7 +199,7 @@ async function withHeldSocket(page: Page) {
 }
 
 // #312 끊긴 채 바꾼 서식이 봉인을 넘기면, 다시 연결된 길(옛 소켓이 살아 있어 100·106이 오든, 새 연결이 4409로 거절되든)과
-// 관계없이 매번 「1개는 저장되지 않았어요」로 센다. 소켓은 열린 채 틀만 묶여 있다가 온라인이 되는 순간 풀려, 옛 연결의
+// 관계없이 매번 「지난 페이지에 들어가지 않은 것이 있어요」로 센다. 소켓은 열린 채 틀만 묶여 있다가 온라인이 되는 순간 풀려, 옛 연결의
 // 100·106과 online 사건의 새 연결(4409로 거절)이 경주한다(고치기 전에는 옛 연결을 바로 닫아 알림 없이 사라졌다).
 for (const size of [
   { name: '1280', viewport: { width: 1280, height: 800 } },
@@ -208,7 +208,7 @@ for (const size of [
   test.describe(`#312 오프라인 서식 → 봉인 → 온라인 (${size.name})`, () => {
     test.use({ viewport: size.viewport })
     for (let round = 1; round <= 5; round++) {
-      test(`${round}번째: 「1개는 저장되지 않았어요」`, async ({ page }) => {
+      test(`${round}번째: 「지난 페이지에 들어가지 않은 것이 있어요」`, async ({ page }) => {
         const hour = (new Date().getUTCHours() + 9) % 24
         test.skip(hour === 0, 'KST 0시대에는 지난 봉인 시각을 고를 수 없다')
         const link = await withHeldSocket(page)
@@ -239,7 +239,7 @@ for (const size of [
         expect(sealed.ok()).toBe(true)
         link.release()
         await page.context().setOffline(false)
-        await expect(page.locator('.toast')).toHaveText(/새 페이지가 열렸어요.*장이 바뀌는 순간 1개는 저장되지 않았어요/)
+        await expect(page.locator('.toast')).toHaveText(/새 페이지가 열렸어요.*지난 페이지에 들어가지 않은 것이 있어요/)
       })
     }
   })

@@ -83,8 +83,10 @@ const within = (a: HitArea, b: HitArea) =>
  * 글 상자 손잡이 셋(폭 손잡이 몸·그 넓힌 누르는 영역·⠿)의 자리를 함께 정한다(#349·#360, 앞선 결함 #337·#342).
  * 서로, 옆 상자의 글, 자기 글(상자에서 TEXT_INSET 안쪽)을 덮지 않고(누름을 엉뚱한 것이 가져가지 않는다), 장 밖으로 잘리지 않는다:
  * 옆 상자는 사방으로 NEIGHBOR_GAP만큼 넓혀 견준다(맞붙지 않게 틈을 둔다).
- * 1. 몸: 아래 자리를 차례로 보고, 장 안에 다 들어가며 옆 상자·자기 글과 겹치지 않는 첫 자리에 선다(크기는 줄이지 않는다).
- *    ① 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 ② ①이 막히면 오른쪽 끝을 옆 상자 왼쪽(틈 포함)·장 오른쪽 끝까지 당긴 자리
+ * 1. 몸: 아래 자리를 차례로 보고, 상자 오른쪽 가장자리 근처(왼쪽 끝 ≥ 상자 폭 − 몸 폭 − TEXT_INSET)에서 장 안에 다 들어가며
+ *    옆 상자·자기 글과 겹치지 않는 첫 자리에 선다(크기는 줄이지 않는다, 상자 왼쪽 절반으로는 가지 않는다 #368).
+ *    ① 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 ② ①이 막히면 오른쪽 끝을 옆 상자 왼쪽(틈 포함)·장 오른쪽 끝까지 당긴 자리.
+ *       당기는 끝은 상자 오른쪽 가장자리 너머에서 시작하는 상자만 본다(위·아래 상자가 이 상자 밑으로 뻗어도 그 왼쪽 끝으로 당기지 않는다)
  *    ③ 상자 아래 바깥, 오른쪽 끝에 맞춰 ④ 상자 위 바깥, 오른쪽 끝에 맞춰.
  *    어디도 안 되면 ②를 상자 오른쪽 끝에서 틈만큼 안쪽까지만 당기고 장 안으로 민다: 옆 상자가 이 상자를 덮고 있으면 비켜 설 곳이 없으니 누를 길을 지킨다.
  * 2. ⠿: placeGrip. 옆 상자(넓히지 않은 칸)·몸과 겹치는 자리는 「자리 없음」으로 친다. 오른쪽에 서면 몸이 상자 밖으로 나온 몫(clearRight) 너머에 선다.
@@ -111,13 +113,18 @@ export function boxHandleLayout(s: {
   const mid = Math.min(Math.max(box.height / 2 - height / 2, -box.y), s.page.height - box.y - height)
   const want = box.width - WIDTH_HANDLE.inset
   const pageRight = s.page.width - box.x
-  const limit = neighbors
-    .filter((o) => o.top < mid + height && o.top + o.height > mid && o.left + o.width > want)
-    .reduce((m, o) => Math.min(m, o.left), Math.min(want + width, pageRight))
+  // 몸 오른쪽 끝을 이보다 왼쪽으로 당기면 자기 글을 덮거나 상자 왼쪽으로 넘어간다(#368)
+  const nearRight = box.width - TEXT_INSET
+  // 몸 줄에 걸쳐 ① 자리를 가로막는 상자
+  const blockers = neighbors.filter((o) => o.top < mid + height && o.top + o.height > mid && o.left + o.width > want)
+  const stop = blockers.reduce((m, o) => Math.min(m, o.left), Math.min(want + width, pageRight))
+  // ②는 오른쪽 가장자리 너머에서 시작하는 상자(옆 상자)까지만 당긴다. 위·아래에서 이 상자 밑으로 뻗은 상자의 왼쪽 끝은 비켜 설 곳이 아니다(#368)
+  const limit = blockers.filter((o) => o.left >= nearRight - 1e-9).reduce((m, o) => Math.min(m, o.left), Math.min(want + width, pageRight))
   const at = (right: number, top: number): HitArea => ({ left: right - width, top, width, height })
   const candidates = [at(want + width, mid), at(limit, mid), at(box.width, box.height + pad), at(box.width, -pad - height)]
-  const free = (b: HitArea) => within(b, pageArea) && !hits(b, ownText) && !neighbors.some((o) => hits(b, o))
-  const body = candidates.find(free) ?? at(Math.min(pageRight, Math.min(want + width, Math.max(limit, box.width - pad))), mid)
+  const free = (b: HitArea) =>
+    b.left >= nearRight - width - 1e-9 && within(b, pageArea) && !hits(b, ownText) && !neighbors.some((o) => hits(b, o))
+  const body = candidates.find(free) ?? at(Math.min(pageRight, Math.min(want + width, Math.max(stop, box.width - pad))), mid)
   const clearRight = body.top === mid ? Math.max(0, body.left + width - box.width) : 0
   // ⠿는 옆 상자 그 자체와 견준다: 틈까지 넓히면 맞붙은 상자 곁에서 위·아래 자리까지 모서리 몇 px로 막혀 ⠿가 자기 글 위로 밀린다
   const grip = placeGrip(box, scale, s.page, s.view, s.hidden, clearRight, [body, ...(s.neighbors ?? [])])
