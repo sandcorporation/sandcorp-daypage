@@ -57,3 +57,39 @@ export function placeFormatBar(box: Rect, bar: { width: number; height: number }
   }
   return p
 }
+
+/** ⠿ 손잡이의 화면 크기(px). 장 배율을 거꾸로 적용해 늘 이 크기로 보인다 */
+export const GRIP = { width: 24, height: 36 }
+/** 손잡이와 상자 사이 틈(화면 px) */
+const GRIP_GAP = 2
+/** 상자 왼쪽에 손잡이를 둘 칸(화면 px). 손잡이 폭에 장 가장자리 여유를 더한 값 */
+const GRIP_LEFT_ROOM = 36
+
+export type GripSide = 'left' | 'under' | 'above' | 'right' | 'inside'
+
+/**
+ * ⠿ 손잡이 자리(#306). 상자(장 좌표 x·y·폭·높이)에 대한 손잡이 왼쪽 위의 상대 위치(장 px)를 돌려준다.
+ * 손잡이는 장(page, 장 좌표) 안에만 둔다: 장 밖은 `.page-frame`이 잘라 누를 수 없다.
+ * 차례: 상자 왼쪽 → 왼쪽 칸이 없으면 상자 아래 왼쪽 바깥(#301) → 아래도 장 끝이면 상자 위 왼쪽 바깥 →
+ * 상자 오른쪽 → 어디도 안 되면 상자 안 왼쪽 위. 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
+ */
+export function placeGrip(
+  box: { x: number; y: number; width: number; height: number },
+  scale: number,
+  page: { width: number; height: number },
+): { side: GripSide; x: number; y: number } {
+  const w = GRIP.width / scale
+  const h = GRIP.height / scale
+  const gap = GRIP_GAP / scale
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
+  // 장 안으로 민 상대 위치
+  const dx = (want: number) => clamp(want, -box.x, page.width - w - box.x)
+  const dy = (want: number) => clamp(want, -box.y, page.height - h - box.y)
+  if (box.x * scale >= GRIP_LEFT_ROOM) return { side: 'left', x: -w, y: dy(-gap) }
+  const under = box.height + gap
+  if (box.y + under + h <= page.height) return { side: 'under', x: dx(-gap), y: under }
+  const above = -gap - h
+  if (box.y + above >= 0) return { side: 'above', x: dx(-gap), y: above }
+  if (box.x + box.width + w <= page.width) return { side: 'right', x: box.width, y: dy(-gap) }
+  return { side: 'inside', x: dx(0), y: dy(0) }
+}
