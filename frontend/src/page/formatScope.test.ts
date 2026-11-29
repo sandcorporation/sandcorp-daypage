@@ -1,6 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { textBoxExtensions } from './editorExtensions'
-import { formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
+import { TextSelection } from '@tiptap/pm/state'
+import { applyInScope, formatScope, formatSummary, keptAfterFocus, MIXED, selectionOnOpen, stepFontSizes, type FocusTo } from './formatScope'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
   const editor = new Editor({ extensions: textBoxExtensions(), content: html })
@@ -78,4 +79,42 @@ test('−/+: 모든 조각이 끝이면 바꾸지 않는다', () => {
 
 test('−/+: 고른 범위만 바꾼다', () => {
   expect(step('<p>hello</p>', 2, [1, 3]).html).toBe('<p><span style="font-size: 30px;">he</span>llo</p>')
+})
+
+// #318 서식이 걸릴 범위는 막대를 연 순간의 선택으로 정한다. <p>hello world</p>: 글은 1..12, 「world」는 7..12
+type Opened = { focused: boolean; moves: FocusTo[] }
+const OPENED: { name: string; how: Opened }[] = [
+  { name: '마우스로 연 막대(초점이 편집기에 남음)', how: { focused: true, moves: [] } },
+  { name: '키보드: Shift+Tab으로 손잡이 → Enter', how: { focused: false, moves: ['grip'] } },
+  { name: '키보드: 막대에서 Tab으로 손잡이 → Enter', how: { focused: false, moves: ['editing', 'grip'] } },
+  { name: '손잡이에서 Tab으로 다른 곳에 갔다가 손잡이로', how: { focused: false, moves: ['grip', 'elsewhere'] } },
+  { name: '다른 곳을 눌렀다가 손잡이로', how: { focused: false, moves: ['elsewhere'] } },
+]
+const SELECTIONS = [
+  { name: '접힌 커서', sel: [4, 4] as const },
+  { name: '고른 「world」', sel: [7, 12] as const },
+]
+const WHOLE = { from: 1, to: 12 }
+const ORANGE = '#c2410c'
+const ORANGE_CSS = 'rgb(194, 65, 12)'
+test.each(OPENED.flatMap((o) => SELECTIONS.map((s) => ({ ...o, selName: s.name, sel: s.sel }))))('$name × $selName', ({ how, sel }) => {
+  const editor = new Editor({ extensions: textBoxExtensions(), content: '<p>hello world</p>' })
+  editor.commands.setTextSelection({ from: sel[0], to: sel[1] })
+  // 손잡이에서 떠나면(다른 곳) 남긴 선택을 버린다: 그 뒤 초점 이동은 손잡이 → 다른 곳
+  let kept: { from: number; to: number } | null = null
+  for (const to of how.moves) kept = to === 'elsewhere' && kept ? null : keptAfterFocus(to, editor.state.selection)
+  const at = selectionOnOpen({ focused: how.focused, current: editor.state.selection, kept, start: 1, end: 12 })
+  editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc, at.from, at.to)))
+
+  const keepsRange = sel[0] !== sel[1] && (how.focused || how.moves.at(-1) === 'grip')
+  expect(formatScope(editor.state)).toEqual(keepsRange ? { from: 7, to: 12 } : WHOLE)
+  // 색을 고르면 걸릴 범위에만 칠하고, 막대를 닫아도 고른 범위가 편집기에 남는다
+  applyInScope(editor, (c) => c.setColor(ORANGE))
+  const colored = editor.getHTML()
+  expect(colored).toBe(keepsRange ? `<p>hello <span style="color: ${ORANGE_CSS};">world</span></p>` : `<p><span style="color: ${ORANGE_CSS};">hello world</span></p>`)
+  expect({ from: editor.state.selection.from, to: editor.state.selection.to }).toEqual(keepsRange ? { from: 7, to: 12 } : { from: at.from, to: at.from })
+})
+
+test('#318 남긴 선택이 글보다 길면(그사이 글이 줄었으면) 글 끝에서 자른다', () => {
+  expect(selectionOnOpen({ focused: false, current: { from: 1, to: 1 }, kept: { from: 7, to: 30 }, start: 1, end: 9 })).toEqual({ from: 7, to: 9 })
 })

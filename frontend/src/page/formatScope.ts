@@ -1,3 +1,4 @@
+import type { ChainedCommands, Editor } from '@tiptap/core'
 import type { Mark } from '@tiptap/pm/model'
 import { Selection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { resolveFontSize } from './textStyle'
@@ -13,6 +14,43 @@ export function formatScope(state: EditorState): FormatScope {
   if (!selection.empty) return { from: selection.from, to: selection.to }
   if (!doc.textContent) return null
   return { from: Selection.atStart(doc).from, to: Selection.atEnd(doc).to }
+}
+
+/**
+ * 서식 명령을 서식이 걸릴 범위에 건다: 커서가 접혀 있으면 상자 글 전체를 잠깐 골라 걸고 커서를 제자리로 돌린다(#301).
+ * 고른 범위는 그대로 남는다(막대를 닫으면 편집기에 그 범위가 돌아온다, #318).
+ */
+export function applyInScope(editor: Editor, cmd: (c: ChainedCommands) => ChainedCommands): void {
+  const sel = editor.state.selection
+  const scope = formatScope(editor.state)
+  const chain = editor.chain().focus()
+  if (scope && sel.empty) cmd(chain.setTextSelection(scope)).setTextSelection(sel.from).run()
+  else cmd(chain).run()
+}
+
+export type Range = { from: number; to: number }
+
+/** 편집기(또는 서식 막대)를 떠난 초점이 간 곳: 그 상자의 손잡이, 편집기·막대, 그 밖 */
+export type FocusTo = 'grip' | 'editing' | 'elsewhere'
+
+/**
+ * 초점이 옮겨 갈 때 막대를 열면 쓸 선택을 남길지(#318). 편집기·막대에서 곧장 그 상자의 손잡이로 갔으면(Shift+Tab)
+ * 떠날 때의 선택을 남긴다. 편집기로 돌아가면 편집기의 선택이 살아 있고, 그 밖으로 가면 버린다.
+ */
+export function keptAfterFocus(to: FocusTo, selection: Range): Range | null {
+  return to === 'grip' ? { from: selection.from, to: selection.to } : null
+}
+
+/**
+ * 손잡이로 막대를 열 때 편집기에 둘 선택(#318). 편집기에 초점이 남아 있으면(마우스로 손잡이를 누르면 남는다) 지금 선택,
+ * 편집기에서 곧장 손잡이로 왔으면 남긴 선택(글이 줄었으면 끝에서 자른다), 그 밖에는 글 끝 커서.
+ * 서식이 걸릴 범위는 이 선택으로 정해진다(formatScope): 고른 범위면 그 범위, 접힌 커서면 상자 글 전체.
+ */
+export function selectionOnOpen(o: { focused: boolean; current: Range; kept: Range | null; start: number; end: number }): Range {
+  if (o.focused) return o.current
+  if (!o.kept) return { from: o.end, to: o.end }
+  const clamp = (n: number) => Math.min(o.end, Math.max(o.start, n))
+  return { from: clamp(o.kept.from), to: clamp(o.kept.to) }
 }
 
 /** 걸릴 범위의 서식이 조각마다 다르다 */

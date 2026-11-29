@@ -463,3 +463,53 @@ test.describe('#308 폰 터치 390', () => {
     })
   }
 })
+
+// #318 키보드로 고른 글자는 손잡이·서식 막대로 초점이 옮겨가도 남고, 막대의 색은 그 범위에만 걸린다(마우스와 같게).
+test('#318 1280 키보드: Shift+화살표로 고른 글자 → Shift+Tab 손잡이 → Enter 막대 → 색 주황이면 고른 부분만 칠해진다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await makeBox(page)
+  const editor = page.getByRole('textbox', { name: '글 상자' })
+  await editor.click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Shift+Tab')
+  await expect(page.getByRole('button', { name: /글 상자 옮기기/ })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: '굵게' })).toBeFocused()
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /^글자 색:/ })).toBeFocused()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '글자 색 주황' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(editor.locator('span[style*="color"]')).toHaveText('world')
+  await expect(editor).toHaveText('hello world')
+  await page.screenshot({ path: 'test-results/shots-318/keyboard-color-1280.png' })
+  // 막대를 닫으면 고른 범위가 편집기에 돌아온다
+  await page.keyboard.press('Escape')
+  await expect(editor).toBeFocused()
+  expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('world')
+})
+
+// #318 폰 터치 390: 글 상자 밖(보기 칸 단추)을 누른 뒤 친 글자는 앞서 쓰던 상자로 가지 않는다.
+test.describe('#318 폰 터치 390', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  test('#318 390 상자에 쓰다가 보기 칸 단추를 누르고 친 글자는 그 상자로 가지 않는다', async ({ page }) => {
+    const saved = await openNote(page)
+    const frame = (await page.locator('.page-frame').boundingBox())!
+    await page.getByRole('button', { name: /^글씨/ }).first().tap()
+    await page.touchscreen.tap(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
+    await page.keyboard.type('시험 상자')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+    await page.getByRole('button', { name: '돌리기·뒤집기 원위치' }).tap()
+    await page.keyboard.type('귀퉁이')
+    await page.screenshot({ path: 'test-results/shots-318/after-view-button-390.png' })
+    await expect(page.getByRole('textbox', { name: '글 상자' })).toHaveText('시험 상자')
+    // 쓰던 상자로 돌아가려면 그 상자를 다시 누른다
+    await page.getByRole('textbox', { name: '글 상자' }).tap()
+    await page.keyboard.press('End')
+    await page.keyboard.type('!')
+    await expect(page.getByRole('textbox', { name: '글 상자' })).toHaveText('시험 상자!')
+  })
+})
