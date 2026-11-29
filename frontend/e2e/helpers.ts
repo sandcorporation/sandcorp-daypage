@@ -348,6 +348,8 @@ export type Watcher = {
   others(): Record<string, unknown>[]
   /** 지금 보이는 다른 사람을 목록에서 뺀다. 30초 소식이 없어 빼는 것(y-protocols outdatedTimeout)과 같다: 본 clock은 남는다. */
   forget(): void
+  /** 연결이 열려 있어 바꾼 것이 지금 서버로 나가는지 */
+  isOpen(): boolean
   close(): void
 }
 
@@ -416,9 +418,58 @@ export async function watchNote(request: APIRequestContext, noteId: string, base
         .replace(/<[^>]*>/g, ''),
     others,
     forget: () => awarenessProtocol.removeAwarenessStates(aw, [...aw.getStates().keys()].filter((id) => id !== doc.clientID), 'timeout'),
+    isOpen: () => ws.readyState === WebSocket.OPEN,
     close: () => {
       aw.destroy()
       ws.close()
     },
   }
+}
+
+/** 지금 KST 시. 0시대에는 지난 봉인 시각을 고를 수 없어 바로 봉인을 만들 수 없다 */
+export const kstHour = () => (new Date().getUTCHours() + 9) % 24
+
+/**
+ * 바로 봉인: 만든 사람이 새 페이지 시각을 지금 시로 바꿔 지금 장을 닫는다(노트 하나에 한 번, #373).
+ * request는 만든 사람으로 로그인한 것(page.context().request 또는 createNote에 준 request). PATCH를 보내기 직전 시각(ms)을 돌려준다.
+ */
+export async function sealNow(request: APIRequestContext, noteId: string): Promise<number> {
+  const csrf = (await request.storageState()).cookies.find((c) => c.name === 'csrftoken')?.value ?? ''
+  const at = Date.now()
+  const res = await request.patch(`/api/notes/${noteId}`, { data: { sealHour: kstHour() }, headers: { 'X-CSRFToken': csrf } })
+  expect(res.ok(), `PATCH sealHour → ${res.status()}`).toBe(true)
+  return at
+}
+
+export type PageBox = { id: string; x: number; y: number; width: number; text: string; html: string }
+/** 서버에 저장된 장 하나(봉인한 장 또는 지금 장) */
+export type PageDoc = { strokes: { id: string; author: string }[]; boxes: PageBox[] }
+
+function readPage(update: Buffer): PageDoc {
+  const doc = new Y.Doc()
+  Y.applyUpdate(doc, new Uint8Array(update))
+  return {
+    strokes: [...doc.getMap<Y.Map<unknown>>('strokes').entries()].map(([id, m]) => ({ id, author: String(m.get('author')) })),
+    boxes: [...doc.getMap<Y.Map<unknown>>('textboxes').entries()].map(([id, m]) => {
+      const c = m.get('content')
+      const html = c instanceof Y.XmlFragment ? c.toString() : String(c ?? '')
+      return { id, x: Number(m.get('x')), y: Number(m.get('y')), width: Number(m.get('width')), html, text: html.replace(/<[^>]*>/g, '') }
+    }),
+  }
+}
+
+/** 이 노트의 지금 장(서버 저장본) */
+export async function todayPage(request: APIRequestContext, noteId: string): Promise<PageDoc> {
+  const res = await request.get(`/api/notes/${noteId}/today`)
+  expect(res.ok(), `GET today → ${res.status()}`).toBe(true)
+  return readPage(await res.body())
+}
+
+/** 이 노트에서 마지막으로 봉인한 장(빈 장이면 기록에 없어 null). 봉인 직후에는 늦게 받은 편집이 더 합쳐질 수 있어 부를 때마다 새로 읽는다 */
+export async function sealedPage(request: APIRequestContext, noteId: string): Promise<PageDoc | null> {
+  const list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]
+  if (!list.length) return null
+  const res = await request.get(`/api/notes/${noteId}/pages/${list[list.length - 1].key}`)
+  expect(res.ok(), `GET sealed page → ${res.status()}`).toBe(true)
+  return readPage(await res.body())
 }
