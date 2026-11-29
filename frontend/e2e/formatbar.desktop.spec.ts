@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openNote, zoomIn, type Saved } from './helpers'
+import { caretAtEnd, editorFocusSettled, openNote, zoomIn, type Saved, newBoxFocused } from './helpers'
 
 // #291 글자 서식 막대: 바닥에 떠 있는 칩·보기 칸에 가리지 않고, 키보드로 닿고, 편집 중 Shift+화살표는 글을 고른다.
 
@@ -14,6 +14,7 @@ async function makeBox(page: Page) {
   const vp = (await page.locator('.page-viewport').boundingBox())!
   await page.keyboard.press('t')
   await page.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 3)
+  await newBoxFocused(page)
   await page.keyboard.insertText('hello world')
   await expect.poll(() => saved.boxes().length).toBe(1)
 }
@@ -90,7 +91,9 @@ test('#291 키보드로 연 서식 막대: 첫 단추로 초점, Tab으로 다�
 test('#291 글 상자 안에서 Shift+화살표·Shift+Home은 글 일부를 고른다(상자를 옮기지 않는다)', async ({ page }) => {
   await makeBox(page)
   await page.getByRole('textbox', { name: '글 상자' }).click()
+  await editorFocusSettled(page)
   await page.keyboard.press('End')
+  await expect.poll(() => caretAtEnd(page)).toBe(true)
   const before = await page.locator('.textbox').boundingBox()
   for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('world')
@@ -131,6 +134,7 @@ for (const viewport of PHONES) {
         const frame = (await page.locator('.page-frame').boundingBox())!
         await page.getByRole('button', { name: /^글씨/ }).first().tap()
         await page.touchscreen.tap(frame.x + frame.width * at, frame.y + frame.height / 3)
+        await newBoxFocused(page)
         await page.keyboard.insertText('hello')
         await expect.poll(() => saved.boxes().length).toBe(1)
         await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
@@ -153,6 +157,7 @@ test.describe('#301 폰 터치 390', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(frame.x + 4, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
 
@@ -207,6 +212,7 @@ test.describe('#306 폰 터치 390', () => {
     })
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(at.x, at.y)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
 
@@ -269,6 +275,7 @@ async function tapBox(page: Page, saved: Saved) {
   })
   await page.getByRole('button', { name: /^글씨/ }).first().tap()
   await page.touchscreen.tap(at.x, at.y)
+  await newBoxFocused(page)
   await page.keyboard.insertText('hello')
   await expect.poll(() => saved.boxes().length).toBe(1)
   await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
@@ -357,6 +364,7 @@ async function boxAt(page: Page, saved: Saved, fx: number, fy: number) {
   )
   await page.getByRole('button', { name: /^글씨/ }).first().tap()
   await page.touchscreen.tap(at.x, at.y)
+  await newBoxFocused(page)
   await page.keyboard.insertText('hello')
   await expect.poll(() => saved.boxes().length).toBe(1)
 }
@@ -544,7 +552,9 @@ test('#318 1280 키보드: Shift+화살표로 고른 글자 → Shift+Tab 손잡
   await makeBox(page)
   const editor = page.getByRole('textbox', { name: '글 상자' })
   await editor.click()
+  await editorFocusSettled(page)
   await page.keyboard.press('End')
+  await expect.poll(() => caretAtEnd(page)).toBe(true)
   for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
   await page.keyboard.press('Shift+Tab')
   await expect(page.getByRole('button', { name: /글 상자 옮기기/ })).toBeFocused()
@@ -572,7 +582,9 @@ test('#324 1280 키보드: 고른 글자 → 손잡이 Enter → 굵게 Enter �
   const editor = page.getByRole('textbox', { name: '글 상자' })
   const bar = page.getByRole('toolbar', { name: '글자 서식' })
   await editor.click()
+  await editorFocusSettled(page)
   await page.keyboard.press('End')
+  await expect.poll(() => caretAtEnd(page)).toBe(true)
   for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
@@ -628,6 +640,7 @@ test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 
   const vp = (await page.locator('.page-viewport').boundingBox())!
   await page.keyboard.press('t')
   await page.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 3)
+  await newBoxFocused(page)
   await page.keyboard.insertText('hello world')
   await expect.poll(() => saved.boxes().length).toBe(1)
   // B가 다 열린 뒤에 고른다(B가 들어오며 오는 동기화가 Shift+화살표 사이에 끼면 고른 범위가 줄어든다)
@@ -662,7 +675,8 @@ test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 
 
 
 // #358 키보드로 고른 글자에 Ctrl+B 한 번: 고른 범위 전체가 굵고 고른 범위는 그대로다(Tab으로 들어간 상자든 클릭으로 들어간 상자든).
-// 고르자마자 누른다: 편집기가 selectionchange를 읽기 전에 키가 와도 화면 선택에 걸린다.
+// 고르자마자 누른다: 편집기가 selectionchange를 읽기 전에 키가 와도 화면 선택에 걸린다. 고른 글자는 Ctrl+B를 받은 그때의 화면 선택으로 확인한다(사이에 기다리지 않는다).
+// 새 상자는 편집기가 초점을 받은 뒤 치고, 초점 직후 편집기가 선택을 다시 쓰는 일을 마친 뒤 End를 친다(#367).
 for (const via of ['tab', 'click'] as const) {
   for (const c of [
     { text: '오늘은 어디가?', at: '끝', left: 0, pick: 2 },
@@ -676,6 +690,7 @@ for (const via of ['tab', 'click'] as const) {
       const vp = (await page.locator('.page-viewport').boundingBox())!
       await page.keyboard.press('t')
       await page.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 3)
+      await newBoxFocused(page)
       await page.keyboard.insertText(c.text)
       await expect.poll(() => saved.boxes().length).toBe(1)
       const editor = page.getByRole('textbox', { name: '글 상자' })
@@ -687,12 +702,19 @@ for (const via of ['tab', 'click'] as const) {
         await editor.click()
       }
       await expect(editor).toBeFocused()
+      await editorFocusSettled(page)
       await page.keyboard.press('End')
+      await expect.poll(() => caretAtEnd(page)).toBe(true)
+      await page.evaluate(() => {
+        const w = window as unknown as { pickedAtB?: string }
+        document.addEventListener('keydown', (e) => { if (e.key === 'b' && e.ctrlKey) w.pickedAtB ??= window.getSelection()?.toString() }, { capture: true })
+      })
       for (let i = 0; i < c.left; i++) await page.keyboard.press('ArrowLeft')
       for (let i = 0; i < c.pick; i++) await page.keyboard.press('Shift+ArrowLeft')
       await page.keyboard.press('Control+b')
       const end = c.text.length - c.left
       const want = c.text.slice(end - c.pick, end)
+      expect(await page.evaluate(() => (window as unknown as { pickedAtB?: string }).pickedAtB)).toBe(want)
       await expect(editor.locator('strong')).toHaveText(want)
       await expect(editor).toHaveText(c.text)
       expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(want)

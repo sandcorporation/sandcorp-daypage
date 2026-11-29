@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openNote } from './helpers'
+import { openNote, newBoxFocused } from './helpers'
 
 // #82 더해 고르기는 터치 기기에서만 보인다(마우스 기기에서는 shift+누르기를 쓴다)
 
@@ -63,6 +63,7 @@ test('#89 R·Shift+R·M·Shift+0 단축키와 버튼, 90도에서 맞춤 배율�
   await page.getByRole('button', { name: '글씨' }).click()
   const vp = (await viewport.boundingBox())!
   await page.mouse.click(vp.x + 200, vp.y + 200)
+  await newBoxFocused(page)
   await page.keyboard.insertText('r')
   await page.keyboard.press('m')
   expect(await matrixOf(page)).toBe('none')

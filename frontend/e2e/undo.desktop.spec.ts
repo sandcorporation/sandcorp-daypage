@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openNote, type Saved } from './helpers'
+import { openNote, type Saved, newBoxFocused } from './helpers'
 
 // #309 ⠿로 서식을 바꾼 뒤 도구 막대 되돌리기는 그 서식만 되돌린다(상자를 지우지 않는다). 편집기 안 Ctrl+Z도 같은 이력.
 
@@ -20,6 +20,7 @@ test.describe('1280 마우스', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width / 3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
 
@@ -38,6 +39,7 @@ test.describe('1280 마우스', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width / 3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.getByRole('button', { name: /글 상자 옮기기/ }).focus()
@@ -62,6 +64,7 @@ test.describe('1280 마우스', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width / 3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.keyboard.press('ControlOrMeta+a')
@@ -85,6 +88,7 @@ test.describe('390 터치', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(frame.x + frame.width / 3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
 
