@@ -1,4 +1,5 @@
-import { Selection } from '@tiptap/pm/state'
+import { Selection, TextSelection } from '@tiptap/pm/state'
+import type { EditorView } from '@tiptap/pm/view'
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import * as Y from 'yjs'
@@ -12,6 +13,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
 import { CharCounter } from './CharCounter'
 import { FormatBar } from './FormatBar'
+import { keptAfterFocus, selectionOnOpen, type FocusTo, type Range } from './formatScope'
 import { clampBoxWidth, fitBoxInPage, nudgeBox, removeIfEmpty, shouldRemoveOnBlur, snapBoxPosition } from './textbox'
 import type { ToolKind } from './tools'
 import { PAN_START_EVENT } from './touchPan'
@@ -58,6 +60,20 @@ function usePreviewOffset(preview: EditPreview | undefined, id: string): { dx: n
   if (!key) return { dx: 0, dy: 0 }
   const [dx, dy] = key.split(',').map(Number)
   return { dx, dy }
+}
+
+/**
+ * 화면에 보이는 선택(문서 선택)을 편집기 상태로 옮긴다(#318). 키보드로 고른 범위(Shift+화살표)는 브라우저가 먼저 바꾸고
+ * 편집기는 selectionchange로 늦게 읽는데, 그 사이 초점이 떠나면 편집기는 초점이 없다며 그 선택을 버린다.
+ */
+function syncDomSelection(view: EditorView) {
+  const dom = window.getSelection()
+  if (!dom?.anchorNode || !dom.focusNode || !view.dom.contains(dom.anchorNode) || !view.dom.contains(dom.focusNode)) return
+  const { doc, selection } = view.state
+  const anchor = view.posAtDOM(dom.anchorNode, dom.anchorOffset)
+  const head = view.posAtDOM(dom.focusNode, dom.focusOffset)
+  if (anchor === selection.anchor && head === selection.head) return
+  view.dispatch(view.state.tr.setSelection(TextSelection.between(doc.resolve(anchor), doc.resolve(head))))
 }
 
 function useTextBoxes(doc: Y.Doc): TextBox[] {
@@ -116,6 +132,9 @@ function TextBoxView({
   const latest = useRef({ me, othersEditing: false })
   latest.current = { me, othersEditing: (editors.get(box.id) ?? []).length > 0 }
   const rootRef = useRef<HTMLDivElement>(null)
+  const gripRef = useRef<HTMLButtonElement>(null)
+  // 편집기·막대에서 곧장 손잡이로 갔을 때의 선택: 손잡이로 연 막대가 그 범위에 서식을 건다(#318)
+  const keptSelection = useRef<Range | null>(null)
   // 상자 높이(장 px): 손잡이를 상자 아래·위 어디에 둘지 정한다(#306)
   const [boxHeight, setBoxHeight] = useState<number>(LINE_GAP)
   useEffect(() => {
@@ -159,7 +178,9 @@ function TextBoxView({
         setFocused(true)
         onEditing(box.id)
       },
-      onBlur: ({ event }) => {
+      onBlur: ({ editor: e, event }) => {
+        syncDomSelection(e.view)
+        keptSelection.current = keptAfterFocus(focusTo(event.relatedTarget), e.state.selection)
         // 초점이 이 상자의 서식 막대로 가면 편집은 이어진다(키보드로 막대를 쓰는 동안)
         if (inFormatBar(event.relatedTarget)) return
         leaveEditing()
@@ -173,8 +194,19 @@ function TextBoxView({
     return !!bar && target instanceof Node && bar.contains(target)
   }
 
+  function focusTo(target: EventTarget | null): FocusTo {
+    if (target instanceof Node && target === gripRef.current) return 'grip'
+    const content = rootRef.current?.querySelector('.textbox-editor')
+    if (inFormatBar(target) || (target instanceof Node && !!content?.contains(target))) return 'editing'
+    return 'elsewhere'
+  }
+
   /** 편집기와 서식 막대 밖으로 초점이 나갔다: 편집을 마친다. */
   function leaveEditing() {
+    // 문서 선택(캐럿)이 편집기 안에 남으면 초점이 단추에 있어도 친 글자가 이 상자로 들어간다(#318). 편집기의 선택 상태는 그대로다.
+    const sel = window.getSelection()
+    const content = rootRef.current?.querySelector('.textbox-editor')
+    if (sel?.anchorNode && content?.contains(sel.anchorNode)) sel.removeAllRanges()
     setFocused(false)
     setFormatOpen(false)
     onEditing(null)
@@ -218,10 +250,18 @@ function TextBoxView({
   function toggleFormat(via: 'pointer' | 'keyboard') {
     if (!editor || readOnly) return
     if (formatOpen) return setFormatOpen(false)
-    // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다(글 끝에서).
-    // commands.focus는 한 프레임 늦게 초점을 가져가 키보드로 연 막대의 초점을 빼앗으므로 바로 준다.
+    // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다: 편집기에서 곧장 손잡이로 왔으면 그때 고른 범위,
+    // 아니면 글 끝에서(#318). commands.focus는 한 프레임 늦게 초점을 가져가 키보드로 연 막대의 초점을 빼앗으므로 바로 준다.
     if (!editor.isFocused) {
-      editor.view.dispatch(editor.state.tr.setSelection(Selection.atEnd(editor.state.doc)))
+      const { doc: content, selection } = editor.state
+      const at = selectionOnOpen({
+        focused: false,
+        current: selection,
+        kept: keptSelection.current,
+        start: Selection.atStart(content).from,
+        end: Selection.atEnd(content).to,
+      })
+      editor.view.dispatch(editor.state.tr.setSelection(TextSelection.between(content.resolve(at.from), content.resolve(at.to))))
       editor.view.focus()
     }
     setFormatOpen(via)
@@ -393,12 +433,14 @@ function TextBoxView({
             editor.view.focus()
           }}
           onFocusOut={(to) => {
+            keptSelection.current = keptAfterFocus(focusTo(to), editor.state.selection)
             // 막대에서 편집기로 돌아가면 편집 중 그대로, 그 밖으로 나가면 편집을 마친다
             if (!(to instanceof Node && editor.view.dom.contains(to))) leaveEditing()
           }}
         />}
       {interactive && (
         <button
+          ref={gripRef}
           type="button"
           className="textbox-grip"
           data-page-ui=""
@@ -413,6 +455,10 @@ function TextBoxView({
             if (endDrag(e)) toggleFormat('pointer')
           }}
           onPointerCancel={cancelDrag}
+          onBlur={() => {
+            // 손잡이에서 다른 곳으로 가면 남긴 선택을 버린다(편집기로 돌아가면 편집기의 선택이 살아 있다)
+            keptSelection.current = null
+          }}
           onClick={(e) => {
             // 키보드(Enter·Space)로 누른 경우. 마우스·터치는 pointerup에서 처리한다.
             if (e.detail === 0) toggleFormat('keyboard')
