@@ -1,6 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
 import { newBoxFocused, openNote, syncedDoc } from './helpers'
 
+/** 짧은 간격으로 폴링한다(기본 간격 100·250·500ms는 한 번에 수백 ms를 먹는다) */
+const FAST = { intervals: [20, 50, 100] }
+
 /** 서버가 한가할 때 보내는 빈 커서(consumers.KEEPALIVE: awareness, 길이 1, 0명) */
 const KEEPALIVE = Buffer.from([1, 1, 0])
 
@@ -301,7 +304,7 @@ for (const how of ['off', 'bgoff'] as const) {
     await restore()
     for (let i = 9; i <= 10; i++) await other.mouse.move(at(i).x, at(i).y)
     await other.mouse.up()
-    await expect.poll(() => seen.strokes()).toBe(1)
+    await expect.poll(() => seen.strokes(), FAST).toBe(1)
     await context.close()
   })
 }
@@ -333,9 +336,9 @@ test('#344 끊긴 동안 그은 획을 이은 뒤 되돌리면 다른 사람 화
   for (let i = 1; i <= 6; i++) await other.mouse.move(at(i).x, at(i).y)
   await other.mouse.up()
   await restore()
-  await expect.poll(() => seen.strokes()).toBe(1)
+  await expect.poll(() => seen.strokes(), FAST).toBe(1)
   await other.keyboard.press('Control+z')
-  await expect.poll(() => seen.strokes()).toBe(0)
+  await expect.poll(() => seen.strokes(), FAST).toBe(0)
   await context.close()
 })
 
