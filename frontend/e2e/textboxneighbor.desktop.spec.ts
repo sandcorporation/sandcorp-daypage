@@ -6,6 +6,7 @@ import {
   expectPageEdgeHandleResizes,
   expectRotatedHandleResizes,
   expectRotatedNeighborWins,
+  expectStackedRowGripInside,
   expectStackedRowGripOutside,
   expectStackedRowHandleResizes,
   type Press,
@@ -84,4 +85,14 @@ test('#376 1280 마우스, 50%: 줄 상자 셋 + 옆 상자에서 가운데 상�
   for (let i = 0; i < 10 && (await zoomPercent(page)) > 50; i++) await zoomOut.click()
   await expect.poll(() => zoomPercent(page)).toBe(50)
   await expectStackedRowGripOutside(page, saved, mouse(page))
+})
+
+// #384 50%: 바깥이 다 막혀 상자 안에 선 ⠿(화면 36px)가 상자(18px)보다 높아 아래 상자 글을 덮었다
+test('#384 1280 마우스, 50%: 위·아래 줄 상자가 40px 왼쪽에서 시작하고 옆 상자가 붙으면 상자 안의 ⠿가 아래 상자 글을 덮지 않는다', async ({ page }) => {
+  const saved = await openNote(page)
+  await page.keyboard.press('t')
+  const zoomOut = page.getByRole('button', { name: '축소', exact: true })
+  for (let i = 0; i < 10 && (await zoomPercent(page)) > 50; i++) await zoomOut.click()
+  await expect.poll(() => zoomPercent(page)).toBe(50)
+  await expectStackedRowGripInside(page, saved, mouse(page))
 })

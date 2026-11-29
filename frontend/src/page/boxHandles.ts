@@ -79,8 +79,8 @@ export function neighborRects(self: OffsetBox, at: { x: number; y: number }, oth
 }
 
 export type HandleLayout = {
-  /** ⠿ 자리(placeGrip, 장 px, 상자 기준) */
-  grip: { side: GripSide; x: number; y: number }
+  /** ⠿ 자리(placeGrip, 장 px, 상자 기준)와 화면 높이(px, inside에서 줄 수 있다 #384) */
+  grip: { side: GripSide; x: number; y: number; height: number }
   /** 폭 손잡이 몸(장 px, 상자 기준). 크기는 늘 화면 12×30 */
   body: HitArea
   /** 넓힌 누르는 영역(화면 px, 몸 바깥 테두리 기준) */
@@ -152,7 +152,7 @@ export function boxHandleLayout(s: {
     width: o.width * scale,
     height: o.height * scale,
   })
-  const avoid = [{ left: grip.x, top: grip.y, width: GRIP.width / scale, height: GRIP.height / scale }, ownText, ...neighbors]
+  const avoid = [{ left: grip.x, top: grip.y, width: GRIP.width / scale, height: grip.height / scale }, ownText, ...neighbors]
   const hit = avoid.reduce((z, o) => carve(z, toBody(o)), WIDTH_HIT)
   return { grip, body, hit, clearRight }
 }

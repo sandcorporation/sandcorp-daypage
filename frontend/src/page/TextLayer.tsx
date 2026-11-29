@@ -667,7 +667,7 @@ function TextBoxView({
           data-side={grip.side}
           aria-label="글 상자 옮기기·서식 (끌어서 옮기기, 눌러서 서식)"
           title="끌어서 옮기기 · 눌러서 서식 · 화살표 키로 한 칸씩"
-          style={{ left: grip.x, top: grip.y, transform: `scale(${1 / scale})` }}
+          style={{ left: grip.x, top: grip.y, height: grip.height, transform: `scale(${1 / scale})` }}
           aria-expanded={!!formatOpen}
           onPointerDown={(e) => startDrag('move', e)}
           onPointerMove={moveDrag}
