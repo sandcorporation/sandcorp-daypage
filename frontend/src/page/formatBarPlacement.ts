@@ -1,3 +1,4 @@
+import { dockAt } from './toolbarDock'
 import { pageToDisplay, viewMatrix, VIEW_IDENTITY, type ViewTransform } from './viewTransform'
 
 /** 서식 막대와 가림 사이 여유(px) */
@@ -16,6 +17,22 @@ export function shiftIntoBounds(rect: Span, bounds: Span): number {
 
 /** 화면 위·아래 가장자리에 떠 있는 것. 막대와 가로로 겹치면 보이는 칸의 그 끝을 깎는다. */
 export type Covers = { top: Rect[]; bottom: Rect[] }
+
+/**
+ * 떠 있는 것(머리글·도구 막대·바닥 칩·보기 칸·곡선 막대)을 화면에 실제로 놓인 자리로 위·아래·옆 가림으로 가른다(#319).
+ * 붙임 저장값이 아니라 사각형으로 고른다: 좁은·낮은 화면은 붙임을 무시해 「아래」로 저장된 막대도 위에 놓인다.
+ * 사각형 가운데가 가장 가까운 화면 가장자리(폭·높이에 대한 상대 거리, dockAt)로 정한다. 옆 가림은 지면 칸이 이미 비켜서므로 세로 칸을 깎지 않는다.
+ */
+export function sortCovers(view: { width: number; height: number }, floating: Rect[]): Covers & { side: Rect[] } {
+  const out: Covers & { side: Rect[] } = { top: [], bottom: [], side: [] }
+  if (view.width <= 0 || view.height <= 0) return out
+  for (const r of floating) {
+    if (r.right <= r.left || r.bottom <= r.top) continue
+    const edge = dockAt({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }, view)
+    out[edge === 'top' || edge === 'bottom' ? edge : 'side'].push(r)
+  }
+  return out
+}
 
 /**
  * 막대(가로 left..right)가 보이는 세로 칸: 바깥 범위(창·잘라 내는 조상)에서

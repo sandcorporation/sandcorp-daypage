@@ -463,3 +463,77 @@ test.describe('#308 폰 터치 390', () => {
     })
   }
 })
+
+// #319 붙임 저장값 「아래」가 남은 채 좁은 화면으로 바뀌면 막대는 위에 놓인다. 서식 막대는 저장값이 아니라 실제 자리로 비켜서 상자 곁에 선다.
+test.describe('#319 844x390 아래 붙임 → 390 세로', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  for (const [turns, spot, fx, fy] of [
+    [2, '오른쪽 위', 1, 0],
+    [0, '왼쪽 아래', 0, 1],
+    [0, '가운데', 0.5, 0.5],
+  ] as const) {
+    test(`#319 보기 ${turns * 90}° ${spot} 상자: 서식 막대가 상자 곁에 서고 손잡이·글·도구 막대·보기 칸을 가리지 않는다`, async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
+      const saved = await openNote(page)
+      await expect(page.locator('.toolbar')).toHaveAttribute('data-dock', 'bottom')
+      await page.setViewportSize({ width: 390, height: 844 })
+      for (let i = 0; i < turns; i++) await turnRight(page)
+      await boxAt(page, saved, fx, fy)
+      await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
+      await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
+      await page.screenshot({ path: `test-results/shots-319/bar-390-${turns * 90}-${fx}-${fy}.png` })
+      const bar = await rectOf(page, '.format-bar')
+      for (const s of ['.textbox', '.textbox-grip', '.toolbar', '.bottom-area > :last-child']) expect(overlaps(bar, await rectOf(page, s)), s).toBe(false)
+      // 상자 곁: 막대와 상자(손잡이 포함) 사이가 손잡이 하나 거리 안
+      const box = await rectOf(page, '.textbox')
+      const grip = await rectOf(page, '.textbox-grip')
+      const span = { left: Math.min(box.left, grip.left), top: Math.min(box.top, grip.top), right: Math.max(box.right, grip.right), bottom: Math.max(box.bottom, grip.bottom) }
+      const gap = Math.max(span.top - bar.bottom, bar.top - span.bottom, span.left - bar.right, bar.left - span.right)
+      expect(gap).toBeLessThanOrEqual(40)
+      expect(await barButtonsBlocked(page)).toBe(0)
+    })
+  }
+})
+
+// #319 낮은 가로 화면의 위·아래 막대는 한 줄이다(줄을 바꾸면 지면이 위쪽 조금만 남는다).
+for (const touch of [false, true]) {
+  test.describe(`#319 844x390 ${touch ? '터치' : '마우스'} 위·아래 막대`, () => {
+    test.use({ viewport: { width: 844, height: 390 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 2 })
+
+    for (const dock of ['bottom', 'top'] as const) {
+      test(`#319 ${dock} 막대는 한 줄이고 단추마다 막대를 밀어 닿는다`, async ({ page }) => {
+        await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
+        // 사진 단추까지 켠 막대(리뷰 화면)
+        await page.route('**/api/client-config', async (route) => {
+          const res = await route.fetch()
+          await route.fulfill({ response: res, json: { ...((await res.json()) as object), photos: true } })
+        })
+        await openNote(page)
+        await expect(page.getByRole('button', { name: '사진', exact: true })).toBeAttached()
+        // 글씨 도구를 들면 글꼴 단추가 더 붙는다(리뷰에서 두 줄로 접힌 막대)
+        await page.getByRole('button', { name: /^글씨/ }).first().click()
+        await expect(page.getByRole('button', { name: /^글꼴:/ })).toBeAttached()
+        await page.screenshot({ path: `test-results/shots-319/toolbar-${dock}-${touch ? 'touch' : 'mouse'}-844x390.png` })
+        const toolbar = await rectOf(page, '.toolbar')
+        // 한 줄: 단추 48 + 안쪽 여백·테두리(두 줄이면 110 넘음)
+        expect(toolbar.bottom - toolbar.top).toBeLessThanOrEqual(72)
+        const r = await page.evaluate(() => {
+          const floating = [...document.querySelectorAll('.bottom-area > *, .note-header')].map((e) => e.getBoundingClientRect())
+          const unreachable = [...document.querySelectorAll<HTMLElement>('.toolbar button')]
+            .filter((b) => b.getClientRects().length > 0)
+            .filter((b) => {
+              b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+              const q = b.getBoundingClientRect()
+              const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)
+              return !hit || !b.contains(hit)
+            })
+            .map((b) => b.getAttribute('aria-label'))
+          return { floating: floating.map((f) => ({ left: f.left, top: f.top, right: f.right, bottom: f.bottom })), unreachable }
+        })
+        expect(r.unreachable).toEqual([])
+        for (const f of r.floating) expect(overlaps(toolbar, f)).toBe(false)
+      })
+    }
+  })
+}

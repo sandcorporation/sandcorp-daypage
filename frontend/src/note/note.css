@@ -2245,6 +2245,24 @@
     scrollbar-width: thin;
   }
 }
+/* 낮은 가로 화면(폰 가로 등)의 위·아래 막대는 줄을 바꾸면 지면 칸이 거의 남지 않는다(#319): 한 줄로 두고, 넘치면 막대 안에서 가로로 스크롤한다(넘친 끝은 data-more로 흐리게) */
+@media (min-width: 721px) and (max-height: 500px) {
+  .toolbar[data-dock='top'],
+  .toolbar[data-dock='bottom'] {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    padding: 4px;
+    gap: 2px;
+  }
+  .toolbar[data-dock='top'] > *,
+  .toolbar[data-dock='bottom'] > * {
+    flex: 0 0 auto;
+  }
+}
 .width-panel {
   min-width: 220px;
 }
