@@ -85,6 +85,12 @@ function open() {
   )
 }
 
+test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 노트 참여 인원(표지·머리글의 「참여」)과 섞지 않는다(#326)', async () => {
+  open()
+  expect(await screen.findByText(/쓴 사람 2명 · 획 5개$/)).toBeInTheDocument()
+  expect(screen.queryByText(/참여 \d+명/)).toBeNull()
+})
+
 test('‘이미지로 저장’ 뒤에도 초점이 그 단추에 남는다', async () => {
   open()
   const button = await screen.findByRole('button', { name: '이미지로 저장' })

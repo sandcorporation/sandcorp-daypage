@@ -7,6 +7,8 @@ import { readTextBox, textBoxContent, textboxesMap, updateTextBox, type TextBox 
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { hiddenGripSides, placeGrip, type GripSide } from './formatBarPlacement'
 import { usePageViewTransform } from './viewContext'
+import { boxHandles } from './boxHandles'
+import { useMediaQuery } from '../components/useIsPhone'
 import { pageDeltaOf } from './viewTransform'
 import { floatingCovers, visibleBounds } from './visibleArea'
 import { textBoxExtensions } from './editorExtensions'
@@ -297,6 +299,9 @@ function TextBoxView({
   // 상자가 포인터를 직접 받는지. 선택 도구에서는 몸통을 누르면 지면(선택 도구)이 고르고 옮긴다(다른 획·글 상자와 섞어 고르게).
   // 손잡이·폭 조절은 늘 상자가 처리한다.
   const ownsPointer = interactive && (tool !== 'select' || focused)
+  // 손잡이는 고른 상자에만 늘 보이고, 나머지는 마우스를 올릴 때만(손가락·펜에서는 숨는다, #326)
+  const canHover = useMediaQuery('(hover: hover)')
+  const handles = boxHandles({ interactive, canHover, focused, picked, formatOpen: !!formatOpen, dragging: !!drag })
 
   // 내가 쓰는 동안 줄이 늘어 장 아래로 넘치면 상자를 칸 단위로 끌어올린다.
   // (장 밖은 잘려서 다른 사람에게 보이지 않는다. 옮긴 위치는 동기화된다.)
@@ -465,7 +470,7 @@ function TextBoxView({
 
   return (
     <div
-      className={`textbox${focused ? ' is-focused' : ''}${interactive ? ' is-interactive' : ''}${tool === 'select' ? ' is-select' : ''}${picked ? ' is-picked' : ''}${idleEmpty ? ' is-idle-empty' : ''}`}
+      className={`textbox${focused ? ' is-focused' : ''}${interactive ? ' is-interactive' : ''}${tool === 'select' ? ' is-select' : ''}${picked ? ' is-picked' : ''}${idleEmpty ? ' is-idle-empty' : ''}${handles === 'hidden' ? '' : ` handles-${handles}`}`}
       ref={rootRef}
       data-box-id={box.id}
       {...(ownsPointer ? { 'data-page-ui': '' } : {})}

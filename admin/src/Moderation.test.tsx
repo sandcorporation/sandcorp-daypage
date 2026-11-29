@@ -55,6 +55,7 @@ test('노트 목록에서 노트를 열면 참여자·페이지와 읽기 전용
   expect(screen.getByText('푸른 고래')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '열린 페이지 보기' })).toHaveAttribute('href', '/staff/notes/n1/2026-10-20')
   expect(screen.getByRole('link', { name: /10\/19/ })).toHaveAttribute('href', '/staff/notes/n1/2026-10-19')
+  expect(screen.getByRole('link', { name: /10\/19/ }).closest('li')).toHaveTextContent('쓴 사람 2명 · 획 40개')
 })
 
 test('노트를 닫으려면 사유를 적고, 닫힌 노트는 다시 열 수 있다', async () => {
