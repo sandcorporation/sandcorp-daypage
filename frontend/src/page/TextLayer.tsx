@@ -8,7 +8,7 @@ import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { hiddenGripSides, type GripSide } from './formatBarPlacement'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
-import { boxHandleLayout, boxHandles, TEXT_INSET, type HitArea } from './boxHandles'
+import { boxHandleLayout, boxHandles, neighborRects, TEXT_INSET, type HitArea } from './boxHandles'
 import { caretPoint, focusOnPress, type BoxPressInput, type BoxPressPlace } from './boxPress'
 import { useMediaQuery } from '../components/useIsPhone'
 import { pageDeltaOf } from './viewTransform'
@@ -30,13 +30,11 @@ const PAGE = { width: PAGE_WIDTH, height: PAGE_HEIGHT }
 const NO_SIDES: GripSide[] = []
 const NO_RECTS: HitArea[] = []
 
-/** 같은 지면의 다른 글 상자 자리(장 px). offset*은 지면 배율·보기 회전 전의 값이다 */
-function otherBoxRects(el: HTMLElement): HitArea[] {
-  const rects: HitArea[] = []
-  for (const o of el.parentElement?.querySelectorAll<HTMLElement>(':scope > .textbox') ?? []) {
-    if (o !== el) rects.push({ left: o.offsetLeft, top: o.offsetTop, width: o.offsetWidth, height: o.offsetHeight })
-  }
-  return rects
+/** 같은 지면의 다른 글 상자 자리(장 px, 모델 좌표 — neighborRects). offset*은 지면 배율·보기 회전 전의 값이다 */
+function otherBoxRects(el: HTMLElement, at: { x: number; y: number }): HitArea[] {
+  const others: HTMLElement[] = []
+  for (const o of el.parentElement?.querySelectorAll<HTMLElement>(':scope > .textbox') ?? []) if (o !== el) others.push(o)
+  return neighborRects(el, at, others)
 }
 
 type Props = {
@@ -464,9 +462,9 @@ function TextBoxView({
   const measureNeighbors = useCallback(() => {
     const el = rootRef.current
     if (!el) return
-    const next = otherBoxRects(el)
+    const next = otherBoxRects(el, { x, y })
     setNeighbors((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
-  }, [])
+  }, [x, y])
   useEffect(() => {
     if (handles === 'shown') measureNeighbors()
   })

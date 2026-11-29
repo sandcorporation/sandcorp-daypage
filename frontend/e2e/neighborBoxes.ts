@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import type { openNote } from './helpers'
+import { newBoxFocused, type openNote } from './helpers'
 
 type Pt = { x: number; y: number }
 /** 누르기·끌기: 손가락(Hands) 또는 마우스 */
@@ -184,8 +184,9 @@ export async function expectPageEdgeHandleResizes(page: Page, saved: Awaited<Ret
  * #368 줄마다 둔 상자 셋(위·가운데·아래, 같은 왼쪽): 상자는 누른 줄 칸 위에서 서고 줄 간격(장 32px)보다 높아 위·아래 상자와 세로로 몇 px 겹친다.
  * 가운데 상자 오른쪽에 옆 상자가 맞붙으면 가운데 상자의 폭 손잡이 몸이 상자 오른쪽 가장자리 근처에 서고(왼쪽 바깥으로 가지 않는다), 끌면 폭이 바뀐다.
  * 옆 상자를 먼저, 그 왼쪽에 기본 폭(장 360px)만큼 떨어뜨려 위·가운데·아래 상자를 차례로 만든다(쓰는 상자 위에 서는 서식 막대를 누르지 않게 위에서부터).
+ * stackedRow는 그 배치를 만들고 정말 그렇게 섰는지 본 뒤 가운데 상자를 쓰는 중으로 둔다(#376과 함께 쓴다).
  */
-export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+async function stackedRow(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
   await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
   const frame = (await page.locator('.page-frame').boundingBox())!
   const view = (await page.locator('.page-viewport').boundingBox())!
@@ -193,22 +194,34 @@ export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<R
   const line = 32 * scale
   const top = Math.max(frame.y, view.y)
   const y = top + (Math.min(frame.y + frame.height, view.y + view.height) - top) / 2
-  const writing = page.locator('.textbox.is-focused .textbox-editor')
+  const focusedBox = page.locator('.textbox.is-focused')
   const make = async (p: Pt, text: string) => {
     const n = saved.boxes().length
     await press.tap(p)
-    await expect(writing).toBeFocused()
+    // 새 상자 편집기가 초점을 받기 전에 치면 글이 앞 상자(위 상자)에 들어간다(#375)
+    await newBoxFocused(page)
     await page.keyboard.insertText(text)
     await expect.poll(() => saved.boxes().length).toBe(n + 1)
-    const id = await page.locator('.textbox.is-focused').getAttribute('data-box-id')
+    const id = await focusedBox.getAttribute('data-box-id')
     return page.locator(`.textbox[data-box-id="${id}"]`)
   }
   const side = await make({ x: frame.x + frame.width * 0.6, y }, 'side')
   const sb = (await side.boundingBox())!
   const x = sb.x - sb.width
-  const upb = (await (await make({ x, y: y - line }, 'up')).boundingBox())!
+  // 쓰는 상자의 ⠿는 상자 왼쪽·아래 바깥에 서고 상자보다 높을 수 있다(50%에서 화면 36px, 상자 18px): 한 줄 아래 같은 왼쪽 누름이
+  // 그 ⠿에 맞아 새 상자를 만들지 않는다(#375·#376). 줄 상자를 하나 만들 때마다 옆 상자를 눌러 쓰는 곳을 옮겨 손잡이를 거둔다
+  // (옆 상자의 손잡이·서식 막대는 줄 상자 왼쪽 끝 쪽에 서지 않는다)
+  const onSide = async () => {
+    await press.tap({ x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 })
+    await expect(side.locator('.textbox-editor')).toBeFocused()
+  }
+  const up = await make({ x, y: y - line }, 'up')
+  await onSide()
   const a = await make({ x, y }, 'mid')
-  const dnb = (await (await make({ x, y: y + line }, 'down')).boundingBox())!
+  await onSide()
+  const down = await make({ x, y: y + line }, 'down')
+  const upb = (await up.boundingBox())!
+  const dnb = (await down.boundingBox())!
   const ab = (await a.boundingBox())!
   // 정말 줄마다 섰다: 위·아래 상자가 가운데 상자와 같은 왼쪽에서 세로로 몇 px 겹치고, 옆 상자는 가운데 상자 오른쪽에 맞붙었다
   for (const [hi, lo] of [
@@ -223,6 +236,12 @@ export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<R
   expect(sb.x - (ab.x + ab.width)).toBeLessThanOrEqual(8)
   await press.tap({ x: ab.x + ab.width / 2, y: ab.y + ab.height / 2 })
   await expect(a.locator('.textbox-editor')).toBeFocused()
+  return { scale, a, ab, down, upb, dnb, sb }
+}
+
+/** #368: 가운데 상자의 폭 손잡이 몸이 오른쪽 가장자리 근처에 서고 끌면 폭이 바뀐다 */
+export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+  const { scale, a, ab, sb } = await stackedRow(page, saved, press)
   const handle = a.getByRole('separator', { name: '글 상자 폭 조절' })
   await expect(handle).toBeVisible()
   const h = (await handle.boundingBox())!
@@ -236,4 +255,33 @@ export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<R
   const after = (await a.boundingBox())!
   expect(Math.abs(after.x - ab.x)).toBeLessThanOrEqual(0.5)
   expect(Math.abs(after.y - ab.y)).toBeLessThanOrEqual(0.5)
+}
+
+/**
+ * #376 같은 줄 상자 셋 + 옆 상자에서 가운데 상자의 ⠿: 같은 왼쪽에서 시작한 위·아래 상자는 ⠿의 왼쪽 자리를 막지 않는다.
+ * 옆 상자 자리를 요소 offset(테두리 margin −2px만큼 모델보다 왼쪽·위)으로 재 모델 x와 견주던 탓에 왼쪽 자리가 막혀 ⠿가 상자 안에 섰고,
+ * 50%에서는 ⠿(화면 36px)가 상자(18px)보다 높아 아래 상자 글 앞쪽을 덮어 그 누름을 가져갔다.
+ * ⠿는 상자 왼쪽 바깥에 서고, 위·아래·옆 상자와 겹치지 않으며, 아래 상자 글 앞쪽을 누르면 그 상자에 쓴다.
+ */
+export async function expectStackedRowGripOutside(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+  const { scale, a, ab, down, upb, dnb, sb } = await stackedRow(page, saved, press)
+  const grip = a.getByRole('button', { name: /글 상자 옮기기/ })
+  await expect(grip).toBeVisible()
+  await expect(grip).toHaveAttribute('data-side', 'left')
+  const g = (await grip.boundingBox())!
+  // 상자 왼쪽 바깥: ⠿ 오른쪽 끝은 상자 테두리(2px) 안쪽 경계를 넘지 않는다
+  expect(g.x + g.width).toBeLessThanOrEqual(ab.x + 2 * scale + 0.5)
+  // 테두리(2px)는 견주지 않는다: 같은 왼쪽 상자들의 바깥 테두리는 모두 ⠿와 맞닿는다
+  const inner = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4 })
+  for (const o of [upb, dnb, sb].map(inner)) {
+    const ox = Math.min(g.x + g.width, o.x + o.width) - Math.max(g.x, o.x)
+    const oy = Math.min(g.y + g.height, o.y + o.height) - Math.max(g.y, o.y)
+    expect(ox <= 0.5 || oy <= 0.5).toBe(true)
+  }
+  // 아래 상자 글 앞쪽(첫 글자)을 누르면 그 상자에 쓴다
+  await press.tap({ x: dnb.x + 10, y: dnb.y + dnb.height / 2 })
+  await expect(down.locator('.textbox-editor')).toBeFocused()
+  await page.keyboard.insertText('Q')
+  await expect(down.locator('.textbox-editor')).toContainText('Q')
+  expect(saved.boxes()).toHaveLength(4)
 }
