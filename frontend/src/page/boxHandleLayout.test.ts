@@ -159,3 +159,41 @@ test('옆 상자가 맞붙어 ⠿의 모든 바깥 자리가 막히면 ⠿는 �
   const l = boxHandleLayout({ box, scale: 1, page: PAGE, neighbors: around })
   expect(l.grip.side).toBe('inside')
 })
+
+/**
+ * 겹침 표 ④(#368): 줄마다 둔 상자 — 위·아래 상자가 세로로 ov만큼 겹치고(왼쪽에서 시작하거나 같은 왼쪽에서, 이 상자 오른쪽 끝 너머까지),
+ * 오른쪽에 옆 상자가 붙기도 한다. 몸은 상자 오른쪽 가장자리 근처(왼쪽 끝 ≥ 상자 폭 − 몸 폭 − TEXT_INSET)에 서고 옆 상자를 덮지 않는다.
+ * ⠿는 혼자일 때 자리가 옆 상자·몸에 막히지 않으면 그 자리 그대로다(같은 왼쪽에서 시작한 위·아래 상자는 왼쪽 자리를 막지 않는다).
+ */
+const rowCases = ([0, 90] as Rotation[]).flatMap((rotation) =>
+  [0.5, 1].flatMap((scale) =>
+    [0, 4, 8].flatMap((ov) => (['왼쪽에서', '같은 왼쪽'] as const).flatMap((start) => [false, true].map((side) => ({ rotation, scale, ov, start, side })))),
+  ),
+)
+test.each(rowCases)('보기 $rotation° · 배율 $scale · 위아래 겹침 $ov · 위아래 상자 $start 시작 · 옆 상자 $side: 폭 손잡이 몸이 상자 오른쪽 가장자리 근처에 선다', ({ rotation, scale, ov, start, side }) => {
+  const h = 40
+  const box = { x: 300, y: 1184, width: W, height: h }
+  const left = start === '왼쪽에서' ? -200 : 0
+  const rowWidth = W + 100 - left
+  const above = { left, top: -h + ov, width: rowWidth, height: h }
+  const below = { left, top: h - ov, width: rowWidth, height: h }
+  const next = { left: W, top: 0, width: 300, height: h }
+  const neighbors = side ? [above, below, next] : [above, below]
+  const view = { rotation, mirror: false }
+  const l = boxHandleLayout({ box, scale, page: PAGE, view, neighbors })
+  const body = bodyOf(l)
+  const width = WIDTH_HANDLE.width / scale
+  expect(body.left).toBeGreaterThanOrEqual(W - width - TEXT_INSET - 1e-9)
+  // 사방이 막혀 마지막 자리로 가도 몸 오른쪽 끝은 상자 오른쪽 끝에서 틈 안쪽에 남는다(누를 길이 남는다)
+  expect(body.right).toBeGreaterThanOrEqual(W - NEIGHBOR_GAP / scale - 1e-9)
+  if (side) {
+    const pad = NEIGHBOR_GAP / scale
+    expect(overlaps(body, rect({ left: next.left - pad, top: next.top - pad, width: next.width + 2 * pad, height: next.height + 2 * pad }))).toBe(false)
+  }
+  const grip = gripOf(l, scale)
+  expect(overlaps(grip, body)).toBe(false)
+  // 위·아래 상자가 왼쪽에서 시작하면 바깥 자리가 모두 막혀 ⠿는 안쪽에 선다(막힐 때만 다른 자리)
+  const alone = gripOf(boxHandleLayout({ box, scale, page: PAGE, view }), scale)
+  if (!neighbors.some((n) => overlaps(alone, rect(n))) && !overlaps(alone, body)) expect(grip).toEqual(alone)
+  if (start === '같은 왼쪽' && rotation === 0) expect(l.grip.side).toBe('left')
+})

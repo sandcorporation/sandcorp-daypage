@@ -179,3 +179,61 @@ export async function expectPageEdgeHandleResizes(page: Page, saved: Awaited<Ret
   // 상자는 옮겨지지 않는다(⠿가 누름을 가져가지 않았다)
   expect(saved.boxes()[0]).toMatchObject({ x: before.x, y: before.y })
 }
+
+/**
+ * #368 줄마다 둔 상자 셋(위·가운데·아래, 같은 왼쪽): 상자는 누른 줄 칸 위에서 서고 줄 간격(장 32px)보다 높아 위·아래 상자와 세로로 몇 px 겹친다.
+ * 가운데 상자 오른쪽에 옆 상자가 맞붙으면 가운데 상자의 폭 손잡이 몸이 상자 오른쪽 가장자리 근처에 서고(왼쪽 바깥으로 가지 않는다), 끌면 폭이 바뀐다.
+ * 옆 상자를 먼저, 그 왼쪽에 기본 폭(장 360px)만큼 떨어뜨려 위·가운데·아래 상자를 차례로 만든다(쓰는 상자 위에 서는 서식 막대를 누르지 않게 위에서부터).
+ */
+export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+  await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
+  const frame = (await page.locator('.page-frame').boundingBox())!
+  const view = (await page.locator('.page-viewport').boundingBox())!
+  const scale = frame.width / 1600
+  const line = 32 * scale
+  const top = Math.max(frame.y, view.y)
+  const y = top + (Math.min(frame.y + frame.height, view.y + view.height) - top) / 2
+  const writing = page.locator('.textbox.is-focused .textbox-editor')
+  const make = async (p: Pt, text: string) => {
+    const n = saved.boxes().length
+    await press.tap(p)
+    await expect(writing).toBeFocused()
+    await page.keyboard.insertText(text)
+    await expect.poll(() => saved.boxes().length).toBe(n + 1)
+    const id = await page.locator('.textbox.is-focused').getAttribute('data-box-id')
+    return page.locator(`.textbox[data-box-id="${id}"]`)
+  }
+  const side = await make({ x: frame.x + frame.width * 0.6, y }, 'side')
+  const sb = (await side.boundingBox())!
+  const x = sb.x - sb.width
+  const upb = (await (await make({ x, y: y - line }, 'up')).boundingBox())!
+  const a = await make({ x, y }, 'mid')
+  const dnb = (await (await make({ x, y: y + line }, 'down')).boundingBox())!
+  const ab = (await a.boundingBox())!
+  // 정말 줄마다 섰다: 위·아래 상자가 가운데 상자와 같은 왼쪽에서 세로로 몇 px 겹치고, 옆 상자는 가운데 상자 오른쪽에 맞붙었다
+  for (const [hi, lo] of [
+    [upb, ab],
+    [ab, dnb],
+  ]) {
+    expect(hi.y + hi.height - lo.y).toBeGreaterThan(0.5)
+    expect(hi.y + hi.height - lo.y).toBeLessThan(12)
+    expect(Math.abs(hi.x - lo.x)).toBeLessThanOrEqual(0.5)
+  }
+  expect(sb.x - (ab.x + ab.width)).toBeGreaterThanOrEqual(-0.5)
+  expect(sb.x - (ab.x + ab.width)).toBeLessThanOrEqual(8)
+  await press.tap({ x: ab.x + ab.width / 2, y: ab.y + ab.height / 2 })
+  await expect(a.locator('.textbox-editor')).toBeFocused()
+  const handle = a.getByRole('separator', { name: '글 상자 폭 조절' })
+  await expect(handle).toBeVisible()
+  const h = (await handle.boundingBox())!
+  // 몸은 상자 오른쪽 가장자리 근처에 서고(자기 글 안쪽 끝 너머, 상자 왼쪽으로 가지 않는다) 옆 상자를 덮지 않는다
+  expect(h.x).toBeGreaterThanOrEqual(ab.x + ab.width - h.width - 8 * scale - 0.5)
+  expect(h.x + h.width).toBeLessThanOrEqual(sb.x + 0.5)
+  const from = { x: h.x + h.width / 2, y: h.y + h.height / 2 }
+  await press.drag(from, { x: from.x - 60, y: from.y })
+  await expect.poll(async () => (await a.boundingBox())!.width).toBeLessThan(ab.width - 30)
+  // 상자는 옮겨지지 않는다(⠿가 누름을 가져가지 않았다)
+  const after = (await a.boundingBox())!
+  expect(Math.abs(after.x - ab.x)).toBeLessThanOrEqual(0.5)
+  expect(Math.abs(after.y - ab.y)).toBeLessThanOrEqual(0.5)
+}
