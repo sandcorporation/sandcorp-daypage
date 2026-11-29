@@ -671,14 +671,17 @@
   font-size: 12px;
   color: var(--muted-2);
 }
-.member-warning {
+.member-outcome {
   margin: 10px 0 0;
   font-size: 12px;
+  color: var(--ink);
+}
+.member-outcome:empty {
+  margin: 0;
+}
+.member-warning {
   font-weight: 600;
   color: #b91c1c;
-}
-.member-warning:empty {
-  margin: 0;
 }
 .member-save {
   width: 100%;

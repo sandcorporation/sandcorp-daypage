@@ -9,6 +9,7 @@ import {
   rolledText,
   type LostEdits,
 } from "./lostEdits";
+import { formatUpcoming } from "./time";
 import { useTypingHold } from "./useTypingHold";
 import type { EraseFilter, EraserMode } from "../page/erase";
 import * as Y from "yjs";
@@ -503,7 +504,7 @@ export function NotePage({ initial }: Props) {
           rolled.action,
           "rolled",
         );
-      else show(lostText(lostEdits.current.count), undefined, "lost");
+      else show(lostText(), undefined, "lost");
     },
     [show, kept],
   );
@@ -864,7 +865,9 @@ export function NotePage({ initial }: Props) {
         if (archived) saidKey = res.page.key;
         show(
           `새 페이지가 열리는 시각을 ${String(res.sealHour).padStart(2, "0")}:00로 바꿨어요` +
-            (archived ? archivedNote(doc, wasSynced) : ""),
+            (archived
+              ? archivedNote(doc, wasSynced)
+              : `. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`),
         );
       } catch {
         show("시각을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -872,7 +875,7 @@ export function NotePage({ initial }: Props) {
         releaseRolledNotice(saidKey);
       }
     },
-    [note.id, note.page.key, doc, synced, show, holdRolledNotice],
+    [note.id, note.page.key, doc, synced, show, holdRolledNotice, clockOffset],
   );
   const changeLimit = useCallback(
     async (memberLimit: number | null) => {
