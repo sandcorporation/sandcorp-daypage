@@ -219,19 +219,27 @@ test.each<[keyof typeof KEYMAPS, boolean, (HistoryAction | null)[]]>([
   expect(COMBOS.map((combo) => historyKey(KEYMAPS[name], combo, inTextBox))).toEqual(want)
 })
 
-// #336 키 조합 × 대상 × 표 → 창이 할 동작(null이면 그대로 둔다). 서식 막대는 「글 상자 편집 중」의 일부라 글 상자 안과 같다:
-// 글자 단축키(도구·보기)는 돌지 않고 되돌리기·다시하기만 받는다. 입력칸(제목 등)은 입력칸 몫이다.
-const ROUTE_COMBOS = ['E', 'R', 'F', 'Mod+Z', 'Alt+Z']
+// #336·#338 키 조합 × 대상 × 표 → 창이 할 동작. block은 기본 동작(브라우저 되돌리기)만 막고 아무것도 하지 않는다, null은 그대로 둔다.
+// 서식 막대는 「글 상자 편집 중」의 일부라 글 상자 안과 같다: 글자 단축키(도구·보기)는 돌지 않고 되돌리기·다시하기만 받는다.
+// 그 밖에서는 표를 보고, 표준 되돌리기 키(Mod+Z·Mod+Y·Mod+Shift+Z)가 표에 없으면 막기만 한다. 입력칸(제목 등)은 입력칸 몫이다.
+const B = 'block'
+const ROUTE_COMBOS = ['E', 'R', 'F', 'Mod+Z', 'Mod+Y', 'Mod+Shift+Z', 'Alt+Z']
 test.each<[keyof typeof KEYMAPS, KeyTarget, (string | null)[]]>([
-  //                          E         R           F        Mod+Z Alt+Z
-  ['기본', 'page', ['eraser', 'rotateCw', 'focus', U, _]],
-  ['기본', 'text-box', [_, _, _, U, _]],
-  ['기본', 'format-bar', [_, _, _, U, _]],
-  ['기본', 'input', [_, _, _, _, _]],
-  ['바꿈', 'page', ['eraser', 'rotateCw', 'focus', _, U]],
-  ['바꿈', 'text-box', [_, _, _, U, U]],
-  ['바꿈', 'format-bar', [_, _, _, U, U]],
-  ['바꿈', 'input', [_, _, _, _, _]],
+  //                          E         R           F        Mod+Z Mod+Y Mod+Shift+Z Alt+Z
+  ['기본', 'page', ['eraser', 'rotateCw', 'focus', U, R, R, _]],
+  ['기본', 'text-box', [_, _, _, U, R, R, _]],
+  ['기본', 'format-bar', [_, _, _, U, R, R, _]],
+  ['기본', 'input', [_, _, _, _, _, _, _]],
+  ['바꿈', 'page', ['eraser', 'rotateCw', 'focus', B, B, B, U]],
+  ['바꿈', 'text-box', [_, _, _, U, R, R, U]],
+  ['바꿈', 'format-bar', [_, _, _, U, R, R, U]],
+  ['바꿈', 'input', [_, _, _, _, _, _, _]],
+  ['끔', 'page', ['eraser', 'rotateCw', 'focus', B, B, B, _]],
+  ['끔', 'input', [_, _, _, _, _, _, _]],
+  // 표준 키를 다른 동작에 줬으면 그 동작이 돈다(기본 되돌리기는 돌지 않는다)
+  ['다른 동작', 'page', [_, 'rotateCw', 'focus', 'pen', 'eraser', 'select', _]],
+  ['다른 동작', 'format-bar', [_, _, _, U, R, R, _]],
+  ['뒤바꿈', 'page', ['eraser', 'rotateCw', 'focus', R, U, B, _]],
 ])('키 판정: %s 표, 대상 %s', (name, target, want) => {
   expect(ROUTE_COMBOS.map((combo) => keyRoute(KEYMAPS[name], combo, target))).toEqual(want)
 })
