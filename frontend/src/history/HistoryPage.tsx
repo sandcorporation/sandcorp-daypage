@@ -223,7 +223,7 @@ export function HistoryPage() {
                       </span>
                       <span className="history-meta">
                         {formatHourRange(p.openedAt, p.closedAt) && `${formatHourRange(p.openedAt, p.closedAt)} · `}
-                        참여 {p.participantCount}명 · 획 {p.strokeCount}개
+                        쓴 사람 {p.participantCount}명 · 획 {p.strokeCount}개
                       </span>
                     </span>
                   </button>

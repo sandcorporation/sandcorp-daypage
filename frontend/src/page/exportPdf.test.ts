@@ -3,6 +3,7 @@ import {
   bookFileName,
   bookOrder,
   bookPeriod,
+  coverMeta,
   buildPdf,
   isBookCancelled,
   renderNoteBook,
@@ -104,4 +105,8 @@ describe('책 엮기 취소', () => {
     expect(load).not.toHaveBeenCalled()
     expect(isBookCancelled(new Error('boom'))).toBe(false)
   })
+})
+
+test('표지의 참여 인원은 노트 참여자 수를 머리글과 같은 「참여」로 적는다(장마다 쓴 사람 수는 기록의 「쓴 사람」, #326)', () => {
+  expect(coverMeta({ pageCount: 1, memberCount: 4 })).toBe('1장 · 참여 4명')
 })

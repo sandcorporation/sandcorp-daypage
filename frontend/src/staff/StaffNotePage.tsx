@@ -53,7 +53,7 @@ export function StaffNotePage() {
     ...note.pages.map((p) => ({
       key: p.key,
       label: formatShortDate(p.date) + seqSuffix(p.seq),
-      meta: `참여 ${p.participantCount}명 · 획 ${p.strokeCount}개`,
+      meta: `쓴 사람 ${p.participantCount}명 · 획 ${p.strokeCount}개`,
       paper: p.paper,
     })),
   ]

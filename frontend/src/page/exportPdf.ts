@@ -180,6 +180,14 @@ function latin1(s: string): Uint8Array {
 
 export type CoverInfo = { noteName: string; period: string; pageCount: number; memberCount: number }
 
+/**
+ * 표지의 장 수·참여 인원 줄. 「참여」는 노트 머리글·홈과 같은 노트 참여자 수다.
+ * 장마다 실제로 쓴 사람 수는 기록에서 「쓴 사람」으로 따로 부른다(#326).
+ */
+export function coverMeta(cover: Pick<CoverInfo, 'pageCount' | 'memberCount'>): string {
+  return `${cover.pageCount}장 · 참여 ${cover.memberCount}명`
+}
+
 /** 표지: 노트 이름(손글씨), 기간, 장 수·참여 인원, 아래에 Daypage. */
 export function paintCover(ctx: CanvasRenderingContext2D, pixelScale: number, cover: CoverInfo): void {
   ctx.save()
@@ -218,7 +226,7 @@ export function paintCover(ctx: CanvasRenderingContext2D, pixelScale: number, co
   ctx.fillText(cover.period, cx, y)
   y += 76
   ctx.font = `400 36px ${SANS}`
-  ctx.fillText(`${cover.pageCount}장 · 참여 ${cover.memberCount}명`, cx, y)
+  ctx.fillText(coverMeta(cover), cx, y)
 
   ctx.fillStyle = ACCENT
   ctx.font = `64px ${HAND}`

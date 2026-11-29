@@ -493,19 +493,14 @@
     opacity 120ms ease 400ms,
     visibility 0s linear 520ms;
 }
-.textbox.is-focused .textbox-handle,
-.textbox.is-interactive:hover .textbox-handle,
-.textbox-handle:hover,
-.textbox-handle:active {
+/* 언제 보이나는 boxHandles(#326): 고른 상자는 handles-shown, 마우스로 올릴 수 있는 나머지는 handles-hover */
+.textbox.handles-shown .textbox-handle,
+.textbox.handles-hover:hover .textbox-handle,
+.textbox.handles-hover .textbox-handle:hover,
+.textbox.handles-hover .textbox-handle:active {
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
-}
-@media (hover: none) {
-  .textbox.is-interactive .textbox-handle {
-    opacity: 1;
-    visibility: visible;
-  }
 }
 .textbox-editing {
   /* 글을 가리지 않게 상자 오른쪽 바깥(폭 손잡이 너머)에 둔다 */
@@ -998,8 +993,8 @@
 .textbox-grip:active {
   cursor: grabbing;
 }
-.textbox.is-focused .textbox-grip,
-.textbox.is-interactive:hover .textbox-grip,
+.textbox.handles-shown .textbox-grip,
+.textbox.handles-hover:hover .textbox-grip,
 .textbox-grip:focus-visible {
   opacity: 1;
   visibility: visible;
@@ -1010,13 +1005,6 @@
   color: var(--accent);
   border-color: var(--accent);
   outline: none;
-}
-@media (hover: none) {
-  /* 터치 기기에는 마우스 올림이 없으니 글씨·선택 도구에서는 늘 보인다 */
-  .textbox.is-interactive .textbox-grip {
-    opacity: 1;
-    visibility: visible;
-  }
 }
 
 /* 글 상자 위에 있는 커서의 닉네임: 상자 바깥으로 밀려난 꼬리표 */
