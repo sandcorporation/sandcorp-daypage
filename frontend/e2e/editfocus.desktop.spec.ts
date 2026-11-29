@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused } from './helpers'
+import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused, rotateButton } from './helpers'
 
 // #325 글 상자를 쓰다가 보기 단추(돌리기·확대·잉크 색)를 누르면 단추 동작만 하고 그 상자에 계속 쓴다.
 // 「편집 중으로 보이는데 키가 단축키로 가는」 상태가 없다(R 보기 돌리기·E 지우개·F 집중이 먹히지 않는다).
@@ -127,14 +127,12 @@ test.describe('#325 폰 터치 390', () => {
     await newBoxFocused(page)
     await page.keyboard.type('시험 상자')
     await expect.poll(() => saved.boxes().length).toBe(1)
-    // 작은 화면은 「돌리기」를 펼쳐야 돌리기 버튼이 나온다(#395)
-    await page.getByRole('button', { name: '돌리기', exact: true }).tap()
-    await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).tap()
-    await page.getByRole('button', { name: '좌우 뒤집기', exact: true }).tap()
+    await (await rotateButton(page, '시계 방향으로 돌리기')).tap()
+    await (await rotateButton(page, '좌우 뒤집기')).tap()
     await expectStillWriting(page)
     await page.keyboard.type('abc r')
     await expect(editor(page)).toHaveText('시험 상자abc r')
-    await page.getByRole('button', { name: '원위치' }).tap()
+    await (await rotateButton(page, '원위치')).tap()
     await expect(page.locator('.rotate-control')).not.toHaveAttribute('data-changed')
     await page.screenshot({ path: 'test-results/shots-325/after-view-buttons-390.png' })
     // 도구를 바꾸면 편집을 마친다: 그 뒤 친 글자는 상자로 가지 않는다

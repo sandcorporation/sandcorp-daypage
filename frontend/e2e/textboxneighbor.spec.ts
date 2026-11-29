@@ -1,5 +1,5 @@
 import { test } from '@playwright/test'
-import { Hands, openNote } from './helpers'
+import { Hands, openNote, rotateButton } from './helpers'
 import { expectNeighborWins, expectRotatedHandleResizes } from './neighborBoxes'
 
 // #342·#349 터치: 고른 상자의 폭 손잡이(보이는 몸·넓힌 영역)가 오른쪽에 붙은 상자의 글을 가로채지 않는다.
@@ -33,7 +33,7 @@ for (const width of [390, 820]) {
         page,
         saved,
         { tap: (p) => hands.fingerTap(p), drag: (f, t) => hands.fingerDrag(f, t, 6) },
-        () => page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).tap(),
+        async () => (await rotateButton(page, '시계 방향으로 돌리기')).tap(),
       )
     })
   })
