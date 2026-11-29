@@ -4,14 +4,14 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 import * as Y from 'yjs'
 import { readTextBox, textBoxContent, textboxesMap, updateTextBox, type TextBox } from './doc'
-import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
+import { clampToPage, LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH, type Point } from './geometry'
 import { hiddenGripSides, type GripSide } from './formatBarPlacement'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
 import { boxHandleLayout, boxHandles, neighborRects, TEXT_INSET, type HitArea } from './boxHandles'
-import { caretPoint, focusOnPress, type BoxPressInput, type BoxPressPlace } from './boxPress'
+import { caretPoint, focusOnPress, handlePress, handleZone, passToPaper, type BoxPressInput, type BoxPressPlace, type HandlePressInput } from './boxPress'
 import { useMediaQuery } from '../components/useIsPhone'
-import { pageDeltaOf } from './viewTransform'
+import { clientToPage, pageDeltaOf } from './viewTransform'
 import { floatingCovers, visibleBounds } from './visibleArea'
 import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
@@ -60,7 +60,11 @@ type Props = {
   editPreview?: EditPreview
   /** 글씨·선택 밖의 도구에서 (Tab으로 온) 글 상자를 고치려 할 때: 글씨 도구로 바꾼다(#325) */
   onEditText?: () => void
+  /** 폭 손잡이의 넓힌 영역을 손가락·펜으로 끌지 않고 톡 누른 자리(장 px): 글씨 도구로 그 자리에 새 상자를 만든다(#383) */
+  onPaperTap?: (p: Point, e: ReactPointerEvent<HTMLElement>) => void
 }
+
+const inputOf = (pointerType: string): BoxPressInput => (pointerType === 'mouse' ? 'mouse' : pointerType === 'pen' ? 'pen' : 'touch')
 
 /** 글 상자의 손잡이(⠿·폭): 누를 때 초점을 가져가지 않는다(startDrag) */
 const BOX_HANDLES = '.textbox-grip, .textbox-handle'
@@ -182,6 +186,7 @@ function TextBoxView({
   selectedTexts,
   editPreview,
   onEditText,
+  onPaperTap,
 }: ViewProps) {
   const offset = usePreviewOffset(editPreview, box.id)
   const fingerScrolls = useFingerScrolls()
@@ -308,7 +313,7 @@ function TextBoxView({
     if (!ownsPointer || !(e.target instanceof Element) || e.button > 0) return
     const place = placeOf(e.target)
     if (!place) return
-    const input: BoxPressInput = e.pointerType === 'mouse' ? 'mouse' : e.pointerType === 'pen' ? 'pen' : 'touch'
+    const input = inputOf(e.pointerType)
     if (focusOnPress(place, input, fingerScrolls) !== 'nearest') return
     // 마우스 누름의 기본 동작(초점을 누른 곳 = 초점 받을 수 없는 상자 → body로)을 막는다
     e.preventDefault()
@@ -555,6 +560,57 @@ function TextBoxView({
     return s && { kind: 'text', moved: s.moved }
   })
 
+  /** 손잡이를 누른 입력·자리(#383): 뗄 때 끌지 않은 톡이면 무엇을 할지 handlePress로 정한다 */
+  const handlePressAt = useRef<Omit<HandlePressInput, 'dragged'> | null>(null)
+
+  function handlePressOf(handle: 'grip' | 'width', e: ReactPointerEvent<HTMLElement>): Omit<HandlePressInput, 'dragged'> {
+    const p = { x: e.clientX, y: e.clientY }
+    const own = grip.side === 'inside' && handle === 'grip' ? undefined : rootRef.current?.getBoundingClientRect()
+    return {
+      handle,
+      input: inputOf(e.pointerType),
+      zone: handleZone(p, e.currentTarget.getBoundingClientRect(), own),
+      tool: tool === 'text' ? 'text' : 'select',
+      editing: focused,
+    }
+  }
+
+  function pressHandle(handle: 'grip' | 'width', e: ReactPointerEvent<HTMLElement>) {
+    handlePressAt.current = null
+    if (pressAction(e.pointerType, fingerScrolls, 'handle') === 'pan') return
+    const at = handlePressOf(handle, e)
+    // 마우스로 넓힌 영역을 누르면 손잡이가 아니라 지면 누름이다: 지면 도구가 맡는다(PageView, #383)
+    if (handlePress({ ...at, dragged: false }) === 'paper') {
+      passToPaper(e.nativeEvent)
+      return
+    }
+    handlePressAt.current = at
+    startDrag(handle === 'grip' ? 'move' : 'resize', e)
+  }
+
+  function releaseHandle(e: ReactPointerEvent<HTMLElement>) {
+    const at = handlePressAt.current
+    handlePressAt.current = null
+    // 끌었으면 endDrag가 옮기기·폭을 쓰고 false
+    if (!endDrag(e) || !at) return
+    const what = handlePress({ ...at, dragged: false })
+    if (what === 'format') toggleFormat('pointer')
+    else if (what === 'focus') focusNearest(e.clientX, e.clientY)
+    else if (what === 'new-box') onPaperTap?.(clampToPage(clientToPage(view, e.clientX, e.clientY, frameRect(), scale)), e)
+  }
+
+  function cancelHandle() {
+    handlePressAt.current = null
+    cancelDrag()
+  }
+
+  /** 마우스를 올린 자리에 맞는 커서: 넓힌 영역은 지면이라 폭 커서를 보이지 않는다(#383) */
+  function hoverWidth(e: ReactPointerEvent<HTMLElement>) {
+    if (e.pointerType !== 'mouse' || dragStart.current) return
+    const paper = handlePress({ ...handlePressOf('width', e), dragged: false }) === 'paper'
+    e.currentTarget.style.cursor = paper ? 'inherit' : ''
+  }
+
   function startDrag(kind: 'move' | 'resize', e: ReactPointerEvent<HTMLElement>) {
     // 손가락이 화면만 옮기는 동안은 손잡이를 끌지 않고 지면(PageView)에 맡긴다(#357)
     if (pressAction(e.pointerType, fingerScrolls, 'handle') === 'pan') return
@@ -669,12 +725,10 @@ function TextBoxView({
           title="끌어서 옮기기 · 눌러서 서식 · 화살표 키로 한 칸씩"
           style={{ left: grip.x, top: grip.y, height: grip.height, transform: `scale(${1 / scale})` }}
           aria-expanded={!!formatOpen}
-          onPointerDown={(e) => startDrag('move', e)}
+          onPointerDown={(e) => pressHandle('grip', e)}
           onPointerMove={moveDrag}
-          onPointerUp={(e) => {
-            if (endDrag(e)) toggleFormat('pointer')
-          }}
-          onPointerCancel={cancelDrag}
+          onPointerUp={releaseHandle}
+          onPointerCancel={cancelHandle}
           onBlur={() => {
             // 손잡이에서 다른 곳으로 가면 남긴 선택을 버린다(편집기로 돌아가면 편집기의 선택이 살아 있다)
             keptSelection.current = null
@@ -715,10 +769,13 @@ function TextBoxView({
           role="separator"
           aria-orientation="vertical"
           aria-label="글 상자 폭 조절"
-          onPointerDown={(e) => startDrag('resize', e)}
-          onPointerMove={moveDrag}
-          onPointerUp={(e) => void endDrag(e)}
-          onPointerCancel={cancelDrag}
+          onPointerDown={(e) => pressHandle('width', e)}
+          onPointerMove={(e) => {
+            hoverWidth(e)
+            moveDrag(e)
+          }}
+          onPointerUp={releaseHandle}
+          onPointerCancel={cancelHandle}
         />
       )}
     </div>

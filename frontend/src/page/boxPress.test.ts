@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caretPoint, focusOnPress, type BoxPressFocus, type BoxPressInput, type BoxPressPlace } from './boxPress'
+import { caretPoint, focusOnPress, handlePress, handleZone, type BoxPressFocus, type BoxPressInput, type BoxPressPlace, type HandlePress, type HandleZone } from './boxPress'
 import { TEXT_INSET } from './boxHandles'
 import { displayToPage, pageToDisplay, type Rotation } from './viewTransform'
 
@@ -83,4 +83,101 @@ describe('caretPoint (#377): 테두리 +1·+2px를 누르면 보기 회전과 �
   it('편집기가 들일 거리보다 좁으면 가운데로', () => {
     expect(caretPoint({ x: 0, y: 0 }, { left: 0, top: 0, right: 10, bottom: 8 }, 7)).toEqual({ x: 5, y: 4 })
   })
+})
+
+// #383 손잡이 누름: 손잡이 × 입력 × 자리 × 끌기 × 도구 × 쓰는 중 → 하는 일. 열은 [도구·쓰는 중] 넷: 글씨·쓰는 중 / 글씨·쓰지 않음 / 선택·쓰는 중 / 선택·쓰지 않음.
+// 끌기 줄은 마우스 넓힌 영역(누르는 순간 지면) 말고는 모두 drag다. 아래 표는 끌지 않고 뗀 톡.
+type Row = [HandlePress, HandlePress, HandlePress, HandlePress]
+const TAP: Record<'grip' | 'width', Record<HandleZone, Record<BoxPressInput, Row>>> = {
+  width: {
+    // 보이는 폭 손잡이 몸(상자 밖): 쓰는 상자는 그대로(마우스는 그 자리에 새 상자: 100%에서 「오른쪽 +8px」이 몸에 걸린다),
+    // 쓰지 않는 상자는 그 상자 편집기로(친 글이 사라지지 않는다)
+    body: {
+      mouse: ['new-box', 'focus', 'keep', 'keep'],
+      pen: ['keep', 'focus', 'keep', 'keep'],
+      touch: ['keep', 'focus', 'keep', 'keep'],
+    },
+    // 손잡이가 덮은 상자 테두리(오른쪽 끝 안쪽 1·2px): #377 테두리 누름처럼 그 상자 편집기로
+    border: {
+      mouse: ['focus', 'focus', 'keep', 'keep'],
+      pen: ['focus', 'focus', 'keep', 'keep'],
+      touch: ['focus', 'focus', 'keep', 'keep'],
+    },
+    // 넓힌 영역에만 걸린 자리: 마우스는 지면, 펜·손가락 톡은 글씨 도구에서 새 상자
+    widened: {
+      mouse: ['paper', 'paper', 'paper', 'paper'],
+      pen: ['new-box', 'new-box', 'keep', 'keep'],
+      touch: ['new-box', 'new-box', 'keep', 'keep'],
+    },
+  },
+  grip: {
+    body: {
+      mouse: ['format', 'format', 'format', 'format'],
+      pen: ['format', 'format', 'format', 'format'],
+      touch: ['format', 'format', 'format', 'format'],
+    },
+    // 바깥 ⠿가 걸친 상자 테두리(왼쪽 +1px 등): 서식 막대 대신 그 상자 편집기로, 누른 자리에서 가장 가까운 글자 자리(왼쪽이면 글 처음)
+    border: {
+      mouse: ['focus', 'focus', 'format', 'format'],
+      pen: ['focus', 'focus', 'format', 'format'],
+      touch: ['focus', 'focus', 'format', 'format'],
+    },
+    // ⠿에는 넓힌 영역이 없다: 몸과 같다
+    widened: {
+      mouse: ['format', 'format', 'format', 'format'],
+      pen: ['format', 'format', 'format', 'format'],
+      touch: ['format', 'format', 'format', 'format'],
+    },
+  },
+}
+const COLUMNS = [
+  { tool: 'text', editing: true },
+  { tool: 'text', editing: false },
+  { tool: 'select', editing: true },
+  { tool: 'select', editing: false },
+] as const
+
+describe('handlePress (#383)', () => {
+  for (const handle of ['grip', 'width'] as const)
+    for (const zone of ['body', 'border', 'widened'] as const)
+      for (const input of INPUTS)
+        COLUMNS.forEach(({ tool, editing }, c) => {
+          const tap = TAP[handle][zone][input][c]
+          const drag = handle === 'width' && zone === 'widened' && input === 'mouse' ? 'paper' : 'drag'
+          it(`${handle} · ${zone} · ${input} · ${tool}${editing ? '·쓰는 중' : ''}: 톡 ${tap} / 끌기 ${drag}`, () => {
+            expect(handlePress({ handle, zone, input, tool, editing, dragged: false })).toBe(tap)
+            expect(handlePress({ handle, zone, input, tool, editing, dragged: true })).toBe(drag)
+          })
+        })
+
+  // 불변식: 글씨 도구에서 끌지 않고 뗀 톡은 어디서도 「초점이 아무 데도 없는」 곳으로 가지 않는다.
+  // 쓰는 중이 아니면 keep은 없다(그 상자 편집기·새 상자·지면·서식 막대 가운데 하나로 초점이 간다)
+  it('글씨 도구·쓰지 않는 상자의 톡은 keep이 없다', () => {
+    for (const handle of ['grip', 'width'] as const)
+      for (const zone of ['body', 'border', 'widened'] as const)
+        for (const input of INPUTS) expect(handlePress({ handle, zone, input, tool: 'text', editing: false, dragged: false })).not.toBe('keep')
+  })
+
+  it('마우스의 넓힌 영역은 누르는 순간 정한다: 끌기·도구·쓰는 중과 상관없이 지면', () => {
+    for (const dragged of [false, true])
+      for (const tool of ['text', 'select'] as const)
+        for (const editing of [false, true]) expect(handlePress({ handle: 'width', zone: 'widened', input: 'mouse', tool, editing, dragged })).toBe('paper')
+  })
+})
+
+describe('handleZone (#383): 상자 사각형 안이면 border, 보이는 손잡이 사각형 안이면 body, 밖이면 widened', () => {
+  // 화면 px. 손잡이 12×30이 상자 오른쪽 끝(200)에서 4px 안쪽부터 선다. 오른쪽·아래 끝은 사각형 밖(브라우저 눌림 판정처럼 반열린 구간)
+  const box = { left: 100, top: 50, right: 200, bottom: 80 }
+  const body = { left: 196, top: 50, right: 208, bottom: 80 }
+  const cases: [string, { x: number; y: number }, HandleZone][] = [
+    ['상자 오른쪽 끝 -1', { x: 199, y: 65 }, 'border'],
+    ['상자 오른쪽 끝 -2', { x: 198, y: 65 }, 'border'],
+    ['상자 오른쪽 끝(밖) = 손잡이 몸', { x: 200, y: 65 }, 'body'],
+    ['손잡이 오른쪽 끝(밖)', { x: 208, y: 65 }, 'widened'],
+    ['상자 오른쪽 +8', { x: 208, y: 65 }, 'widened'],
+    ['상자 오른쪽 +20', { x: 220, y: 65 }, 'widened'],
+    ['손잡이 위 -1', { x: 204, y: 49 }, 'widened'],
+  ]
+  for (const [name, p, want] of cases) it(`${name} → ${want}`, () => expect(handleZone(p, body, box)).toBe(want))
+  it('상자를 견주지 않으면(상자 안 ⠿) 상자 안도 몸이다', () => expect(handleZone({ x: 199, y: 65 }, body)).toBe('body'))
 })

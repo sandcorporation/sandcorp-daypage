@@ -719,8 +719,8 @@ export function NotePage({ initial }: Props) {
     [doc, editingBoxId, origin],
   );
 
-  const textTool = useMemo<PointerTool>(() => {
-    const make = (p: Point) => {
+  const makeTextBox = useCallback(
+    (p: Point) => {
       const id = createTextBoxAt(
         doc,
         p,
@@ -728,7 +728,21 @@ export function NotePage({ initial }: Props) {
         origin,
       );
       setFocusId(id);
-    };
+    },
+    [doc, ink, note.me.nickname, origin, font],
+  );
+
+  // 폭 손잡이의 넓힌 영역을 손가락·펜으로 톡 누른 자리: 지면을 톡 누른 것처럼 새 상자를 만든다(#383)
+  const paperTap = useCallback(
+    (p: Point, e: { pointerType: string; clientX: number; clientY: number }) => {
+      if (e.pointerType !== "mouse") primeKeyboard(e.clientX, e.clientY);
+      makeTextBox(p);
+    },
+    [makeTextBox],
+  );
+
+  const textTool = useMemo<PointerTool>(() => {
+    const make = makeTextBox;
     // 손가락은 뗄 때 만든다: 둘째 손가락이 닿아 화면 옮기기·확대가 되면 상자 없이 거둔다(#365)
     let pressed: Point | null = null;
     return {
@@ -752,7 +766,7 @@ export function NotePage({ initial }: Props) {
         releaseKeyboard();
       },
     };
-  }, [doc, ink, note.me.nickname, origin, font]);
+  }, [makeTextBox]);
 
   // 건의와 함께 보내는 화면 상태. 펜 전용 모드(손 버튼)·화면 고정처럼 켜 둔 줄 모르는 설정 때문에 '안 된다'는 건의를 가려내려고.
   const layerNow = layers.find((l) => l.id === currentLayer);
@@ -1207,6 +1221,7 @@ export function NotePage({ initial }: Props) {
             selectedTexts={edit.selected.texts}
             editPreview={edit.live}
             onEditText={() => setTool("text")}
+            onPaperTap={paperTap}
           />
           {tool === "select" && (
             <PhotoControls

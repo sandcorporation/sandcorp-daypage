@@ -151,7 +151,8 @@ const textOf = (page: Page, text: string) => boxOf(page, text).locator('.textbox
 test.describe('#343 1280 마우스', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
-  test('#343 1280 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A에 들어가지 않고, B의 ⠿를 누르면 B에 들어간다', async ({ page }) => {
+  // #383: 끌지 않고 누른 B의 폭 손잡이는 B 편집기로 간다(친 글이 사라지지 않는다)
+  test('#343 1280 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어가고, B의 ⠿를 누르면 B에 들어간다', async ({ page }) => {
     const saved = await openNote(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
@@ -167,11 +168,11 @@ test.describe('#343 1280 마우스', () => {
 
     await boxOf(page, 'bbb').hover()
     await boxOf(page, 'bbb').getByRole('separator', { name: '글 상자 폭 조절' }).click()
-    await expect(page.locator('.textbox.is-focused')).toHaveCount(0)
-    await expect(textOf(page, 'aaa')).not.toBeFocused()
+    await expect(textOf(page, 'bbb')).toBeFocused()
+    await expect(boxOf(page, 'aaa')).not.toHaveClass(/is-focused/)
     await page.keyboard.type('Y')
     await expect(textOf(page, 'aaa')).toHaveText('aaa')
-    await expect(textOf(page, 'bbb')).toHaveText('bbb')
+    await expect(textOf(page, 'bbb')).toHaveText('bbbY')
 
     // 다시 A에 쓰다가 B의 ⠿를 누르면 B 편집이 시작되고(서식 막대) 친 글은 B로 간다
     await textOf(page, 'aaa').click()
@@ -185,7 +186,7 @@ test.describe('#343 1280 마우스', () => {
     await expect.poll(() => caretAtEnd(page)).toBe(true)
     await page.keyboard.type('Y')
     await expect(textOf(page, 'aaa')).toHaveText('aaa')
-    await expect(textOf(page, 'bbbY')).toHaveText('bbbY')
+    await expect(textOf(page, 'bbb')).toHaveText('bbbYY')
     await page.screenshot({ path: 'test-results/shots-343/after-other-grip-1280.png' })
   })
 })
@@ -193,7 +194,7 @@ test.describe('#343 1280 마우스', () => {
 test.describe('#343 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A에 들어가지 않는다', async ({ page }) => {
+  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어간다', async ({ page }) => {
     const saved = await openNote(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
@@ -213,9 +214,10 @@ test.describe('#343 폰 터치 390', () => {
       el.style.opacity = '1'
     })
     await bHandle.tap()
-    await expect(page.locator('.textbox.is-focused')).toHaveCount(0)
+    // #383: 끌지 않고 누른 B의 폭 손잡이는 B 편집기로 간다(친 글이 사라지지 않는다)
+    await expect(textOf(page, 'bbb')).toBeFocused()
     await page.keyboard.type('Y')
     await expect(textOf(page, 'aaa')).toHaveText('aaa')
-    await expect(textOf(page, 'bbb')).toHaveText('bbb')
+    await expect(textOf(page, 'bbb')).toHaveText('bbbY')
   })
 })
