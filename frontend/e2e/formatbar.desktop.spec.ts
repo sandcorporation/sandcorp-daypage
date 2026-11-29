@@ -660,3 +660,42 @@ test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 
   await context.close()
 })
 
+
+// #358 키보드로 고른 글자에 Ctrl+B 한 번: 고른 범위 전체가 굵고 고른 범위는 그대로다(Tab으로 들어간 상자든 클릭으로 들어간 상자든).
+// 고르자마자 누른다: 편집기가 selectionchange를 읽기 전에 키가 와도 화면 선택에 걸린다.
+for (const via of ['tab', 'click'] as const) {
+  for (const c of [
+    { text: '오늘은 어디가?', at: '끝', left: 0, pick: 2 },
+    { text: '오늘은 어디가?', at: '가운데', left: 4, pick: 3 },
+    { text: 'hello world', at: '끝', left: 0, pick: 5 },
+    { text: 'hello world', at: '가운데', left: 3, pick: 5 },
+  ]) {
+    test(`#358 1440 ${via}로 들어간 상자: 「${c.text}」 ${c.at}의 ${c.pick}글자를 Shift+←로 고르고 Ctrl+B 한 번 → 고른 글자 전체가 굵고 선택이 남는다`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 })
+      const saved = await openNote(page)
+      const vp = (await page.locator('.page-viewport').boundingBox())!
+      await page.keyboard.press('t')
+      await page.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 3)
+      await page.keyboard.insertText(c.text)
+      await expect.poll(() => saved.boxes().length).toBe(1)
+      const editor = page.getByRole('textbox', { name: '글 상자' })
+      if (via === 'tab') {
+        await page.keyboard.press('Shift+Tab')
+        await expect(page.getByRole('button', { name: /글 상자 옮기기/ })).toBeFocused()
+        await page.keyboard.press('Tab')
+      } else {
+        await editor.click()
+      }
+      await expect(editor).toBeFocused()
+      await page.keyboard.press('End')
+      for (let i = 0; i < c.left; i++) await page.keyboard.press('ArrowLeft')
+      for (let i = 0; i < c.pick; i++) await page.keyboard.press('Shift+ArrowLeft')
+      await page.keyboard.press('Control+b')
+      const end = c.text.length - c.left
+      const want = c.text.slice(end - c.pick, end)
+      await expect(editor.locator('strong')).toHaveText(want)
+      await expect(editor).toHaveText(c.text)
+      expect(await page.evaluate(() => window.getSelection()?.toString())).toBe(want)
+    })
+  }
+}

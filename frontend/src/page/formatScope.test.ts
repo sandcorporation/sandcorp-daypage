@@ -3,7 +3,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { TextSelection } from '@tiptap/pm/state'
 import * as Y from 'yjs'
 import { addTextBox, createPageDoc, textBoxContent } from './doc'
-import { applyInScope, editingAfterBarClose, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionOnOpen, stepFontSizes, type BarClose, type FocusTo, type Kept, type PressOn } from './formatScope'
+import { applyInScope, editingAfterBarClose, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionBeforeKey, selectionOnOpen, stepFontSizes, type BarClose, type FocusTo, type Kept, type PressOn } from './formatScope'
 import { createUndoManager } from './undo'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
@@ -247,4 +247,16 @@ test.each(KEPT_CHANGES)('#322 남긴 뒤 $name → 같은 글자', ({ before, ch
   s.mine.view.dispatch(s.mine.state.tr.setSelection(TextSelection.create(s.mine.state.doc, from, to)))
   applyInScope(s.mine, (c) => c.setColor(ORANGE))
   expect(s.mine.getHTML()).toContain(`<span style="color: ${ORANGE_CSS};">${want}</span>`)
+})
+
+// #358 키를 받기 전에 쓸 선택: 편집기 선택 × 화면 선택 × 조합 중
+test.each([
+  { name: '화면 선택이 늦게 읽혔다(접힌 커서 → 고른 두 글자) → 화면 선택', editor: { anchor: 6, head: 6 }, dom: { anchor: 6, head: 4 }, composing: false, want: { anchor: 6, head: 4 } },
+  { name: '첫 Shift+화살표만 읽혔다(한 글자 → 두 글자) → 화면 선택', editor: { anchor: 6, head: 5 }, dom: { anchor: 6, head: 4 }, composing: false, want: { anchor: 6, head: 4 } },
+  { name: '가운데를 오른쪽으로 고름 → 방향 그대로', editor: { anchor: 2, head: 2 }, dom: { anchor: 2, head: 4 }, composing: false, want: { anchor: 2, head: 4 } },
+  { name: '같다 → 그대로', editor: { anchor: 6, head: 4 }, dom: { anchor: 6, head: 4 }, composing: false, want: null },
+  { name: '화면 선택이 편집기 밖 → 그대로', editor: { anchor: 6, head: 4 }, dom: null, composing: false, want: null },
+  { name: '한글 조합 중 → 그대로', editor: { anchor: 6, head: 6 }, dom: { anchor: 7, head: 7 }, composing: true, want: null },
+])('selectionBeforeKey: $name', ({ editor, dom, composing, want }) => {
+  expect(selectionBeforeKey({ editor, dom, composing })).toEqual(want)
 })
