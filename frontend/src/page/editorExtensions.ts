@@ -1,9 +1,13 @@
-import type { Extensions } from '@tiptap/core'
+import { Extension, type Extensions } from '@tiptap/core'
 import Collaboration from '@tiptap/extension-collaboration'
 import { Color, FontSize, TextStyle } from '@tiptap/extension-text-style'
+import { Plugin } from '@tiptap/pm/state'
+import { AddMarkStep, RemoveMarkStep } from '@tiptap/pm/transform'
 import StarterKit from '@tiptap/starter-kit'
+import { ySyncPluginKey } from '@tiptap/y-tiptap'
 import type * as Y from 'yjs'
 import { TextLimit } from './textLimit'
+import { startOwnUndoStep } from './undo'
 
 export { TEXT_LIMIT } from './textLimit'
 
@@ -21,6 +25,38 @@ export const TEXT_COLORS = [
   { name: '주황', color: '#C2410C' },
   { name: '진한 노랑', color: '#A16207' },
 ] as const
+
+/**
+ * 글 상자 내용·서식은 페이지 되돌리기(도구 막대 단추와 같은 이력)에 쌓인다(#309).
+ * 편집기 안의 되돌리기·다시하기 키는 편집기 따로의 이력(Collaboration)이 받지 않게 막고, 창으로 올라가 페이지 되돌리기가 받는다.
+ */
+const PageHistory = Extension.create<{ fragment: Y.XmlFragment }>({
+  name: 'pageHistory',
+  // Collaboration(1000)보다 먼저
+  priority: 1001,
+  addKeyboardShortcuts() {
+    const swallow = () => true
+    return { 'Mod-z': swallow, 'Mod-y': swallow, 'Shift-Mod-z': swallow }
+  },
+  addProseMirrorPlugins() {
+    const doc = this.options.fragment.doc
+    return [
+      // 서식만 바꾼 변경(굵게·색·크기)은 앞뒤 글 쓰기와 따로 되돌린다
+      new Plugin({
+        appendTransaction: (trs) => {
+          const formatOnly = trs.some(
+            (tr) =>
+              tr.docChanged &&
+              !tr.getMeta(ySyncPluginKey) &&
+              tr.steps.every((step) => step instanceof AddMarkStep || step instanceof RemoveMarkStep),
+          )
+          if (doc && formatOnly) startOwnUndoStep(doc)
+          return null
+        },
+      }),
+    ]
+  },
+})
 
 /**
  * 글 상자 편집기 구성. 굵게·기울임·밑줄·취소선과 글자 색·크기만 허용한다.
@@ -48,6 +84,6 @@ export function textBoxExtensions(fragment?: Y.XmlFragment): Extensions {
     FontSize,
     TextLimit,
   ]
-  if (fragment) extensions.push(Collaboration.configure({ fragment }))
+  if (fragment) extensions.push(PageHistory.configure({ fragment }), Collaboration.configure({ fragment }))
   return extensions
 }
