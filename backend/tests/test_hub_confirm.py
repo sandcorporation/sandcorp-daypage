@@ -138,3 +138,16 @@ async def test_failed_save_sends_no_check_answer_until_saved(monkeypatch):
     await next_step2(a)
     assert await page_state(note_id) == {"kept"}
     await a.close()
+
+
+async def test_edit_judged_still_open_after_the_room_noticed_a_seal_is_saved():
+    """(라) 방이 봉인을 알아챈 뒤 온 편집이 받은 시각에 아직 열려 있던 장 것이면 버리지 않고 그 장에 넣는다(#334)."""
+    note_id, owner, _ = await setup_note()
+    a = await join(owner, note_id, DATE)
+    room = room_of()
+    room.sealed = True  # 같은 방의 다른 편집으로 봉인을 알아챘다(그사이 봉인 예정이 뒤로 미뤄졌다)
+    await a.add_stroke("still-open")
+    await until(lambda: room.received == 1)
+    await room.flush()
+    assert await page_state(note_id) == {"still-open"}
+    await a.close()

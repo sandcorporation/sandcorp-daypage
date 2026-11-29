@@ -308,3 +308,24 @@ def test_held_batch_out_of_order_keeps_each_edit_on_its_side(seal):
     times = [closed - MS, closed, closed - 2 * MS, closed + dt.timedelta(seconds=5)]
     assert boundary.split_held(times, opened, due, sealed) == ([0, 2], [1, 3])
     assert boundary.split_held([due - MS, due - 2 * MS], opened, due, None) == ([0, 1], [])
+
+
+# ── 한 묶음에서 확인이 나가는 수(#334, boundary.settled) ───────────
+
+# (받은 차례대로 앞 장이면 K · 닫힌 뒤면 L, 지금 장으로 옮겼나) → 앞에서부터 다룬 수
+SETTLED = [
+    ("KK", False, 2),
+    ("KL", True, 2),
+    ("KL", False, 1),
+    ("KLK", True, 3),  # 섞임: 옮겼으면 늦은 편집 뒤의 앞 장 편집까지 확인한다
+    ("KLK", False, 1),
+    ("KLKL", True, 4),
+    ("LK", False, 0),
+    ("LL", True, 2),
+]
+
+
+@pytest.mark.parametrize(("sides", "carried", "expected"), SETTLED)
+def test_settled_prefix_of_a_held_batch(sides, carried, expected):
+    late = [i for i, side in enumerate(sides) if side == "L"]
+    assert boundary.settled(len(sides), late, carried) == expected

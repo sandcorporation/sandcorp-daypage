@@ -84,6 +84,16 @@ def split_held(
     return kept, late
 
 
+def settled(count: int, late: list[int], carried: bool) -> int:
+    """split_held로 가른 묶음(count개) 가운데 앞에서부터 다룬 수(#334). 방의 확인(sync step2)은 받은 차례의 앞에서부터
+    나가므로 이 수만큼 넘긴다. 앞 장에 넣은 것은 다뤘다. 늦은 것은 지금 장으로 옮겼으면(carried, 옮기지 못해 버린 것은
+    그 연결에 셌다) 다뤘고, 옮기지 못했으면 첫 늦은 편집 앞까지만이다. 늦은 편집이 묶음 가운데 끼어도(섞임) 옮겼으면
+    그 뒤의 앞 장 편집까지 확인이 나간다."""
+    if carried or not late:
+        return count
+    return min(late)
+
+
 def past_due(received_at: dt.datetime, due_at: dt.datetime | None) -> bool:
     """연결이 아는 봉인 예정만으로 본 첫 판정(DB를 기다리지 않는다). True여도 장이 아직 열려 있을 수 있어 destination이 다시 본다."""
     return due_at is not None and received_at >= due_at
