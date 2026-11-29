@@ -562,7 +562,7 @@ export function Toolbar(props: Props) {
         recentInks={props.recentInks}
         onEyedropper={props.onEyedropper}
       />
-      <div className="tool-anchor">
+      <div className="tool-anchor" data-keeps-editing="">
         <button
           ref={widthRef}
           type="button"
@@ -583,7 +583,7 @@ export function Toolbar(props: Props) {
         </button>
       </div>
       {widthOpen && (
-        <ToolPopover title={eraserMode ? '지우개' : widthLabel} anchor={widthRef} onClose={() => setWidthOpen(false)}>
+        <ToolPopover title={eraserMode ? '지우개' : widthLabel} anchor={widthRef} onClose={() => setWidthOpen(false)} keepsEditing>
           {eraserMode ? (
             <>
               {props.onEraserMode && (

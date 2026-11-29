@@ -210,3 +210,79 @@ describe('서식 막대 키보드·읽기 전용(#291)', () => {
     expect(pos()).toEqual(start)
   })
 })
+
+describe('쓰는 중 누른 곳과 다른 도구의 글 상자(#325)', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  function mount(tool: 'text' | 'pen', onEditText = vi.fn()) {
+    const doc = new Y.Doc()
+    createTextBoxAt(doc, { x: 300, y: 400 }, { color: '#000', author: '나' })
+    render(
+      <>
+        <div className="view-dock" data-keeps-editing="">
+          <button type="button">확대</button>
+        </div>
+        <nav className="toolbar">
+          <button type="button">펜</button>
+        </nav>
+        <div className="page-frame">
+          <TextLayer
+            doc={doc}
+            tool={tool}
+            scale={1}
+            readOnly={false}
+            origin="me"
+            focusId={null}
+            onFocusHandled={() => {}}
+            onEditing={() => {}}
+            editors={new Map()}
+            me="나"
+            onEditText={onEditText}
+          />
+        </div>
+      </>,
+    )
+    return { editor: screen.getByRole('textbox', { name: '글 상자' }), onEditText }
+  }
+
+  test('쓰는 중 보기 단추를 누르면 초점을 빼앗지 않고, 도구 단추는 빼앗는다', () => {
+    const { editor } = mount('text')
+    act(() => editor.focus())
+    // fireEvent는 기본 동작을 막았으면 false
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: '확대' }))).toBe(false)
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: '펜' }))).toBe(true)
+  })
+
+  test('쓰는 중이 아니면 보기 단추가 평소처럼 초점을 받는다', () => {
+    mount('text')
+    expect(fireEvent.mouseDown(screen.getByRole('button', { name: '확대' }))).toBe(true)
+  })
+
+  test('펜 도구에서 Tab으로 온 상자는 고칠 길을 읽어 주고, Enter를 치면 글씨 도구로 바꾼다(줄을 바꾸지 않는다)', () => {
+    const { editor, onEditText } = mount('pen')
+    expect(editor).toHaveAttribute('aria-description', 'Enter나 글자를 치면 글씨 도구로 바꿔 고쳐요')
+    act(() => editor.focus())
+    fireEvent.keyDown(editor, { key: 'Tab' })
+    expect(onEditText).not.toHaveBeenCalled()
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    expect(onEditText).toHaveBeenCalledTimes(1)
+    expect(editor.querySelectorAll('p')).toHaveLength(1)
+  })
+
+  test('글씨 도구에서는 고칠 길을 읽지 않고 Enter는 줄을 바꾼다', () => {
+    const { editor, onEditText } = mount('text')
+    expect(editor).not.toHaveAttribute('aria-description')
+    act(() => editor.focus())
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    expect(onEditText).not.toHaveBeenCalled()
+  })
+})

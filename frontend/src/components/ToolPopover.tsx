@@ -16,6 +16,11 @@ type Props = {
   /** 데스크톱 팝오버를 버튼 위쪽에 맞출지 아래쪽에 맞출지(도구 막대 아래쪽 버튼은 'bottom') */
   align?: 'top' | 'bottom'
   className?: string
+  /**
+   * 글 상자를 쓰는 중에 누른 보기 단추(잉크 색·굵기)의 창(#325): 누른 단추가 초점을 가져가지 않았으면(편집기에 남았으면)
+   * 열 때도 닫을 때도 초점을 옮기지 않아 그 상자에 계속 쓴다. 창 안 단추도 편집기의 초점을 빼앗지 않는다(`data-keeps-editing`).
+   */
+  keepsEditing?: boolean
 }
 
 /**
@@ -23,9 +28,11 @@ type Props = {
  * 여는 쪽이 열림 상태를 갖는다. 창은 body에 붙여 그린다: 도구 막대(가로 스크롤·쌓임 맥락) 안에 두면
  * 폰에서 잘리거나 확대·연결 표시 아래로 깔린다.
  */
-export function ToolPopover({ title, anchor, onClose, children, align = 'top', className }: Props) {
+export function ToolPopover({ title, anchor, onClose, children, align = 'top', className, keepsEditing }: Props) {
   const phone = useIsPhone()
   const ref = useRef<HTMLDivElement>(null)
+  // 열 때 초점을 창으로 가져왔는지. 가져오지 않았으면(글 상자에 초점을 둔 채 열었으면) 닫을 때 연 버튼으로 돌리지 않는다.
+  const tookFocus = useRef(true)
   const closeRef = useRef(onClose)
   useLayoutEffect(() => {
     closeRef.current = onClose
@@ -62,7 +69,7 @@ export function ToolPopover({ title, anchor, onClose, children, align = 'top', c
     const anchorEl = anchor.current
     const close = () => {
       closeRef.current()
-      anchorEl?.focus()
+      if (tookFocus.current) anchorEl?.focus()
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -78,12 +85,14 @@ export function ToolPopover({ title, anchor, onClose, children, align = 'top', c
       },
     )
     window.addEventListener('keydown', onKey)
-    ref.current?.focus()
+    const active = document.activeElement
+    tookFocus.current = !keepsEditing || !active || active === document.body || active === anchorEl
+    if (tookFocus.current) ref.current?.focus()
     return () => {
       window.removeEventListener('keydown', onKey)
       offPress()
     }
-  }, [anchor])
+  }, [anchor, keepsEditing])
 
   // 데스크톱: 버튼 옆(도구 막대를 붙인 가장자리의 반대쪽)에 붙이되 화면 안에 들어오게 민다.
   const side = useContext(PopoverSideContext)
@@ -119,6 +128,7 @@ export function ToolPopover({ title, anchor, onClose, children, align = 'top', c
         aria-label={title}
         tabIndex={-1}
         data-variant={variant}
+        {...(keepsEditing ? { 'data-keeps-editing': '' } : {})}
         style={pos ? { top: pos.top, left: pos.left } : undefined}
         className={`tool-pop tool-pop-${variant} tool-pop-${align}${className ? ` ${className}` : ''}`}
       >
@@ -130,7 +140,7 @@ export function ToolPopover({ title, anchor, onClose, children, align = 'top', c
             aria-label="닫기"
             onClick={() => {
               onClose()
-              anchor.current?.focus()
+              if (tookFocus.current) anchor.current?.focus()
             }}
           >
             <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">

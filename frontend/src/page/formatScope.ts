@@ -93,6 +93,24 @@ export function keptRange(state: EditorState, kept: Kept | null): Range | null {
 }
 
 /**
+ * 글 상자를 쓰는 중에 누르거나 초점이 옮겨 간 곳(#325). 보기 단추는 보기 칸(돌리기·확대 등)과 잉크 색·굵기처럼
+ * 쓰는 글을 바꾸지 않는 화면 단추(`[data-keeps-editing]`), 도구는 도구 막대의 그리기 도구.
+ */
+export type PressOn = 'editor' | 'format-bar' | 'grip' | 'view-button' | 'tool' | 'other-box' | 'paper'
+export type PressVia = 'mouse' | 'touch' | 'keyboard'
+
+/**
+ * 누른 뒤 그 상자 편집을 이어 가나(keep: 초점·캐럿이 편집기나 그 서식 막대에 남는다), 마치나(leave: 편집 중 모양을 지우고 캐럿을 거둔다).
+ * 마우스·터치로 보기 단추·손잡이를 누르면 초점을 편집기에 둔 채 단추 동작만 한다. 키보드로 초점을 옮겨 나가면(Tab) 마친다:
+ * 초점을 편집기로 되돌리면 Tab으로 나갈 수 없다. 어느 쪽이든 「편집 중으로 보이는데 키가 단축키로 가는」 상태는 없다.
+ */
+export function editingAfterPress(on: PressOn, via: PressVia): 'keep' | 'leave' {
+  if (on === 'editor' || on === 'format-bar') return 'keep'
+  if (on === 'grip' || on === 'view-button') return via === 'keyboard' ? 'leave' : 'keep'
+  return 'leave'
+}
+
+/**
  * 손잡이로 막대를 열 때 편집기에 둘 선택(#318). 편집기에 초점이 남아 있으면(마우스로 손잡이를 누르면 남는다) 지금 선택,
  * 편집기에서 곧장 손잡이로 왔으면 남긴 선택(keptRange로 지금 글에 옮긴 것, 글 밖이면 자른다), 그 밖에는 글 끝 커서.
  * 서식이 걸릴 범위는 이 선택으로 정해진다(formatScope): 고른 범위면 그 범위, 접힌 커서면 상자 글 전체.

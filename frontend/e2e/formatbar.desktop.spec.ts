@@ -660,25 +660,3 @@ test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 
   await context.close()
 })
 
-// #318 폰 터치 390: 글 상자 밖(보기 칸 단추)을 누른 뒤 친 글자는 앞서 쓰던 상자로 가지 않는다.
-test.describe('#318 폰 터치 390', () => {
-  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
-
-  test('#318 390 상자에 쓰다가 보기 칸 단추를 누르고 친 글자는 그 상자로 가지 않는다', async ({ page }) => {
-    const saved = await openNote(page)
-    const frame = (await page.locator('.page-frame').boundingBox())!
-    await page.getByRole('button', { name: /^글씨/ }).first().tap()
-    await page.touchscreen.tap(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
-    await page.keyboard.type('시험 상자')
-    await expect.poll(() => saved.boxes().length).toBe(1)
-    await page.getByRole('button', { name: '돌리기·뒤집기 원위치' }).tap()
-    await page.keyboard.type('귀퉁이')
-    await page.screenshot({ path: 'test-results/shots-318/after-view-button-390.png' })
-    await expect(page.getByRole('textbox', { name: '글 상자' })).toHaveText('시험 상자')
-    // 쓰던 상자로 돌아가려면 그 상자를 다시 누른다
-    await page.getByRole('textbox', { name: '글 상자' }).tap()
-    await page.keyboard.press('End')
-    await page.keyboard.type('!')
-    await expect(page.getByRole('textbox', { name: '글 상자' })).toHaveText('시험 상자!')
-  })
-})
