@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { FakeProvider } from '../test/fakeProvider'
@@ -215,6 +215,52 @@ test('집중 모드를 켜면 머리글·아래 칩이 숨고 전체 화면을 �
   expect(screen.getByRole('button', { name: '확대' })).toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   expect(screen.getByRole('button', { name: '링크 공유' })).toBeInTheDocument()
+})
+
+describe('작은 화면 아래 알약(#395)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(max-width: 720px)',
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+  })
+
+  test('연결 점 → 새 소식 → 건의 → 손가락·화면 → 돌리기 차례로 Tab이 돌고, 배율 줄은 없다', async () => {
+    renderNote()
+    const area = document.querySelector<HTMLElement>('.bottom-area')!
+    const dot = within(area).getByRole('button', { name: '연결하는 중…' })
+    expect(dot).toHaveAttribute('title', '연결하는 중…')
+    dot.focus()
+    const order: (string | null)[] = []
+    for (let el = document.activeElement; el && area.contains(el); el = document.activeElement) {
+      order.push(el.getAttribute('aria-label'))
+      await userEvent.tab()
+    }
+    // 단축키 버튼은 CSS가 작은 화면에서 숨긴다(jsdom은 CSS를 읽지 않는다)
+    expect(order.filter((n) => n !== '단축키').map((n) => n?.replace(/ \(.*\)$/, ''))).toEqual([
+      '연결하는 중…',
+      '새 소식',
+      '기능 건의',
+      '손가락으로 화면 옮기기',
+      '화면 고정',
+      '돌리기',
+    ])
+    expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
+  })
+
+  test('연결 점을 누르면 상태 문구를 알림으로 보이고, 바뀐 상태는 읽어 준다', async () => {
+    renderNote()
+    act(() => {
+      latest().emit('status', [{ status: 'connected' }])
+      latest().emit('sync', [true])
+    })
+    const area = document.querySelector<HTMLElement>('.bottom-area')!
+    const dot = within(area).getByRole('button', { name: '실시간 연결됨 · 자동 저장' })
+    expect(within(area.querySelector<HTMLElement>('.connection-status')!).getByRole('status')).toHaveTextContent('실시간 연결됨 · 자동 저장')
+    await userEvent.click(dot)
+    expect(screen.getAllByText('실시간 연결됨 · 자동 저장').some((el) => !area.contains(el))).toBe(true)
+  })
 })
 
 describe('남은 빈 글 상자 정리', () => {
