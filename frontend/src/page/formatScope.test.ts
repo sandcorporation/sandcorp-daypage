@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { textBoxExtensions } from './editorExtensions'
 import { TextSelection } from '@tiptap/pm/state'
-import { applyInScope, editingAfterPress, formatScope, formatSummary, keptAfterFocus, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type PressOn } from './formatScope'
+import { applyInScope, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type PressOn } from './formatScope'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
   const editor = new Editor({ extensions: textBoxExtensions(), content: html })
@@ -145,4 +145,27 @@ test('#325 불변식: keep ⇔ 키가 편집기·막대로 간다(초점이 편�
       expect(editingAfterPress(on, via) === 'keep').toBe(keysToEditor)
     }
   }
+})
+
+test.each([
+  { openedBy: 'pointer' as const, focus: 'editor' },
+  { openedBy: 'keyboard' as const, focus: 'button' },
+])('#324 $openedBy로 연 막대에서 서식 단추를 누른 뒤 초점: $focus', ({ openedBy, focus }) => {
+  expect(focusAfterFormat(openedBy)).toBe(focus)
+})
+
+test('#324 키보드로 연 막대의 서식 단추는 초점을 단추에 두고 고른 범위에만 서식을 건다', () => {
+  const host = document.createElement('div')
+  const button = document.createElement('button')
+  document.body.append(host, button)
+  const editor = new Editor({ element: host, extensions: textBoxExtensions(), content: '<p>hello world</p>' })
+  editor.commands.setTextSelection({ from: 7, to: 12 })
+  button.focus()
+  applyInScope(editor, (c) => c.toggleBold(), 'keyboard')
+  applyInScope(editor, (c) => c.setColor(ORANGE), 'keyboard')
+  expect(document.activeElement).toBe(button)
+  expect(editor.getHTML()).toBe(`<p>hello <span style="color: ${ORANGE_CSS};"><strong>world</strong></span></p>`)
+  editor.destroy()
+  host.remove()
+  button.remove()
 })

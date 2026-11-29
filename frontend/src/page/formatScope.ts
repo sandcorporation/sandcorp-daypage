@@ -16,14 +16,26 @@ export function formatScope(state: EditorState): FormatScope {
   return { from: Selection.atStart(doc).from, to: Selection.atEnd(doc).to }
 }
 
+/** 서식 막대를 연 길: 마우스·손가락으로(편집기에 초점이 남아 있다), 키보드로(손잡이 Enter, 초점이 막대 단추로 간다) */
+export type FormatOpenedBy = 'pointer' | 'keyboard'
+
+/**
+ * 서식 단추를 누른 뒤 초점이 있을 자리(#324). 마우스로 연 막대는 편집기로 돌려 이어 쓰게 하고,
+ * 키보드로 연 막대는 누른 단추에 남겨 Tab으로 다음 서식을 이어 걸게 한다.
+ */
+export function focusAfterFormat(openedBy: FormatOpenedBy): 'editor' | 'button' {
+  return openedBy === 'keyboard' ? 'button' : 'editor'
+}
+
 /**
  * 서식 명령을 서식이 걸릴 범위에 건다: 커서가 접혀 있으면 상자 글 전체를 잠깐 골라 걸고 커서를 제자리로 돌린다(#301).
  * 고른 범위는 그대로 남는다(막대를 닫으면 편집기에 그 범위가 돌아온다, #318).
+ * 초점은 막대를 연 길에 따른다(focusAfterFormat, #324).
  */
-export function applyInScope(editor: Editor, cmd: (c: ChainedCommands) => ChainedCommands): void {
+export function applyInScope(editor: Editor, cmd: (c: ChainedCommands) => ChainedCommands, openedBy: FormatOpenedBy = 'pointer'): void {
   const sel = editor.state.selection
   const scope = formatScope(editor.state)
-  const chain = editor.chain().focus()
+  const chain = focusAfterFormat(openedBy) === 'editor' ? editor.chain().focus() : editor.chain()
   if (scope && sel.empty) cmd(chain.setTextSelection(scope)).setTextSelection(sel.from).run()
   else cmd(chain).run()
 }

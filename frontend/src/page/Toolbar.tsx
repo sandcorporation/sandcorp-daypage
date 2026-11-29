@@ -191,6 +191,23 @@ function markOverflow(el: HTMLElement) {
   }
 }
 
+/**
+ * 넘쳐 스크롤되는 막대 안 단추로 초점이 오면 그 단추가 다 보이게 막대만 스크롤한다(#324).
+ * 브라우저의 초점 스크롤은 단추가 몇 px라도 보이면 움직이지 않아, 끝 단추가 흐린 끝에 걸려 거의 가려진다.
+ */
+function revealFocused(bar: HTMLElement, target: HTMLElement) {
+  // 막대에서 띄운 창(포털)의 초점도 React에서는 막대로 올라온다: 막대 DOM 안의 것만 본다
+  if (target === bar || !bar.contains(target)) return
+  const r = target.getBoundingClientRect()
+  const b = bar.getBoundingClientRect()
+  const left = b.left + bar.clientLeft
+  const top = b.top + bar.clientTop
+  if (r.left < left) bar.scrollLeft -= left - r.left
+  else if (r.right > left + bar.clientWidth) bar.scrollLeft += r.right - (left + bar.clientWidth)
+  if (r.top < top) bar.scrollTop -= top - r.top
+  else if (r.bottom > top + bar.clientHeight) bar.scrollTop += r.bottom - (top + bar.clientHeight)
+}
+
 export function Toolbar(props: Props) {
   const { tool, ink, widthLevel, canUndo, canRedo, onTool, onInk, onWidth, onUndo, onRedo, font, onFont, showFont } = props
   const { brush, onBrush, pressure, onPressure, noteColors, onAddColor, onRemoveColor, layerPanel, shape, onShape } = props
@@ -281,7 +298,7 @@ export function Toolbar(props: Props) {
   }, [])
   return (
     <PopoverSideContext.Provider value={POPOVER_SIDE[dock]}>
-    <nav ref={navRef} aria-label="도구" className="toolbar" data-dock={dock}>
+    <nav ref={navRef} aria-label="도구" className="toolbar" data-dock={dock} onFocus={(e) => e.target instanceof HTMLElement && revealFocused(e.currentTarget, e.target)}>
       {props.onDock && <DockGrip dock={dock} onDock={props.onDock} />}
       {TOOLS.map((t) =>
         t.kind === 'pen' ? (
