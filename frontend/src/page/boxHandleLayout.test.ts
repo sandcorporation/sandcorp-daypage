@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { boxHandleLayout, NEIGHBOR_GAP, TEXT_INSET, WIDTH_HANDLE, WIDTH_HIT, type HandleLayout, type HitArea } from './boxHandles'
+import { boxHandleLayout, NEIGHBOR_GAP, neighborRects, TEXT_INSET, WIDTH_HANDLE, WIDTH_HIT, type HandleLayout, type HitArea, type OffsetBox } from './boxHandles'
 import { GRIP } from './formatBarPlacement'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import type { Rotation } from './viewTransform'
@@ -197,3 +197,106 @@ test.each(rowCases)('보기 $rotation° · 배율 $scale · 위아래 겹침 $ov
   if (!neighbors.some((n) => overlaps(alone, rect(n))) && !overlaps(alone, body)) expect(grip).toEqual(alone)
   if (start === '같은 왼쪽' && rotation === 0) expect(l.grip.side).toBe('left')
 })
+
+/**
+ * 불변식(#376, 손잡이 결함 꼴 #337 → #342 → #349 → #360 → #368 → #376): 이웃 배치를 생성기로 만들어 화면이 재는 길(DOM offset → neighborRects)
+ * 그대로 손잡이 자리를 정하고, 배치 전부에서 두 성질을 본다.
+ * (가) ⠿·폭 손잡이 몸은 다른 상자 사각형과 겹치지 않는다 — 겹치지 않는 후보가 하나라도 있을 때.
+ * (나) ⠿는 바깥 자리(왼쪽·아래·위·오른쪽)가 모두 막혔을 때만 상자 안(inside)에 선다.
+ * 배치: 줄 쌓기(위·아래 상자 세로 겹침 0·4·8, 같은 왼쪽·왼쪽에서·안쪽에서 시작) × 옆 상자(없음·간격 0·3·10) × 장 왼쪽·가운데·장 오른쪽 끝·장 아래 끝
+ * × 보기 0·90·180·270° × 배율 0.5·1·2. 길이는 화면 px.
+ */
+/** note.css `.textbox { margin: -2px 0 0 -2px }`: 요소의 offset은 모델 x·y보다 이만큼 왼쪽·위다 */
+const BOX_MARGIN = 2
+type Model = { x: number; y: number; width: number; height: number }
+const domOf = (b: Model): OffsetBox => ({ offsetLeft: b.x - BOX_MARGIN, offsetTop: b.y - BOX_MARGIN, offsetWidth: b.width, offsetHeight: b.height })
+
+const RW = 240
+const RH = 36
+const placements = {
+  '장 왼쪽': { x: 0, y: 1184 },
+  가운데: { x: 600, y: 1184 },
+  '장 오른쪽 끝': { x: PAGE_WIDTH - RW, y: 1184 },
+  '장 아래 끝': { x: 600, y: PAGE_HEIGHT - 2 * RH },
+} as const
+const invariantCases = Object.keys(placements).flatMap((at) =>
+  ([0, 90, 180, 270] as Rotation[]).flatMap((rotation) =>
+    [0.5, 1, 2].flatMap((scale) =>
+      [0, 4, 8].flatMap((ov) =>
+        (['같은 왼쪽', '왼쪽에서', '안쪽에서'] as const).flatMap((start) =>
+          [null, 0, 3, 10].map((side) => ({ at: at as keyof typeof placements, rotation, scale, ov, start, side })),
+        ),
+      ),
+    ),
+  ),
+)
+
+/** ⠿ 바깥 자리(장 px, 상자 기준): 장 칸이 있는 쪽만 */
+function gripSpots(box: Model, scale: number, clearRight: number): R[] {
+  const w = GRIP.width / scale
+  const h = GRIP.height / scale
+  const gap = 2 / scale
+  const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), Math.max(lo, hi))
+  const dx = clamp(-gap, -box.x, PAGE_WIDTH - w - box.x)
+  const dy = clamp(-gap, -box.y, PAGE_HEIGHT - h - box.y)
+  const at = (x: number, y: number) => rect({ left: x, top: y, width: w, height: h })
+  return [
+    box.x * scale >= 36 ? at(-w, dy) : null,
+    box.y + box.height + gap + h <= PAGE_HEIGHT ? at(dx, box.height + gap) : null,
+    box.y - gap - h >= 0 ? at(dx, -gap - h) : null,
+    box.x + box.width + clearRight + w <= PAGE_WIDTH ? at(box.width + clearRight, dy) : null,
+  ].filter((r): r is R => r !== null)
+}
+
+/** 폭 손잡이 몸 후보(장 px, 상자 기준, boxHandleLayout ①~④) 가운데 장 안·자기 글 밖·옆 상자(틈만큼 넓힌 칸) 밖인 것 */
+function freeBodySpots(box: Model, scale: number, near: R[]): R[] {
+  const width = WIDTH_HANDLE.width / scale
+  const height = WIDTH_HANDLE.height / scale
+  const pad = NEIGHBOR_GAP / scale
+  const mid = Math.min(Math.max(box.height / 2 - height / 2, -box.y), PAGE_HEIGHT - box.y - height)
+  const want = box.width - WIDTH_HANDLE.inset
+  const pageRight = PAGE_WIDTH - box.x
+  const nearRight = box.width - TEXT_INSET
+  const limit = near
+    .filter((o) => o.top < mid + height && o.bottom > mid && o.right > want && o.left >= nearRight - 1e-9)
+    .reduce((m, o) => Math.min(m, o.left), Math.min(want + width, pageRight))
+  const at = (right: number, top: number) => rect({ left: right - width, top, width, height })
+  const own = rect({ left: TEXT_INSET, top: 0, width: Math.max(0, box.width - 2 * TEXT_INSET), height: box.height })
+  const inPage = (r: R) => r.left >= -box.x - 1e-9 && r.top >= -box.y - 1e-9 && r.right <= pageRight + 1e-9 && r.bottom <= PAGE_HEIGHT - box.y + 1e-9
+  return [at(want + width, mid), at(limit, mid), at(box.width, box.height + pad), at(box.width, -pad - height)].filter(
+    (r) => r.left >= nearRight - width - 1e-9 && inPage(r) && !overlaps(r, own) && !near.some((n) => overlaps(r, n)),
+  )
+}
+
+test.each(invariantCases)(
+  '$at · 보기 $rotation° · 배율 $scale · 위아래 겹침 $ov · 위아래 $start · 옆 상자 $side: ⠿·몸이 다른 상자를 덮지 않고 빈 바깥이 있으면 안으로 가지 않는다',
+  ({ at, rotation, scale, ov, start, side }) => {
+    const { x, y } = placements[at]
+    const box = { x, y, width: RW, height: RH }
+    const shift = { '같은 왼쪽': 0, 왼쪽에서: -40 / scale, 안쪽에서: 40 / scale }[start]
+    const rowX = Math.max(0, x + shift)
+    const rowWidth = Math.min(PAGE_WIDTH - rowX, RW)
+    const others: Model[] = [
+      { x: rowX, y: y - RH + ov / scale, width: rowWidth, height: RH },
+      { x: rowX, y: y + RH - ov / scale, width: rowWidth, height: RH },
+    ]
+    if (side !== null && x + RW + side / scale + 60 <= PAGE_WIDTH) others.push({ x: x + RW + side / scale, y, width: 60, height: RH })
+    // 화면이 재는 길 그대로: 요소 offset → 모델 좌표 → 상자 기준
+    const measured = neighborRects(domOf(box), { x, y }, others.map(domOf)).map((r) => ({ ...r, left: r.left - x, top: r.top - y }))
+    const l = boxHandleLayout({ box, scale, page: PAGE, view: { rotation, mirror: false }, neighbors: measured })
+    // 참값: 모델 사각형(상자 기준)
+    const truth = others.map((o) => rect({ left: o.x - x, top: o.y - y, width: o.width, height: o.height }))
+    const body = bodyOf(l)
+    const grip = gripOf(l, scale)
+    const clear = (r: R) => !truth.some((n) => overlaps(r, n))
+    const freeOutside = gripSpots(box, scale, l.clearRight).filter((r) => clear(r) && !overlaps(r, body))
+    // (나)
+    if (freeOutside.length > 0) expect(l.grip.side).not.toBe('inside')
+    // (가)
+    if (freeOutside.length > 0) expect(clear(grip)).toBe(true)
+    const pad = NEIGHBOR_GAP / scale
+    const near = truth.map((n) => ({ left: n.left - pad, top: n.top - pad, right: n.right + pad, bottom: n.bottom + pad }))
+    if (freeBodySpots(box, scale, near).length > 0) expect(clear(body)).toBe(true)
+    expect(overlaps(grip, body)).toBe(false)
+  },
+)

@@ -60,6 +60,24 @@ function carve(z: HitArea, o: HitArea): HitArea {
 
 type PageBox = { x: number; y: number; width: number; height: number }
 
+/** 글 상자 요소의 offset* 값(장 px, 지면 배율·보기 회전 전) */
+export type OffsetBox = { offsetLeft: number; offsetTop: number; offsetWidth: number; offsetHeight: number }
+
+/**
+ * 옆 상자 자리를 손잡이 자리와 같은 좌표(상자 모델 x·y, 장 px)로 잰다(#376).
+ * `.textbox`는 테두리만큼 왼쪽·위로 당겨(note.css `margin: -2px 0 0 -2px`) offsetLeft·offsetTop이 모델 x·y보다 작다.
+ * 옆 상자의 offset을 그대로 모델 x와 견주면 같은 왼쪽에서 시작한 위·아래 상자가 이 상자보다 왼쪽으로 튀어나온 것처럼 보여
+ * ⠿의 왼쪽 자리가 막혔다. 두 요소의 offset 차에 이 상자의 모델 자리(at)를 더해 margin을 지운다.
+ */
+export function neighborRects(self: OffsetBox, at: { x: number; y: number }, others: readonly OffsetBox[]): HitArea[] {
+  return others.map((o) => ({
+    left: o.offsetLeft - self.offsetLeft + at.x,
+    top: o.offsetTop - self.offsetTop + at.y,
+    width: o.offsetWidth,
+    height: o.offsetHeight,
+  }))
+}
+
 export type HandleLayout = {
   /** ⠿ 자리(placeGrip, 장 px, 상자 기준) */
   grip: { side: GripSide; x: number; y: number }
