@@ -2,53 +2,15 @@ import type { ChainedCommands } from '@tiptap/core'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
-import { placeFormatBar, shiftIntoBounds, type Covers, type Rect } from './formatBarPlacement'
+import { placeFormatBar, shiftIntoBounds } from './formatBarPlacement'
 import { formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
 import { resolveFontSize } from './textStyle'
 import { usePageViewTransform } from './viewContext'
+import { floatingCovers, visibleBounds } from './visibleArea'
 import { displayDeltaToPage, invertMatrix, isIdentityView, viewMatrix, type ViewTransform } from './viewTransform'
 
 // 누르는 동안 편집기의 선택·포커스를 지킨다.
 const keep = (e: PointerEvent) => e.preventDefault()
-
-const EDGE = 8
-
-/**
- * 요소가 보일 수 있는 범위: 화면과, 넘침을 잘라 내는 조상들이 겹친 영역.
- * 지면 보이는 칸에서는 요소의 scroll-margin(떠 있는 도구 막대 몫)만큼 더 비켜선다.
- */
-function visibleBounds(el: HTMLElement): Rect {
-  let left = EDGE
-  let right = window.innerWidth - EDGE
-  let top = EDGE
-  let bottom = window.innerHeight - EDGE
-  const style = getComputedStyle(el)
-  for (let p = el.parentElement; p; p = p.parentElement) {
-    const ps = getComputedStyle(p)
-    const r = p.getBoundingClientRect()
-    const viewport = p.classList.contains('page-viewport')
-    if (ps.overflowX !== 'visible') {
-      // 세로 스크롤 막대 자리는 뺀다
-      const innerRight = p.clientWidth ? r.left + p.clientLeft + p.clientWidth : r.right
-      left = Math.max(left, r.left + ((viewport && parseFloat(style.scrollMarginLeft)) || EDGE))
-      right = Math.min(right, innerRight - ((viewport && parseFloat(style.scrollMarginRight)) || EDGE))
-    }
-    if (ps.overflowY !== 'visible') {
-      top = Math.max(top, r.top + EDGE)
-      bottom = Math.min(bottom, r.bottom - EDGE)
-    }
-  }
-  return { left, right, top, bottom }
-}
-
-/** 화면 위·아래 가장자리에 떠 있는 것(보이는 칸의 세로 끝을 깎는다) */
-function floatingCovers(): Covers {
-  const rects = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect())
-  return {
-    top: rects('.note-header, .toolbar[data-dock="top"]'),
-    bottom: rects('.bottom-area > *, .toolbar[data-dock="bottom"], .curve-bar'),
-  }
-}
 
 /** 보기 회전·거울을 거꾸로 돌리는 CSS 행렬(막대가 화면에 바로 서게) */
 function uprightCss(view: ViewTransform): string {
@@ -99,6 +61,13 @@ export function FormatBar({
   const view = usePageViewTransform()
   // 자리는 막대의 실제 크기와 화면 좌표로 정한다(#294·#299): 막대는 보기를 돌려도 화면에 바로 서고,
   // 상자 왼쪽 위(칸이 없으면 아래)에 두되 화면·머리글·바닥 칩·보기 칸·붙은 도구 막대에 가리지 않게 민다.
+  // 칸이 없어 지면을 옮겨야 막대가 상자를 덮지 않으면(#308) 여는 때와 창 크기가 바뀔 때만 옮긴다(사람이 스크롤하는 동안 되돌리지 않게).
+  const mayScroll = useRef(false)
+  const placeMayScroll = () => {
+    mayScroll.current = true
+    place.current()
+    mayScroll.current = false
+  }
   const place = useRef(() => {})
   place.current = () => {
     const el = barRef.current
@@ -107,7 +76,14 @@ export function FormatBar({
     el.style.translate = ''
     const size = { width: el.offsetWidth, height: el.offsetHeight }
     const grip = box.querySelector(':scope > .textbox-grip')?.getBoundingClientRect()
-    const p = placeFormatBar(box.getBoundingClientRect(), size, visibleBounds(el), floatingCovers(), grip?.width ? grip : undefined)
+    const scroller = el.closest('.page-viewport')
+    const room = scroller && mayScroll.current ? { down: scroller.scrollTop, up: scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop } : { down: 0, up: 0 }
+    const p = placeFormatBar(box.getBoundingClientRect(), size, visibleBounds(el), floatingCovers(), grip?.width ? grip : undefined, room)
+    if (p.scroll && mayScroll.current && scroller) {
+      mayScroll.current = false
+      scroller.scrollTop -= p.scroll
+      return place.current()
+    }
     el.classList.toggle('below', p.below)
     const rect = el.getBoundingClientRect()
     const dx = p.left - rect.left
@@ -121,11 +97,12 @@ export function FormatBar({
   useLayoutEffect(() => place.current())
   useEffect(() => {
     const onMove = () => place.current()
+    const onResize = () => placeMayScroll()
     window.addEventListener('scroll', onMove, { capture: true, passive: true })
-    window.addEventListener('resize', onMove)
+    window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('scroll', onMove, { capture: true })
-      window.removeEventListener('resize', onMove)
+      window.removeEventListener('resize', onResize)
     }
   }, [])
   // 열 때 아래 칩·보기 칸·아래 막대 등 바닥에 떠 있는 것에 가리지 않게 스크롤해 보인다(비켜설 몫은 CSS scroll-margin).
@@ -134,6 +111,7 @@ export function FormatBar({
     const el = barRef.current
     if (!el) return
     el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    placeMayScroll()
     if (autoFocus) el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true })
     // 여는 순간만
     // eslint-disable-next-line react-hooks/exhaustive-deps
