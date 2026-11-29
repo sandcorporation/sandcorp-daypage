@@ -3,7 +3,7 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
 import { placeFormatBar, shiftIntoBounds } from './formatBarPlacement'
-import { formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
+import { applyInScope, formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
 import { resolveFontSize } from './textStyle'
 import { usePageViewTransform } from './viewContext'
 import { floatingCovers, visibleBounds } from './visibleArea'
@@ -144,14 +144,8 @@ export function FormatBar({
   // 범위의 크기·색이 섞여 있으면 값을 비워 보인다(#306)
   const state = useEditorState({ editor, selector: ({ editor: e }) => formatSummary(e.state) })
 
-  // 서식 명령을 서식이 걸릴 범위에 건다: 커서가 접혀 있으면 상자 글 전체를 잠깐 골라 걸고 커서를 제자리로 돌린다(#301).
-  const apply = (cmd: (c: ChainedCommands) => ChainedCommands) => {
-    const sel = editor.state.selection
-    const scope = formatScope(editor.state)
-    const chain = editor.chain().focus()
-    if (scope && sel.empty) cmd(chain.setTextSelection(scope)).setTextSelection(sel.from).run()
-    else cmd(chain).run()
-  }
+  // 서식 명령을 서식이 걸릴 범위에 건다(#301·#318)
+  const apply = (cmd: (c: ChainedCommands) => ChainedCommands) => applyInScope(editor, cmd)
   const run = (fn: () => void) => () => fn()
   // 범위 글자 크기(px). 마크가 없으면 상자 기본 크기. 섞였으면 하나로 보이지 않는다
   const pxs = state.fontSizes.map((f) => resolveFontSize(baseSize, f))
