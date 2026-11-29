@@ -126,7 +126,10 @@ test('#318 남긴 선택이 글보다 길면(그사이 글이 줄었으면) 글 
 const PRESS: [PressOn, { mouse: 'keep' | 'leave'; touch: 'keep' | 'leave'; keyboard: 'keep' | 'leave' }][] = [
   ['editor', { mouse: 'keep', touch: 'keep', keyboard: 'keep' }],
   ['format-bar', { mouse: 'keep', touch: 'keep', keyboard: 'keep' }],
+  // 이 상자의 손잡이(⠿·폭): 마우스·터치로 누르면 초점을 편집기에 둔 채 끌거나 막대를 연다
   ['grip', { mouse: 'keep', touch: 'keep', keyboard: 'leave' }],
+  // 다른 상자의 손잡이(⠿·폭, #343): 누르면 초점을 옮기지 않아도 이 상자 편집을 마친다(친 글이 이 상자로 들어가지 않는다)
+  ['other-grip', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
   // 보기 칸 단추(돌리기·확대)·잉크 색·굵기: 누르면 단추 동작만 하고 계속 쓴다. Tab으로 나가면 마친다(초점을 가두지 않는다)
   ['view-button', { mouse: 'keep', touch: 'keep', keyboard: 'leave' }],
   ['tool', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],

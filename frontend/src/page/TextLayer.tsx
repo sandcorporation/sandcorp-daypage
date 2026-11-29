@@ -62,8 +62,12 @@ type Props = {
   onEditText?: () => void
 }
 
+/** 글 상자의 손잡이(⠿·폭): 누를 때 초점을 가져가지 않는다(startDrag) */
+const BOX_HANDLES = '.textbox-grip, .textbox-handle'
+
 /** 쓰는 상자 밖에서 누른 곳의 종류(#325) */
 function pressOnOutside(target: Element): PressOn {
+  if (target.closest(BOX_HANDLES)) return 'other-grip'
   if (target.closest('[data-keeps-editing]')) return 'view-button'
   if (target.closest('.toolbar')) return 'tool'
   if (target.closest('.textbox')) return 'other-box'
@@ -261,7 +265,7 @@ function TextBoxView({
 
   function pressOn(target: EventTarget | null): PressOn {
     if (!(target instanceof Element)) return 'paper'
-    if (target === gripRef.current) return 'grip'
+    if (target.closest(BOX_HANDLES) && rootRef.current?.contains(target)) return 'grip'
     if (rootRef.current?.querySelector('.textbox-editor')?.contains(target)) return 'editor'
     if (inFormatBar(target)) return 'format-bar'
     return pressOnOutside(target)
@@ -299,6 +303,23 @@ function TextBoxView({
     if (editingAfterBarClose(why, via) === 'keep') editor?.view.focus()
     else if (focused) leaveEditing()
   }
+
+  // 손잡이는 누를 때 초점을 가져가지 않으므로(startDrag) 다른 상자의 손잡이를 눌러도 focusout이 오지 않는다(#343).
+  // 쓰는 동안 손잡이 누름을 지켜보다가 편집을 마칠 곳이면 이 상자(편집기·막대)의 초점을 놓는다: blur·focusout이 편집을 마친다.
+  const pressOnNow = useRef(pressOn)
+  pressOnNow.current = pressOn
+  useEffect(() => {
+    if (!focused) return
+    const onDown = (e: PointerEvent) => {
+      const t = e.target
+      if (!(t instanceof Element) || !t.closest(BOX_HANDLES)) return
+      if (editingAfterPress(pressOnNow.current(t), e.pointerType === 'mouse' ? 'mouse' : 'touch') === 'keep') return
+      const active = document.activeElement
+      if (active instanceof HTMLElement && rootRef.current?.contains(active)) active.blur()
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [focused])
 
   // 상자가 지워지거나 장이 바뀌어 이 상자가 내려가면 편집을 마친다(#336)
   const editingNow = useRef({ focused, onEditing })

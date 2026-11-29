@@ -134,3 +134,74 @@ test.describe('#325 폰 터치 390', () => {
     await expect(editor(page)).toHaveText('시험 상자abc r')
   })
 })
+
+// #343 상자 A에 쓰는 중 다른 상자 B의 손잡이(폭·⠿)를 누르면 A 편집을 마친다. 손잡이는 누를 때 초점을 가져가지 않으므로
+// 초점 이동(focusout)으로는 판정이 타지 않았다: B에 선택 모양이 뜨는데 이어 친 글이 A에 들어갔다.
+const boxOf = (page: Page, text: string) => page.locator('.textbox', { hasText: text })
+const textOf = (page: Page, text: string) => boxOf(page, text).locator('.textbox-editor')
+
+test.describe('#343 1280 마우스', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('#343 1280 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A에 들어가지 않고, B의 ⠿를 누르면 B에 들어간다', async ({ page }) => {
+    const saved = await openNote(page)
+    const frame = (await page.locator('.page-frame').boundingBox())!
+    await page.keyboard.press('t')
+    await page.mouse.click(frame.x + frame.width * 0.6, frame.y + 200)
+    await page.keyboard.insertText('bbb')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+    await page.mouse.click(frame.x + frame.width * 0.3, frame.y + 350)
+    await page.keyboard.insertText('aaa')
+    await expect.poll(() => saved.boxes().length).toBe(2)
+    await expect(textOf(page, 'aaa')).toBeFocused()
+
+    await boxOf(page, 'bbb').hover()
+    await boxOf(page, 'bbb').getByRole('separator', { name: '글 상자 폭 조절' }).click()
+    await expect(page.locator('.textbox.is-focused')).toHaveCount(0)
+    await expect(textOf(page, 'aaa')).not.toBeFocused()
+    await page.keyboard.type('Y')
+    await expect(textOf(page, 'aaa')).toHaveText('aaa')
+    await expect(textOf(page, 'bbb')).toHaveText('bbb')
+
+    // 다시 A에 쓰다가 B의 ⠿를 누르면 B 편집이 시작되고(서식 막대) 친 글은 B로 간다
+    await textOf(page, 'aaa').click()
+    await expect(textOf(page, 'aaa')).toBeFocused()
+    await boxOf(page, 'bbb').hover()
+    await boxOf(page, 'bbb').getByRole('button', { name: /글 상자 옮기기/ }).click()
+    await expect(page.locator('.format-bar')).toBeVisible()
+    await expect(boxOf(page, 'aaa')).not.toHaveClass(/is-focused/)
+    await page.keyboard.press('End')
+    await page.keyboard.type('Y')
+    await expect(textOf(page, 'aaa')).toHaveText('aaa')
+    await expect(textOf(page, 'bbbY')).toHaveText('bbbY')
+    await page.screenshot({ path: 'test-results/shots-343/after-other-grip-1280.png' })
+  })
+})
+
+test.describe('#343 폰 터치 390', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A에 들어가지 않는다', async ({ page }) => {
+    const saved = await openNote(page)
+    const frame = (await page.locator('.page-frame').boundingBox())!
+    await page.getByRole('button', { name: /^글씨/ }).first().tap()
+    await page.touchscreen.tap(frame.x + frame.width * 0.2, frame.y + frame.height / 4)
+    await page.keyboard.insertText('bbb')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+    await page.touchscreen.tap(frame.x + frame.width * 0.2, frame.y + frame.height / 2)
+    await page.keyboard.insertText('aaa')
+    await expect.poll(() => saved.boxes().length).toBe(2)
+    await expect(textOf(page, 'aaa')).toBeFocused()
+    // 터치에서 고르지 않은 상자의 손잡이는 숨지만 숨기는 늦춤(약 0.5초) 동안에는 눌린다. 늦춤을 기다리지 않게 B의 손잡이를 띄워 둔다.
+    const bHandle = boxOf(page, 'bbb').getByRole('separator', { name: '글 상자 폭 조절' })
+    await bHandle.evaluate((el) => {
+      el.style.visibility = 'visible'
+      el.style.opacity = '1'
+    })
+    await bHandle.tap()
+    await expect(page.locator('.textbox.is-focused')).toHaveCount(0)
+    await page.keyboard.type('Y')
+    await expect(textOf(page, 'aaa')).toHaveText('aaa')
+    await expect(textOf(page, 'bbb')).toHaveText('bbb')
+  })
+})
