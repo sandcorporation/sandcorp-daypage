@@ -9,6 +9,7 @@ import {
   rolledText,
   type LostEdits,
 } from "./lostEdits";
+import { formatUpcoming } from "./time";
 import { useTypingHold } from "./useTypingHold";
 import type { EraseFilter, EraserMode } from "../page/erase";
 import * as Y from "yjs";
@@ -19,7 +20,8 @@ import { PhotoPanel } from "../page/PhotoPanel";
 import { photoBase } from "../page/photos";
 import { usePhotoPicker } from "../page/usePhotoPicker";
 import { createTextBoxAt, removeLeftoverEmptyBoxes } from "../page/textbox";
-import { primeKeyboard } from "../page/keyboardProxy";
+import { primeKeyboard, releaseKeyboard } from "../page/keyboardProxy";
+import type { Point } from "../page/geometry";
 import { isPageBlank, updateTextBox } from "../page/doc";
 import { fontOf } from "../page/fonts";
 import { LayerPanel } from "../page/LayerPanel";
@@ -503,7 +505,7 @@ export function NotePage({ initial }: Props) {
           rolled.action,
           "rolled",
         );
-      else show(lostText(lostEdits.current.count), undefined, "lost");
+      else show(lostText(), undefined, "lost");
     },
     [show, kept],
   );
@@ -717,23 +719,40 @@ export function NotePage({ initial }: Props) {
     [doc, editingBoxId, origin],
   );
 
-  const textTool = useMemo<PointerTool>(
-    () => ({
+  const textTool = useMemo<PointerTool>(() => {
+    const make = (p: Point) => {
+      const id = createTextBoxAt(
+        doc,
+        p,
+        { color: ink, author: note.me.nickname, font },
+        origin,
+      );
+      setFocusId(id);
+    };
+    // 손가락은 뗄 때 만든다: 둘째 손가락이 닿아 화면 옮기기·확대가 되면 상자 없이 거둔다(#365)
+    let pressed: Point | null = null;
+    return {
       down(p, e) {
         // 휴대폰 키보드는 탭 처리 중에만 띄울 수 있다(앱 안 브라우저). 편집기는 다시 그린 뒤에 포커스를 받는다.
         if (e.pointerType !== "mouse") primeKeyboard(e.clientX, e.clientY);
-        const id = createTextBoxAt(
-          doc,
-          p,
-          { color: ink, author: note.me.nickname, font },
-          origin,
-        );
-        setFocusId(id);
+        if (e.pointerType === "touch") pressed = p;
+        else make(p);
         return true;
       },
-    }),
-    [doc, ink, note.me.nickname, origin, font],
-  );
+      up(_p, e) {
+        const p = pressed;
+        pressed = null;
+        if (!p) return;
+        if (e.type === "pointercancel") releaseKeyboard();
+        else make(p);
+      },
+      cancel() {
+        if (!pressed) return;
+        pressed = null;
+        releaseKeyboard();
+      },
+    };
+  }, [doc, ink, note.me.nickname, origin, font]);
 
   // 건의와 함께 보내는 화면 상태. 펜 전용 모드(손 버튼)·화면 고정처럼 켜 둔 줄 모르는 설정 때문에 '안 된다'는 건의를 가려내려고.
   const layerNow = layers.find((l) => l.id === currentLayer);
@@ -864,7 +883,9 @@ export function NotePage({ initial }: Props) {
         if (archived) saidKey = res.page.key;
         show(
           `새 페이지가 열리는 시각을 ${String(res.sealHour).padStart(2, "0")}:00로 바꿨어요` +
-            (archived ? archivedNote(doc, wasSynced) : ""),
+            (archived
+              ? archivedNote(doc, wasSynced)
+              : `. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`),
         );
       } catch {
         show("시각을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -872,7 +893,7 @@ export function NotePage({ initial }: Props) {
         releaseRolledNotice(saidKey);
       }
     },
-    [note.id, note.page.key, doc, synced, show, holdRolledNotice],
+    [note.id, note.page.key, doc, synced, show, holdRolledNotice, clockOffset],
   );
   const changeLimit = useCallback(
     async (memberLimit: number | null) => {

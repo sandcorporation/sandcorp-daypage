@@ -6,6 +6,7 @@ import { SealHourControl, sealHourLabel } from './SealHourControl'
 const OPENED_AT = '2026-10-15T00:00:00+09:00'
 const NOW = new Date('2026-10-15T15:00:00+09:00')
 const WARNING = /저장하면 지금 페이지가 바로 기록에 보관돼요/
+const LATER = /저장하면 지금 페이지는 .*에 보관돼요/
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
@@ -98,6 +99,31 @@ test('저장하면 지금 장이 바로 보관되는 시각을 고르면 저장 
   expect(screen.queryByText(WARNING)).not.toBeInTheDocument()
   pick(0) // 바꾸지 않으면 저장할 것이 없다
   expect(screen.queryByText(WARNING)).not.toBeInTheDocument()
+})
+
+test('바로 보관되지 않으면 저장 뒤 언제 보관되는지 보여 준다(#366)', async () => {
+  renderControl()
+  await userEvent.click(trigger())
+  expect(screen.getByRole('dialog')).toHaveTextContent('지금 페이지는 00:00에 열렸어요')
+  expect(screen.queryByText(LATER)).not.toBeInTheDocument()
+  pick(16)
+  expect(screen.getByRole('status')).toHaveTextContent('저장하면 지금 페이지는 오늘 16:00에 보관돼요.')
+  pick(12)
+  expect(screen.queryByText(LATER)).not.toBeInTheDocument()
+  expect(screen.getByText(WARNING)).toBeInTheDocument()
+})
+
+test('열린 뒤 아직 오지 않은 시각은 오늘 지났어도 다음 날 보관된다(#366)', async () => {
+  // 20:30에 연 페이지를 22:06에 20시로: 오늘 20:00은 열리기 전이라 내일 20:00
+  vi.setSystemTime(new Date('2026-10-15T22:06:00+09:00'))
+  render(
+    <SealHourControl sealHour={0} openedAt="2026-10-15T20:30:00+09:00" clockOffset={0} editable onChange={vi.fn()} />,
+  )
+  await userEvent.click(trigger())
+  pick(20)
+  expect(screen.getByRole('status')).toHaveTextContent('저장하면 지금 페이지는 내일 20:00에 보관돼요.')
+  pick(21)
+  expect(screen.getByText(WARNING)).toBeInTheDocument()
 })
 
 test('경고는 서버 시계로 판단한다', async () => {

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useDismiss } from '../components/useDismiss'
-import { sealsImmediately } from './time'
+import { dueAfterOpen, formatClock, formatUpcoming, sealsImmediately } from './time'
 
 type Props = {
   /** 봉인 시각(KST 0~23시) */
@@ -45,6 +45,9 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
 
   const archivesAt = (at: number) => draft !== sealHour && sealsImmediately(openedAt, draft, at + clockOffset)
   const warns = archivesAt(now)
+  // 바로 보관되지 않으면 저장 뒤 언제 보관되는지(서버 시각으로 본 오늘·내일)
+  const later =
+    draft !== sealHour && !warns ? formatUpcoming(dueAfterOpen(openedAt, draft), now + clockOffset) : null
 
   const toggle = () => {
     if (!open) {
@@ -116,11 +119,12 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
             </select>
           </label>
           <p className="member-help">
-            매일 이 시각에 새 페이지가 열리고, 쓰던 페이지는 기록에 보관돼요. 바꾸면 지금 페이지는 다음에 오는 그
-            시각에 보관되고, 그 시각이 이미 지났으면 바로 보관돼요.
+            매일 이 시각에 새 페이지가 열리고, 쓰던 페이지는 기록에 보관돼요. 지금 페이지는 {formatClock(openedAt)}에
+            열렸어요. 그 뒤로 고른 시각이 이미 지났으면 바로 보관되고, 아니면 다음에 오는 그 시각에 보관돼요.
           </p>
-          <p id={warningId} className="member-warning" role="status">
+          <p id={warningId} className={warns ? 'member-outcome member-warning' : 'member-outcome'} role="status">
             {warns && '저장하면 지금 페이지가 바로 기록에 보관돼요. 되돌릴 수 없어요.'}
+            {later && `저장하면 지금 페이지는 ${later}에 보관돼요.`}
           </p>
           <button
             type="button"
