@@ -111,6 +111,22 @@ export function editingAfterPress(on: PressOn, via: PressVia): 'keep' | 'leave' 
 }
 
 /**
+ * 서식 막대가 닫힌 까닭(#336): Esc, 손잡이를 다시 누름, 도구를 바꿈(글씨·선택 밖으로), 초점이 상자 밖으로 나감, 상자가 지워짐, 장이 바뀜.
+ */
+export type BarClose = 'escape' | 'grip' | 'tool' | 'outside' | 'box-removed' | 'page-replaced'
+
+/**
+ * 막대가 닫힌 뒤 그 상자 편집을 이어 가나(keep: 초점을 편집기로 돌린다), 마치나(leave: 편집 중 모양을 지운다).
+ * 막대가 통째로 내려가면 막대의 focusout도 편집기의 blur도 오지 않으므로 닫는 쪽이 이 결과를 적용한다.
+ * 어느 쪽이든 「편집 중으로 보이는데 초점이 body에 있어 키가 단축키로 가는」 상태는 없다.
+ */
+export function editingAfterBarClose(why: BarClose, via: PressVia): 'keep' | 'leave' {
+  if (why === 'escape') return 'keep'
+  if (why === 'grip') return editingAfterPress('grip', via)
+  return 'leave'
+}
+
+/**
  * 손잡이로 막대를 열 때 편집기에 둘 선택(#318). 편집기에 초점이 남아 있으면(마우스로 손잡이를 누르면 남는다) 지금 선택,
  * 편집기에서 곧장 손잡이로 왔으면 남긴 선택(keptRange로 지금 글에 옮긴 것, 글 밖이면 자른다), 그 밖에는 글 끝 커서.
  * 서식이 걸릴 범위는 이 선택으로 정해진다(formatScope): 고른 범위면 그 범위, 접힌 커서면 상자 글 전체.
