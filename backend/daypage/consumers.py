@@ -87,6 +87,11 @@ def daypage_message(kind: int, payload: dict) -> bytes:
 # 연결마다 보내기를 기다릴 수 있는 메시지 수. 넘치면 커서는 버리고, 편집이 넘치면 연결을 끊는다.
 OUTBOX_LIMIT = 512
 
+# 서버에서 올라와 시각을 찍었지만 아직 처리하지 않은 메시지 수(연결마다). 차면 다음 프레임을 읽지 않는다(#347).
+INBOX_LIMIT = 256
+# 받은 프레임에 붙이는 도착 시각(clock.now)의 키
+ARRIVED = "daypage.arrived"
+
 # 이만큼(초) 보낼 것이 없으면 빈 awareness를 보낸다. y-websocket 클라이언트는 30초 동안 아무것도 받지 못하면
 # 연결이 죽었다고 보고 끊었다 다시 붙는다(혼자 있는 노트에서 33초마다 다시 접속하던 원인).
 KEEPALIVE_EVERY = 10
@@ -448,10 +453,34 @@ class PageConsumer(AsyncWebsocketConsumer):
     async def __call__(self, scope, receive, send) -> None:
         """연결 처리. 어떻게 끝나든(예상 못 한 오류 포함) 정리(disconnect)를 한 번은 한다.
         Channels는 처리 중 오류로 끝나면 disconnect를 부르지 않아, 하트비트·방·보낼 편집이 프로세스에 남아
-        메모리가 새고 떠난 사람이 접속 중으로 세어졌다."""
+        메모리가 새고 떠난 사람이 접속 중으로 세어졌다.
+
+        받은 시각은 프레임이 서버에서 올라온 때다(#347). Channels는 앞 메시지 처리가 끝나야 다음 프레임을 꺼내므로,
+        권한 재확인·앞 메시지·장부 잠금을 기다리는 동안 뒤 편집의 받은 시각이 늦춰져 봉인 직전 편집이 「늦음」으로 갈렸다.
+        프레임은 따로 읽어 시각을 붙여 두고, 처리는 지금처럼 Channels가 받은 차례대로(채널 레이어 알림과 섞여) 한다."""
+        inbox: asyncio.Queue = asyncio.Queue(INBOX_LIMIT)
+
+        async def pump() -> None:
+            try:
+                while True:
+                    message = await receive()
+                    if message.get("type") == "websocket.receive":
+                        message = {**message, ARRIVED: clock.now()}
+                    await inbox.put(message)
+            except Exception as e:  # 받는 쪽에서 다시 일으킨다(Channels가 직접 받았을 때와 같다)
+                await inbox.put(e)
+
+        async def stamped():
+            item = await inbox.get()
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        pumping = asyncio.create_task(pump())
         try:
-            await super().__call__(scope, receive, send)
+            await super().__call__(scope, stamped, send)
         finally:
+            pumping.cancel()
             if hasattr(self, "outbox") and not getattr(self, "cleaned_up", False):
                 try:
                     await asyncio.shield(self.disconnect(None))
@@ -507,7 +536,11 @@ class PageConsumer(AsyncWebsocketConsumer):
 
     # ── 받기 ───────────────────────────────────────────────────
 
-    async def receive(self, text_data=None, bytes_data=None) -> None:
+    async def websocket_receive(self, message) -> None:
+        if message.get("bytes") is not None:
+            await self.receive(bytes_data=message["bytes"], arrived=message.get(ARRIVED))
+
+    async def receive(self, text_data=None, bytes_data=None, arrived: dt.datetime | None = None) -> None:
         if not bytes_data:
             return
         kind = bytes_data[0]
@@ -523,11 +556,11 @@ class PageConsumer(AsyncWebsocketConsumer):
         if not await self._still_allowed():
             return  # 내보냄·정지·닫힘: 이 메시지는 저장하지도 퍼뜨리지도 않는다
         if kind == YMessageType.SYNC:
-            await self._receive_sync(bytes_data)
+            await self._receive_sync(bytes_data, arrived or clock.now())
         elif kind == YMessageType.AWARENESS:
             await self.receive_awareness(bytes_data)
 
-    async def _receive_sync(self, data: bytes) -> None:
+    async def _receive_sync(self, data: bytes, received_at: dt.datetime) -> None:
         sync_type = data[1]
         if sync_type == YSyncMessageType.SYNC_STEP1:
             # 답(step2)은 방이 지금까지 받은 편집이 모두 커밋된 뒤에 나간다. 클라이언트는 이 답을 「앞서 보낸 내 편집이
@@ -538,8 +571,7 @@ class PageConsumer(AsyncWebsocketConsumer):
         update = read_message(data[2:])
         if not update or update == EMPTY_UPDATE:
             return
-        # 봉인 경계는 받은 시각으로 바로 판정한다(DB를 기다리지 않는다).
-        received_at = clock.now()
+        # 봉인 경계는 받은 시각(프레임이 올라온 때)으로 바로 판정한다(DB를 기다리지 않는다).
         if self.room.sealed or boundary.past_due(received_at, self.due_at):
             await self._carry_late(update, received_at)
             return
