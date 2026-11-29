@@ -153,7 +153,7 @@ const SCREEN_ORDER: [number, number][] = [
 ]
 
 /** 상자 네 쪽의 손잡이 자리(장 px, 상자 왼쪽 위 기준)와 그 쪽에 장 칸이 있는지. 화면 방향 차례로 늘어놓는다 */
-function gripCandidates(box: PageBox, scale: number, page: { width: number; height: number }, view: ViewTransform) {
+function gripCandidates(box: PageBox, scale: number, page: { width: number; height: number }, view: ViewTransform, clearRight = 0) {
   const w = GRIP.width / scale
   const h = GRIP.height / scale
   const gap = GRIP_GAP / scale
@@ -165,7 +165,8 @@ function gripCandidates(box: PageBox, scale: number, page: { width: number; heig
     left: { room: box.x * scale >= GRIP_LEFT_ROOM, x: -w, y: dy(-gap) },
     under: { room: box.y + box.height + gap + h <= page.height, x: dx(-gap), y: box.height + gap },
     above: { room: box.y - gap - h >= 0, x: dx(-gap), y: -gap - h },
-    right: { room: box.x + box.width + w <= page.width, x: box.width, y: dy(-gap) },
+    // 오른쪽: 상자 밖으로 나온 폭 손잡이 몸(clearRight, boxHandleLayout) 너머에 선다(#349)
+    right: { room: box.x + box.width + clearRight + w <= page.width, x: box.width + clearRight, y: dy(-gap) },
   }
   // 장 방향 → 화면 방향(보기 회전·거울의 선형 부분)
   const [a, b, c, d] = viewMatrix(view, 1, 1)
@@ -184,6 +185,7 @@ function gripCandidates(box: PageBox, scale: number, page: { width: number; heig
  * 쪽은 화면 방향으로 고른다(보기를 돌리거나 뒤집어도): 상자 왼쪽 → 왼쪽 칸이 없으면 상자 아래 바깥(#301) →
  * 아래도 장 끝이면 상자 위 바깥 → 상자 오른쪽 → 어디도 안 되면 상자 안. 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
  * hidden에 든 쪽(화면에서 가리거나 잘리는 쪽, hiddenGripSides)은 다른 쪽에 칸이 있으면 건너뛴다.
+ * clearRight: 상자 오른쪽 밖으로 비워 둘 거리(장 px, 폭 손잡이 몸). 자리는 boxHandleLayout이 폭 손잡이와 함께 정한다.
  */
 export function placeGrip(
   box: PageBox,
@@ -191,8 +193,9 @@ export function placeGrip(
   page: { width: number; height: number },
   view: ViewTransform = VIEW_IDENTITY,
   hidden: readonly GripSide[] = [],
+  clearRight = 0,
 ): Placed {
-  const { ordered, inside } = gripCandidates(box, scale, page, view)
+  const { ordered, inside } = gripCandidates(box, scale, page, view, clearRight)
   const roomy = ordered.filter((s) => s.room)
   const pick = roomy.find((s) => !hidden.includes(s.side)) ?? roomy[0] ?? inside
   return { side: pick.side, x: pick.x, y: pick.y }
@@ -221,8 +224,15 @@ export function insideArea(r: Rect, area: Pick<GripArea, 'bounds' | 'covers'>, s
 }
 
 /** 손잡이를 두면 화면에서 가리거나 잘리는 쪽 */
-export function hiddenGripSides(box: PageBox, scale: number, page: { width: number; height: number }, view: ViewTransform, area: GripArea): GripSide[] {
-  const { ordered, w, h } = gripCandidates(box, scale, page, view)
+export function hiddenGripSides(
+  box: PageBox,
+  scale: number,
+  page: { width: number; height: number },
+  view: ViewTransform,
+  area: GripArea,
+  clearRight = 0,
+): GripSide[] {
+  const { ordered, w, h } = gripCandidates(box, scale, page, view, clearRight)
   return ordered
     .filter((s) => !insideArea(pageRectOnScreen(view, { x: box.x + s.x, y: box.y + s.y, width: w, height: h }, scale, area.frame), area))
     .map((s) => s.side)

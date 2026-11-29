@@ -5,9 +5,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CS
 import * as Y from 'yjs'
 import { readTextBox, textBoxContent, textboxesMap, updateTextBox, type TextBox } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { GRIP, hiddenGripSides, placeGrip, type GripSide } from './formatBarPlacement'
+import { hiddenGripSides, type GripSide } from './formatBarPlacement'
 import { usePageViewTransform } from './viewContext'
-import { boxHandles, widthHitArea, type HitArea } from './boxHandles'
+import { boxHandleLayout, boxHandles, type HitArea } from './boxHandles'
 import { useMediaQuery } from '../components/useIsPhone'
 import { pageDeltaOf } from './viewTransform'
 import { floatingCovers, visibleBounds } from './visibleArea'
@@ -398,8 +398,28 @@ function TextBoxView({
   const view = usePageViewTransform()
   // 손잡이는 장 네 귀퉁이·네 변 어디의 상자에서도 장 안에 둔다(장 밖은 잘린다, #301·#306).
   // 쪽은 화면 방향으로 고르고(보기를 돌려도 화면 왼쪽부터), 쓰는 상자는 화면에서 가리는 쪽(머리글·도구 막대·칩·보기 칸, 지면 칸 밖)을 건너뛴다(#308).
+  // 폭 손잡이(몸·넓힌 누르는 영역)와 ⠿는 서로와 옆 상자 글을 덮지 않는다(#342·#349, boxHandleLayout). 옆 상자 자리는 손잡이가 살아 있을 때 잰다:
+  // 늘 보이는 상자는 그릴 때마다, 마우스를 올려야 보이는 상자는 올릴 때.
+  const [neighbors, setNeighbors] = useState<HitArea[]>(NO_RECTS)
+  const measureNeighbors = useCallback(() => {
+    const el = rootRef.current
+    if (!el) return
+    const next = otherBoxRects(el)
+    setNeighbors((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+  }, [])
+  useEffect(() => {
+    if (handles === 'shown') measureNeighbors()
+  })
   const [gripHidden, setGripHidden] = useState<GripSide[]>([])
-  const grip = placeGrip({ x, y, width, height: boxHeight }, scale, PAGE, view, focused ? gripHidden : NO_SIDES)
+  const layout = boxHandleLayout({
+    box: { x, y, width, height: boxHeight },
+    scale,
+    page: PAGE,
+    view,
+    hidden: focused ? gripHidden : NO_SIDES,
+    neighbors: neighbors.map((r) => ({ ...r, left: r.left - x, top: r.top - y })),
+  })
+  const { grip, body: widthBody, hit: widthHit, clearRight } = layout
   const measureGrip = focused && interactive
   useEffect(() => {
     if (!measureGrip) return
@@ -411,7 +431,7 @@ function TextBoxView({
       if (!el || !frame) return
       const f = frame.getBoundingClientRect()
       const area = { frame: { left: f.left, top: f.top }, bounds: visibleBounds(el, 0), covers: floatingCovers() }
-      const hidden = hiddenGripSides({ x, y, width, height: boxHeight }, scale, PAGE, view, area)
+      const hidden = hiddenGripSides({ x, y, width, height: boxHeight }, scale, PAGE, view, area, clearRight)
       setGripHidden((prev) => (prev.join() === hidden.join() ? prev : hidden))
     }
     const onMove = () => {
@@ -425,23 +445,7 @@ function TextBoxView({
       window.removeEventListener('scroll', onMove, { capture: true })
       window.removeEventListener('resize', onMove)
     }
-  }, [measureGrip, x, y, width, boxHeight, scale, view])
-  // 폭 손잡이의 넓힌 누르는 영역은 ⠿와 옆 상자 글을 덮지 않는다(#342). 옆 상자 자리는 손잡이가 살아 있을 때 잰다:
-  // 늘 보이는 상자는 그릴 때마다, 마우스를 올려야 보이는 상자는 올릴 때.
-  const [neighbors, setNeighbors] = useState<HitArea[]>(NO_RECTS)
-  const measureNeighbors = useCallback(() => {
-    const el = rootRef.current
-    if (!el) return
-    const next = otherBoxRects(el)
-    setNeighbors((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
-  }, [])
-  useEffect(() => {
-    if (handles === 'shown') measureNeighbors()
-  })
-  const widthHit = widthHitArea({ width, height: boxHeight }, scale, [
-    { left: grip.x, top: grip.y, width: GRIP.width / scale, height: GRIP.height / scale },
-    ...neighbors.map((r) => ({ ...r, left: r.left - x, top: r.top - y })),
-  ])
+  }, [measureGrip, x, y, width, boxHeight, scale, view, clearRight])
   // 아무도 쓰지 않는 빈 상자는 보이지 않게 둔다(나갔다 들어와 남은 상자 등).
   // 포커스는 받을 수 있어야 하므로 visibility 대신 투명도로 숨긴다.
   const empty = useEditorState({ editor, selector: ({ editor: e }) => e?.isEmpty ?? false })
@@ -622,6 +626,8 @@ function TextBoxView({
           data-page-ui=""
           style={
             {
+              left: widthBody.left,
+              top: widthBody.top,
               transform: `scale(${1 / scale})`,
               '--hit-left': `${widthHit.left}px`,
               '--hit-top': `${widthHit.top}px`,
