@@ -98,14 +98,14 @@ test('#347·#334·#328 셋이 0.05초마다 쓰는 중 바로 봉인: 사라진 
     clearInterval(timer)
 
     // 봉인 직후에는 늦게 받은 편집이 몇 번에 걸쳐 합쳐진다: 보낸 획이 모두 어느 한 장에 들 때까지 기다린다
-    let before: Awaited<ReturnType<typeof sealedPage>> = null
+    let before: Awaited<ReturnType<typeof sealedPage>> | null = null
     let after: Awaited<ReturnType<typeof todayPage>> | null = null
     await expect
       .poll(
         async () => {
           before = await sealedPage(request, noteId)
           after = await todayPage(request, noteId)
-          return (before?.strokes.length ?? 0) + after.strokes.length
+          return before.strokes.length + after.strokes.length
         },
         { timeout: 1_500, intervals: [50, 100] },
       )
@@ -145,7 +145,7 @@ test('#343·#325 A에 쓰다 B의 폭 손잡이를 누른 직후 바로 봉인: 
   await swapped(page)
   await expectCleanNewPage(page)
   await page.keyboard.type('Z')
-  const old = (await sealedPage(page.context().request, noteIdOf(page)))!
+  const old = await sealedPage(page.context().request, noteIdOf(page))
   expect(old.boxes.map((x) => x.text).sort()).toEqual(['bbb', 'helloabc'])
   expect((await todayPage(page.context().request, noteIdOf(page))).boxes).toEqual([])
 })
@@ -168,7 +168,7 @@ test('#358 고른 낱말에 Ctrl+B 직후 바로 봉인: 앞 장에 굵게(아�
   await swapped(page)
   await expectCleanNewPage(page)
   await page.keyboard.type('Z')
-  const old = (await sealedPage(page.context().request, noteIdOf(page)))!
+  const old = await sealedPage(page.context().request, noteIdOf(page))
   expect(old.boxes).toHaveLength(1)
   if (!/<bold>world<\/bold>/.test(old.boxes[0].html)) await expect(page.locator('.toast')).toHaveText(LOST)
   expect(old.boxes[0].text).toBe('hello world')
@@ -211,7 +211,7 @@ test('#318·#336 고른 범위로 서식 막대를 연 채 바로 봉인: 막대
   await expect(page.getByRole('button', { name: '글자 색 주황' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('textbox', { name: '글 상자' }).locator('span[style*="color"]')).toHaveText('fresh')
-  expect((await sealedPage(page.context().request, noteIdOf(page)))!.boxes.map((x) => x.text)).toEqual(['hello world'])
+  expect((await sealedPage(page.context().request, noteIdOf(page))).boxes.map((x) => x.text)).toEqual(['hello world'])
 })
 
 // #309·#316 × 봉인: 굵게 한 상자를 두고 바로 봉인 → 새 장에서 상자를 만들어 쓰고 편집기 안 Ctrl+Z·Shift+Ctrl+Z를 여러 번.
@@ -239,7 +239,7 @@ test('#309·#316 굵게 한 뒤 바로 봉인하고 새 장에서 Ctrl+Z·Shift+
   for (let i = 0; i < 7; i++) await page.keyboard.press('Control+z')
   for (let i = 0; i < 7; i++) await page.keyboard.press('Shift+Control+z')
   await expect(page.locator('.textbox', { hasText: 'hello' })).toHaveCount(0)
-  const old = (await sealedPage(page.context().request, noteIdOf(page)))!
+  const old = await sealedPage(page.context().request, noteIdOf(page))
   expect(old.boxes.map((x) => x.html)).toEqual([expect.stringMatching(/^<paragraph><bold>hello( more)?<\/bold>( more)?<\/paragraph>$/)])
   expect(old.boxes[0].text).toBe('hello more')
   expect((await todayPage(page.context().request, noteIdOf(page))).boxes.map((x) => x.text).join('')).not.toContain('hello')
@@ -276,7 +276,7 @@ for (const handle of ['폭 손잡이', '⠿'] as const) {
     await page.mouse.move(h.x + h.width / 2 - 60, h.y + h.height / 2 + (handle === '⠿' ? 60 : 0), { steps: 2 })
     await page.mouse.up()
     await expectCleanNewPage(page)
-    const old = (await sealedPage(page.context().request, noteIdOf(page)))!
+    const old = await sealedPage(page.context().request, noteIdOf(page))
     expect(old.boxes).toEqual([{ ...before }])
     expect((await todayPage(page.context().request, noteIdOf(page))).boxes).toEqual([])
     expect(errors).toEqual([])

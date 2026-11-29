@@ -465,10 +465,15 @@ export async function todayPage(request: APIRequestContext, noteId: string): Pro
   return readPage(await res.body())
 }
 
-/** 이 노트에서 마지막으로 봉인한 장(빈 장이면 기록에 없어 null). 봉인 직후에는 늦게 받은 편집이 더 합쳐질 수 있어 부를 때마다 새로 읽는다 */
-export async function sealedPage(request: APIRequestContext, noteId: string): Promise<PageDoc | null> {
-  const list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]
-  if (!list.length) return null
+/**
+ * 이 노트에서 마지막으로 봉인한 장. 화면은 교체 알림으로 먼저 바뀌어 그때 봉인한 장이 아직 기록에 없을 수 있다: 기록에 오를 때까지 기다린다.
+ * 봉인 직후에는 늦게 받은 편집이 더 합쳐질 수 있어 부를 때마다 새로 읽는다.
+ */
+export async function sealedPage(request: APIRequestContext, noteId: string): Promise<PageDoc> {
+  let list: { key: string }[] = []
+  await expect
+    .poll(async () => (list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]).length, { timeout: 1_000, intervals: [20, 50, 100] })
+    .toBeGreaterThan(0)
   const res = await request.get(`/api/notes/${noteId}/pages/${list[list.length - 1].key}`)
   expect(res.ok(), `GET sealed page → ${res.status()}`).toBe(true)
   return readPage(await res.body())
