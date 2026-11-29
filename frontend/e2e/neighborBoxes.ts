@@ -185,8 +185,9 @@ export async function expectPageEdgeHandleResizes(page: Page, saved: Awaited<Ret
  * 가운데 상자 오른쪽에 옆 상자가 맞붙으면 가운데 상자의 폭 손잡이 몸이 상자 오른쪽 가장자리 근처에 서고(왼쪽 바깥으로 가지 않는다), 끌면 폭이 바뀐다.
  * 옆 상자를 먼저, 그 왼쪽에 기본 폭(장 360px)만큼 떨어뜨려 위·가운데·아래 상자를 차례로 만든다(쓰는 상자 위에 서는 서식 막대를 누르지 않게 위에서부터).
  * stackedRow는 그 배치를 만들고 정말 그렇게 섰는지 본 뒤 가운데 상자를 쓰는 중으로 둔다(#376과 함께 쓴다).
+ * shift: 위·아래 상자를 가운데 상자보다 이만큼(화면 px) 왼쪽에서 시작한다(#384).
  */
-async function stackedRow(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+async function stackedRow(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press, shift = 0) {
   await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
   const frame = (await page.locator('.page-frame').boundingBox())!
   const view = (await page.locator('.page-viewport').boundingBox())!
@@ -215,23 +216,23 @@ async function stackedRow(page: Page, saved: Awaited<ReturnType<typeof openNote>
     await press.tap({ x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 })
     await expect(side.locator('.textbox-editor')).toBeFocused()
   }
-  const up = await make({ x, y: y - line }, 'up')
+  const up = await make({ x: x - shift, y: y - line }, 'up')
   await onSide()
   const a = await make({ x, y }, 'mid')
   await onSide()
-  const down = await make({ x, y: y + line }, 'down')
+  const down = await make({ x: x - shift, y: y + line }, 'down')
   const upb = (await up.boundingBox())!
   const dnb = (await down.boundingBox())!
   const ab = (await a.boundingBox())!
-  // 정말 줄마다 섰다: 위·아래 상자가 가운데 상자와 같은 왼쪽에서 세로로 몇 px 겹치고, 옆 상자는 가운데 상자 오른쪽에 맞붙었다
+  // 정말 줄마다 섰다: 위·아래 상자가 가운데 상자보다 shift만큼 왼쪽에서 시작해 세로로 몇 px 겹치고, 옆 상자는 가운데 상자 오른쪽에 맞붙었다
   for (const [hi, lo] of [
     [upb, ab],
     [ab, dnb],
   ]) {
     expect(hi.y + hi.height - lo.y).toBeGreaterThan(0.5)
     expect(hi.y + hi.height - lo.y).toBeLessThan(12)
-    expect(Math.abs(hi.x - lo.x)).toBeLessThanOrEqual(0.5)
   }
+  for (const o of [upb, dnb]) expect(Math.abs(ab.x - shift - o.x)).toBeLessThanOrEqual(0.5)
   expect(sb.x - (ab.x + ab.width)).toBeGreaterThanOrEqual(-0.5)
   expect(sb.x - (ab.x + ab.width)).toBeLessThanOrEqual(8)
   await press.tap({ x: ab.x + ab.width / 2, y: ab.y + ab.height / 2 })
@@ -280,6 +281,32 @@ export async function expectStackedRowGripOutside(page: Page, saved: Awaited<Ret
   }
   // 아래 상자 글 앞쪽(첫 글자)을 누르면 그 상자에 쓴다
   await press.tap({ x: dnb.x + 10, y: dnb.y + dnb.height / 2 })
+  await expect(down.locator('.textbox-editor')).toBeFocused()
+  await page.keyboard.insertText('Q')
+  await expect(down.locator('.textbox-editor')).toContainText('Q')
+  expect(saved.boxes()).toHaveLength(4)
+}
+
+/**
+ * #384 50%·위·아래 줄 상자가 가운데 상자보다 40px 왼쪽에서 시작 + 옆 상자: ⠿ 바깥 자리(왼쪽·아래·위·오른쪽)가 다 막혀 상자 안에 선다.
+ * ⠿는 화면에서 36px로 고정이라 상자(18px)보다 높아 상자 밖으로 넘쳐 아래 상자 글을 덮었다.
+ * 상자 안의 ⠿는 위·아래·옆 상자와 겹치지 않고, 옛 ⠿가 덮던 아래 상자 글 자리를 누르면 그 상자에 쓴다.
+ */
+export async function expectStackedRowGripInside(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
+  const { a, ab, down, upb, dnb, sb } = await stackedRow(page, saved, press, 40)
+  const grip = a.getByRole('button', { name: /글 상자 옮기기/ })
+  await expect(grip).toBeVisible()
+  await expect(grip).toHaveAttribute('data-side', 'inside')
+  const g = (await grip.boundingBox())!
+  // 테두리(2px)는 견주지 않는다: 맞붙은 상자들의 바깥 테두리는 ⠿와 맞닿을 수 있다
+  const inner = (r: { x: number; y: number; width: number; height: number }) => ({ x: r.x + 2, y: r.y + 2, width: r.width - 4, height: r.height - 4 })
+  for (const o of [upb, dnb, sb].map(inner)) {
+    const ox = Math.min(g.x + g.width, o.x + o.width) - Math.max(g.x, o.x)
+    const oy = Math.min(g.y + g.height, o.y + o.height) - Math.max(g.y, o.y)
+    expect(ox <= 0.5 || oy <= 0.5).toBe(true)
+  }
+  // 옛 ⠿(가운데 상자 왼쪽 위에서 화면 24×36)가 덮던 아래 상자 글 자리를 누르면 그 상자에 쓴다
+  await press.tap({ x: ab.x + 12, y: Math.max(dnb.y + dnb.height / 2, ab.y + ab.height + 1) })
   await expect(down.locator('.textbox-editor')).toBeFocused()
   await page.keyboard.insertText('Q')
   await expect(down.locator('.textbox-editor')).toContainText('Q')
