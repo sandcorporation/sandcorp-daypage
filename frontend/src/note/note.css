@@ -493,6 +493,21 @@
     opacity 120ms ease 400ms,
     visibility 0s linear 520ms;
 }
+/* 누르는 영역(#337): 보이는 손잡이는 12×30이지만 손가락으로 잡게 44px 안팎으로 넓힌다. 글과 겹치지 않게 상자 오른쪽 가장자리(손잡이 왼쪽 4px)부터
+   바깥으로만 넓힌다. 손잡이가 보일 때만 살아 있다(숨기는 늦춤 동안에도 아래를 막지 않는다). */
+.textbox-handle::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: -9px;
+  width: 36px;
+  height: 44px;
+  pointer-events: none;
+}
+/* 누르는 동안 채운다. :active 모양이 있어야 Chromium 터치 대상 보정이 손잡이를 누를 곳으로 보고 곁의 글(contenteditable)로 옮기지 않는다(#337). */
+.textbox-handle:active {
+  background: currentColor;
+}
 /* 언제 보이나는 boxHandles(#326): 고른 상자는 handles-shown, 마우스로 올릴 수 있는 나머지는 handles-hover */
 .textbox.handles-shown .textbox-handle,
 .textbox.handles-hover:hover .textbox-handle,
@@ -501,6 +516,10 @@
   opacity: 1;
   visibility: visible;
   transition-delay: 0s;
+}
+.textbox.handles-shown .textbox-handle::before,
+.textbox.handles-hover:hover .textbox-handle::before {
+  pointer-events: auto;
 }
 .textbox-editing {
   /* 글을 가리지 않게 상자 오른쪽 바깥(폭 손잡이 너머)에 둔다 */
