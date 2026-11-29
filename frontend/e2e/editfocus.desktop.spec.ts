@@ -66,6 +66,49 @@ test.describe('#325 1280 마우스', () => {
   })
 })
 
+test.describe('#336 1280 키보드', () => {
+  test.use({ viewport: { width: 1280, height: 800 } })
+
+  test('#336 1280 키보드로 연 서식 막대에서 「e x r」은 단축키로 가지 않고, Esc 뒤 친 글은 상자에 들어간다', async ({ page }) => {
+    const saved = await openNote(page)
+    const frame = (await page.locator('.page-frame').boundingBox())!
+    await page.keyboard.press('t')
+    await page.mouse.click(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
+    await page.keyboard.insertText('hello')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+    await page.keyboard.press('Shift+Tab')
+    await expect(page.getByRole('button', { name: /글 상자 옮기기/ })).toBeFocused()
+    await page.keyboard.press('Enter')
+    const bar = page.locator('.format-bar')
+    await expect(bar).toBeVisible()
+    await expect(bar.getByRole('button', { name: '굵게' })).toBeFocused()
+    // 막대는 글 상자 편집 중의 일부: 도구(E)·보기 돌리기(R)·집중(F)이 돌지 않는다
+    await page.keyboard.press('e')
+    await page.keyboard.press('x')
+    await page.keyboard.press('r')
+    await page.keyboard.press('f')
+    await expect(page.getByRole('button', { name: /^글씨/ }).first()).toHaveAttribute('aria-pressed', 'true')
+    await expect(bar).toBeVisible()
+    await expect(page.locator('.textbox.is-focused')).toHaveCount(1)
+    await expect(page.locator('.rotate-control')).not.toHaveAttribute('data-changed')
+    // Esc로 닫으면 초점은 편집기로 가고 친 글은 그 상자로 간다
+    await page.keyboard.press('Escape')
+    await expect(bar).toHaveCount(0)
+    await expectStillWriting(page)
+    await page.keyboard.press('End')
+    await page.keyboard.type('xr')
+    await expect(editor(page)).toHaveText('helloxr')
+    // 다시 막대를 열고 도구를 바꾸면 막대와 편집 중 모양이 함께 사라진다
+    await page.keyboard.press('Shift+Tab')
+    await page.keyboard.press('Enter')
+    await expect(bar).toBeVisible()
+    await page.getByRole('button', { name: /^펜/ }).first().click()
+    await expect(bar).toHaveCount(0)
+    await expect(page.locator('.textbox.is-focused')).toHaveCount(0)
+    await page.screenshot({ path: 'test-results/shots-336/after-tool-change-1280.png' })
+  })
+})
+
 test.describe('#325 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 

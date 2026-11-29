@@ -15,7 +15,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
 import { CharCounter } from './CharCounter'
 import { FormatBar } from './FormatBar'
-import { editingAfterPress, keptAfterFocus, keptRange, selectionOnOpen, type FocusTo, type Kept, type PressOn, type PressVia } from './formatScope'
+import { editingAfterBarClose, editingAfterPress, keptAfterFocus, keptRange, selectionOnOpen, type BarClose, type FocusTo, type Kept, type PressOn, type PressVia } from './formatScope'
 import { clampBoxWidth, fitBoxInPage, nudgeBox, removeIfEmpty, shouldRemoveOnBlur, snapBoxPosition } from './textbox'
 import type { ToolKind } from './tools'
 import { PAN_START_EVENT } from './touchPan'
@@ -280,6 +280,26 @@ function TextBoxView({
     }, 0)
   }
 
+  /**
+   * 서식 막대를 닫는다(#336). 막대가 통째로 내려가면 focusout도 blur도 오지 않으므로 닫힌 까닭으로 편집을 이어 갈지(초점을 편집기로)
+   * 마칠지(편집 중 모양을 지운다) 여기서 정한다.
+   */
+  function closeFormat(why: BarClose, via: PressVia) {
+    setFormatOpen(false)
+    if (editingAfterBarClose(why, via) === 'keep') editor?.view.focus()
+    else if (focused) leaveEditing()
+  }
+
+  // 상자가 지워지거나 장이 바뀌어 이 상자가 내려가면 편집을 마친다(#336)
+  const editingNow = useRef({ focused, onEditing })
+  editingNow.current = { focused, onEditing }
+  useEffect(
+    () => () => {
+      if (editingNow.current.focused) editingNow.current.onEditing(null)
+    },
+    [],
+  )
+
   useEffect(() => {
     if (editor && focusId === box.id) {
       editor.commands.focus('end')
@@ -318,12 +338,12 @@ function TextBoxView({
     return () => observer.disconnect()
   }, [focused, readOnly, box.y, box.id, doc, origin])
   useEffect(() => {
-    if (!interactive) setFormatOpen(false)
-  }, [interactive])
+    if (!interactive && formatOpen) closeFormat('tool', 'keyboard')
+  })
 
   function toggleFormat(via: 'pointer' | 'keyboard') {
     if (!editor || readOnly) return
-    if (formatOpen) return setFormatOpen(false)
+    if (formatOpen) return closeFormat('grip', via === 'pointer' ? 'mouse' : 'keyboard')
     // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다: 편집기에서 곧장 손잡이로 왔으면 그때 고른 범위,
     // 아니면 글 끝에서(#318). commands.focus는 한 프레임 늦게 초점을 가져가 키보드로 연 막대의 초점을 빼앗으므로 바로 준다.
     if (!editor.isFocused) {
@@ -502,14 +522,11 @@ function TextBoxView({
           noteColors={noteColors}
           baseSize={box.fontSize}
           autoFocus={formatOpen === 'keyboard'}
-          onClose={() => {
-            setFormatOpen(false)
-            editor.view.focus()
-          }}
+          onClose={() => closeFormat('escape', 'keyboard')}
           onFocusOut={(to) => {
             keptSelection.current = keptAfterFocus(focusTo(to), editor.state)
             // 막대에서 편집기로 돌아가면 편집 중 그대로, 그 밖으로 나가면 편집을 마친다
-            if (!(to instanceof Node && editor.view.dom.contains(to))) leaveEditing()
+            if (!(to instanceof Node && editor.view.dom.contains(to))) closeFormat('outside', 'keyboard')
           }}
         />}
       {interactive && (

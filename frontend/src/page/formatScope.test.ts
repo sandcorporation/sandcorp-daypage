@@ -3,7 +3,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { TextSelection } from '@tiptap/pm/state'
 import * as Y from 'yjs'
 import { addTextBox, createPageDoc, textBoxContent } from './doc'
-import { applyInScope, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type Kept, type PressOn } from './formatScope'
+import { applyInScope, editingAfterBarClose, editingAfterPress, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionOnOpen, stepFontSizes, type BarClose, type FocusTo, type Kept, type PressOn } from './formatScope'
 import { createUndoManager } from './undo'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
@@ -149,6 +149,25 @@ test('#325 불변식: keep ⇔ 키가 편집기·막대로 간다(초점이 편�
     }
   }
 })
+
+// #336 서식 막대가 닫힌 까닭 → 그 상자 편집을 이어 가나(keep: 초점을 편집기로)/마치나(leave: 편집 중 모양을 지운다).
+// 막대가 통째로 내려가면 focusout이 오지 않으므로(도구 바꿈·상자 지움·장 교체) 닫는 쪽이 이 결과를 적용한다.
+const BAR_CLOSE: [BarClose, { mouse: 'keep' | 'leave'; touch: 'keep' | 'leave'; keyboard: 'keep' | 'leave' }][] = [
+  ['escape', { mouse: 'keep', touch: 'keep', keyboard: 'keep' }],
+  // 손잡이를 다시 눌러 닫기: 마우스·터치는 초점을 편집기에 두고, 키보드로 손잡이에 왔으면 이미 편집을 마쳤다
+  ['grip', { mouse: 'keep', touch: 'keep', keyboard: 'leave' }],
+  ['tool', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+  ['outside', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+  ['box-removed', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+  ['page-replaced', { mouse: 'leave', touch: 'leave', keyboard: 'leave' }],
+]
+
+test.each(BAR_CLOSE.flatMap(([why, row]) => (['mouse', 'touch', 'keyboard'] as const).map((via) => ({ why, via, want: row[via] }))))(
+  '#336 막대 닫힘 $why × $via → $want',
+  ({ why, via, want }) => {
+    expect(editingAfterBarClose(why, via)).toBe(want)
+  },
+)
 
 test.each([
   { openedBy: 'pointer' as const, focus: 'editor' },

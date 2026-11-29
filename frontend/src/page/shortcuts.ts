@@ -201,6 +201,22 @@ export function historyKey(keymap: Keymap, combo: string, inTextBox: boolean): H
   return (NOT_TYPING.test(combo) ? fromTable : null) ?? STANDARD_HISTORY[combo] ?? null
 }
 
+/**
+ * 노트 화면에서 키가 일어난 곳(#336). 서식 막대는 「글 상자 편집 중」의 일부다. 입력칸은 제목·설정 등의 글칸(글 상자 편집기는 text-box).
+ */
+export type KeyTarget = 'text-box' | 'format-bar' | 'input' | 'page'
+
+/**
+ * 노트 화면(창)이 이 키로 할 동작. null이면 키를 그대로 둔다.
+ * 글 상자 안과 그 서식 막대에서는 글자 단축키(도구·보기)가 돌지 않고 되돌리기·다시하기만 받는다(historyKey).
+ * 입력칸에서는 아무것도 받지 않는다. 그 밖에서는 단축키표를 본다.
+ */
+export function keyRoute(keymap: Keymap, combo: string, target: KeyTarget): ShortcutAction | null {
+  if (target === 'input') return null
+  if (target === 'text-box' || target === 'format-bar') return historyKey(keymap, combo, true)
+  return actionFor(keymap, combo)
+}
+
 /** 키 이벤트가 이 동작의 단축키인지 */
 export function matches(keymap: Keymap, action: ShortcutAction, e: KeyLike): boolean {
   const combo = comboOf(e)
