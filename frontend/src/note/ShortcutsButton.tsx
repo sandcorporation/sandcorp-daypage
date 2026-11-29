@@ -3,6 +3,7 @@ import { isPressable } from '../components/pressable'
 import { ToolPopover } from '../components/ToolPopover'
 import { useAnnouncer } from '../components/useAnnouncer'
 import {
+  alwaysKeys,
   assign,
   comboLabel,
   comboOf,
@@ -114,7 +115,7 @@ export function ShortcutsButton({ open, onOpen }: Props) {
       {open && (
         <ToolPopover title="단축키" anchor={ref} align="bottom" className="keys-pop" onClose={close}>
           <p className="tool-pop-caption">
-            바꿀 단축키를 누른 뒤 새 키를 누르세요. 바꾼 키는 내 계정에 저장돼 다른 기기에서도 같아요. 글 상자에 쓰는 동안에는 단축키가 쉬어요.
+            바꿀 단축키를 누른 뒤 새 키를 누르세요. 바꾼 키는 내 계정에 저장돼 다른 기기에서도 같아요. 글 상자에 쓰는 동안에는 단축키가 쉬어요(되돌리기 {comboLabel('Mod+Z')}·다시하기 {comboLabel('Mod+Y')}는 늘 돼요).
           </p>
           {announced}
           {saveFailed && (
@@ -159,6 +160,13 @@ export function ShortcutsButton({ open, onOpen }: Props) {
                           <span className="keys-none">없음</span>
                         )}
                       </button>
+                    )}
+                    {alwaysKeys(keymap, a.id).length > 0 && (
+                      <span className="keys-fixed" aria-label={`${a.label} 늘 되는 키: ${alwaysKeys(keymap, a.id).map((c) => comboLabel(c)).join(', ')}`} title="글 상자 안에서도 늘 돼요">
+                        {alwaysKeys(keymap, a.id).map((c) => (
+                          <kbd key={c}>{comboLabel(c)}</kbd>
+                        ))}
+                      </span>
                     )}
                     {!isDefault(keymap, a.id) && recording !== a.id && (
                       <button

@@ -176,6 +176,15 @@ export type HistoryAction = 'undo' | 'redo'
 /** 단축키표와 상관없이 글 상자 안에서 통하는 표준 되돌리기·다시하기 키 */
 const STANDARD_HISTORY: Record<string, HistoryAction> = { 'Mod+Z': 'undo', 'Mod+Y': 'redo', 'Mod+Shift+Z': 'redo' }
 
+/**
+ * 단축키 창의 되돌리기·다시하기 줄에 고정으로 보일 키(#324): 표에서 빼거나 다른 키로 바꿔도 글 상자 안에서 늘 통하는
+ * 표준 키 중 그 줄에 없는 것. 다른 동작이면 없다.
+ */
+export function alwaysKeys(keymap: Keymap, action: ShortcutAction): string[] {
+  if (action !== 'undo' && action !== 'redo') return []
+  return Object.keys(STANDARD_HISTORY).filter((c) => STANDARD_HISTORY[c] === action && !keymap[action].includes(c))
+}
+
 /** 글자를 치지 않는 조합: Ctrl(⌘)·Alt를 곁들였거나 F1~F24 */
 const NOT_TYPING = /^(Mod|Alt)\+|^(Shift\+)?F\d+$/
 

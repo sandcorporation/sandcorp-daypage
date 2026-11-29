@@ -281,3 +281,45 @@ for (const mode of ['보통', '집중']) {
     }
   }
 }
+
+// #324 낮은 가로 화면의 위·아래 막대(한 줄, 가로 스크롤)에서 Tab으로 끝 단추까지 가도 초점 단추가 화면 안에 보인다
+for (const size of [
+  { width: 740, height: 400 },
+  { width: 760, height: 380 },
+  { width: 844, height: 390 },
+]) {
+  for (const dock of ['top', 'bottom']) {
+    test(`#324 ${size.width}×${size.height} ${dock} 막대: Tab으로 끝 단추까지 가도 초점 단추가 화면 안에 있다`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await page.route('**/api/client-config', async (route) => {
+        const res = await route.fetch()
+        await route.fulfill({ response: res, json: { ...((await res.json()) as object), photos: true } })
+      })
+      await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
+      await openNote(page)
+      const nav = page.getByRole('navigation', { name: '도구' })
+      await expect(nav).toHaveAttribute('data-dock', dock)
+      // 글씨 도구는 글꼴 단추가 늘어 740·760 폭에서 막대가 넘친다
+      await nav.getByRole('button', { name: /^글씨/ }).click()
+      await nav.locator('button').first().focus()
+      const last = nav.getByRole('button', { name: /^집중 모드/ })
+      const outside: string[] = []
+      for (let i = 0; i < 40 && !(await last.evaluate((b) => b === document.activeElement)); i++) {
+        await page.keyboard.press('Tab')
+        await nextFrames(page)
+        const off = await page.evaluate(() => {
+          const b = document.activeElement as HTMLElement | null
+          const bar = b?.closest('.toolbar')
+          if (!b || !bar) return null
+          const r = b.getBoundingClientRect()
+          const box = bar.getBoundingClientRect()
+          const inside = r.left >= Math.max(0, box.left) - 0.5 && r.right <= Math.min(window.innerWidth, box.right) + 0.5
+          return inside ? null : (b.getAttribute('aria-label') ?? b.textContent)
+        })
+        if (off) outside.push(off)
+      }
+      await expect(last).toBeFocused()
+      expect(outside).toEqual([])
+    })
+  }
+}

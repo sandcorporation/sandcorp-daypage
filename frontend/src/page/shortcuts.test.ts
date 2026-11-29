@@ -1,6 +1,7 @@
 // @vitest-environment node
 import {
   actionFor,
+  alwaysKeys,
   assign,
   comboLabel,
   comboOf,
@@ -100,4 +101,15 @@ describe('저장', () => {
     expect(loadKeymap({ getItem: () => '{', setItem: () => {} })).toEqual(DEFAULT_KEYMAP)
     expect(loadKeymap(null)).toEqual(DEFAULT_KEYMAP)
   })
+})
+
+test.each([
+  { name: '기본값 되돌리기', action: 'undo' as const, keys: ['Mod+Z'], fixed: [] },
+  { name: '기본값 다시 하기', action: 'redo' as const, keys: ['Mod+Shift+Z', 'Mod+Y'], fixed: [] },
+  { name: '되돌리기를 F2로', action: 'undo' as const, keys: ['F2'], fixed: ['Mod+Z'] },
+  { name: '되돌리기를 끔', action: 'undo' as const, keys: [], fixed: ['Mod+Z'] },
+  { name: '다시 하기에 Mod+Y만', action: 'redo' as const, keys: ['Mod+Y'], fixed: ['Mod+Shift+Z'] },
+  { name: '펜', action: 'pen' as const, keys: [], fixed: [] },
+])('#324 줄에 고정으로 보일 키: $name', ({ action, keys, fixed }) => {
+  expect(alwaysKeys({ ...DEFAULT_KEYMAP, [action]: keys }, action)).toEqual(fixed)
 })
