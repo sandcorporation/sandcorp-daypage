@@ -356,7 +356,8 @@ function TextBoxView({
       {interactive && (
         <button
           type="button"
-          className={`textbox-grip${x * scale < 36 ? ' inside' : ''}`}
+          // 왼쪽에 손잡이 자리가 없으면 상자 아래 왼쪽 바깥에 둔다(안쪽에 두면 글을 가린다, #301)
+          className={`textbox-grip${x * scale < 36 ? ' under' : ''}`}
           data-page-ui=""
           aria-label="글 상자 옮기기·서식 (끌어서 옮기기, 눌러서 서식)"
           title="끌어서 옮기기 · 눌러서 서식 · 화살표 키로 한 칸씩"
