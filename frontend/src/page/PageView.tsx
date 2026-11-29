@@ -19,7 +19,8 @@ import { straightPoints } from './straight'
 import { smoothPoints, smoothTailFrom } from './inkSmooth'
 import { DEFAULT_SHAPE, closedShape, curvePoints, densify, shapePoints, type ShapeKind } from './shapes'
 import { DEFAULT_PAPER, paperPalette, paperStyle, type Paper } from './paper'
-import { ViewContext } from './viewContext'
+import { FingerScrollsContext, ViewContext } from './viewContext'
+import { pressAction } from './penOnly'
 import { VIEW_IDENTITY, clientToPage, isIdentityView, pageToDisplay, pageViewBox, sameView, viewBox, viewCss, type ViewTransform } from './viewTransform'
 import { anchorAt, fitScaleIn, isPanButton, pinchZoom, scrollAfterZoom, wheelZoom, type ClientPoint, type ZoomAnchor } from './viewport'
 
@@ -1122,7 +1123,8 @@ export function PageView({
       const pan = touchPan.current
       const vp = viewportRef.current
       const frame = frameRef.current
-      if (pan.down(e.pointerId, e.clientX, e.clientY, fingerScrolls)) {
+      // 손잡이 위의 손가락도 같은 판정을 읽고 끌기를 시작하지 않는다(#357)
+      if (pan.down(e.pointerId, e.clientX, e.clientY, pressAction(e.pointerType, fingerScrolls, 'paper') === 'pan')) {
         cancelGesture(e)
         // 첫 손가락을 잡은 글 상자 등이 끌기를 거두게 한다(그 요소는 stopPropagation 없이 손가락을 우리에게도 알렸다)
         frame?.dispatchEvent(new Event(PAN_START_EVENT))
@@ -1534,6 +1536,7 @@ export function PageView({
 
   return (
     <ViewContext.Provider value={view}>
+    <FingerScrollsContext.Provider value={fingerScrolls}>
     {/* 넘치면 브라우저가 이 칸에 키보드 초점을 주고 화살표·PageUp/Down으로 움직인다. 화면 고정이면 움직이지 않는다.
         tabIndex는 주지 않는다: 넘치지 않을 때 빈 정지점이 생기고, 지면 누르기가 초점을 옮긴다(focusSpot과도 겹친다) */}
     <div
@@ -1616,6 +1619,7 @@ export function PageView({
         </div>
       )}
     </div>
+    </FingerScrollsContext.Provider>
     </ViewContext.Provider>
   )
 }
