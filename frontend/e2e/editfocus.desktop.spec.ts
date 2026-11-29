@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openNote, newBoxFocused } from './helpers'
+import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused } from './helpers'
 
 // #325 글 상자를 쓰다가 보기 단추(돌리기·확대·잉크 색)를 누르면 단추 동작만 하고 그 상자에 계속 쓴다.
 // 「편집 중으로 보이는데 키가 단축키로 가는」 상태가 없다(R 보기 돌리기·E 지우개·F 집중이 먹히지 않는다).
@@ -19,6 +19,7 @@ test.describe('#325 1280 마우스', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).click()
@@ -48,6 +49,7 @@ test.describe('#325 1280 마우스', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
     const pen = page.getByRole('button', { name: /^펜/ }).first()
@@ -59,7 +61,9 @@ test.describe('#325 1280 마우스', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('button', { name: /^글씨/ }).first()).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByRole('button', { name: /글 상자 옮기기/ })).toBeVisible()
+    await editorFocusSettled(page)
     await page.keyboard.press('End')
+    await expect.poll(() => caretAtEnd(page)).toBe(true)
     await page.keyboard.type('!')
     await expect(editor(page)).toHaveText('hello!')
     await expect(editor(page)).not.toHaveAttribute('aria-description')
@@ -74,6 +78,7 @@ test.describe('#336 1280 키보드', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.keyboard.press('Shift+Tab')
@@ -95,7 +100,9 @@ test.describe('#336 1280 키보드', () => {
     await page.keyboard.press('Escape')
     await expect(bar).toHaveCount(0)
     await expectStillWriting(page)
+    await editorFocusSettled(page)
     await page.keyboard.press('End')
+    await expect.poll(() => caretAtEnd(page)).toBe(true)
     await page.keyboard.type('xr')
     await expect(editor(page)).toHaveText('helloxr')
     // 다시 막대를 열고 도구를 바꾸면 막대와 편집 중 모양이 함께 사라진다
@@ -117,6 +124,7 @@ test.describe('#325 폰 터치 390', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(frame.x + frame.width * 0.3, frame.y + frame.height / 3)
+    await newBoxFocused(page)
     await page.keyboard.type('시험 상자')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).tap()
@@ -172,7 +180,9 @@ test.describe('#343 1280 마우스', () => {
     await boxOf(page, 'bbb').getByRole('button', { name: /글 상자 옮기기/ }).click()
     await expect(page.locator('.format-bar')).toBeVisible()
     await expect(boxOf(page, 'aaa')).not.toHaveClass(/is-focused/)
+    await editorFocusSettled(page)
     await page.keyboard.press('End')
+    await expect.poll(() => caretAtEnd(page)).toBe(true)
     await page.keyboard.type('Y')
     await expect(textOf(page, 'aaa')).toHaveText('aaa')
     await expect(textOf(page, 'bbbY')).toHaveText('bbbY')

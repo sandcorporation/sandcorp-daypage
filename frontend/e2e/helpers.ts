@@ -259,6 +259,31 @@ export async function newBoxFocused(page: Page) {
   await expect(writing).toHaveText('')
 }
 
+/**
+ * 초점을 받은 글 상자 편집기가 선택을 화면에 다시 쓰는 일을 마칠 때까지 기다린다. 초점 직후 End·화살표로 커서를 옮기기 전에 부른다(#367).
+ * ProseMirror는 초점을 받으면 20ms 타이머 뒤 편집기 선택을 화면 선택에 다시 쓴다(prosemirror-view의 focus 처리기). 그 사이 친 End·Shift+←를
+ * 편집기가 아직 읽지 못했으면 화면 선택이 초점 때 자리로 돌아간다(사람 손은 초점 뒤 20ms 안에 치지 못한다).
+ * 같은 지연으로 나중에 건 타이머는 먼저 건 타이머 뒤에 돈다(HTML 타이머 순서): 시간을 짐작한 대기가 아니라 그 타이머가 돈 뒤라는 사건이다.
+ */
+export async function editorFocusSettled(page: Page) {
+  await expect(page.locator('.textbox-editor:focus')).toHaveCount(1)
+  // eslint-disable-next-line no-restricted-globals -- 시간 대기가 아니다: 편집기의 20ms 타이머 뒤에 줄 서는 타이머다(위 설명)
+  await page.evaluate(() => new Promise<void>((r) => setTimeout(r, 20)))
+}
+
+/** 화면 선택이 초점 받은 편집기 글 끝에 접혀 있는지(End가 먹었는지) */
+export function caretAtEnd(page: Page) {
+  return page.evaluate(() => {
+    const el = document.querySelector('.textbox-editor:focus')
+    const sel = window.getSelection()
+    if (!el || !sel?.focusNode || !sel.isCollapsed || !el.contains(sel.focusNode)) return false
+    const before = document.createRange()
+    before.selectNodeContents(el)
+    before.setEnd(sel.focusNode, sel.focusOffset)
+    return before.toString().length === el.textContent!.length
+  })
+}
+
 /** e2e 백엔드(backend.sh)가 운영자로 둔 개발 로그인 계정 */
 export const STAFF_KAKAO_ID = 8999
 
