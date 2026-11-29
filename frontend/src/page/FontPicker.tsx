@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { onOutsidePress } from '../components/outsidePress'
 import { placePopover } from '../components/popoverPlacement'
-import { useIsPhone } from '../components/useIsPhone'
+import { PopoverSideContext } from '../components/ToolPopover'
+import { PHONE_QUERY, SHORT_QUERY, useMediaQuery } from '../components/useIsPhone'
 import { FONTS, fontOf } from './fonts'
 
 type Props = { font: string; onFont: (id: string) => void }
@@ -15,21 +16,25 @@ export function FontPicker({ font, onFont }: Props) {
   const ref = useRef<HTMLDivElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const phone = useIsPhone()
+  const phone = useMediaQuery(PHONE_QUERY)
+  // 낮은 화면의 세로 막대도 막대 안에서 스크롤해 안에 둔 목록이 잘린다(#299)
+  const floating = useMediaQuery(SHORT_QUERY) || phone
+  const side = useContext(PopoverSideContext)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const current = fontOf(font)
 
   // 폰의 도구 막대는 가로 스크롤 상자라(집중 모드는 backdrop-filter까지) 안에 둔 목록은 잘린다.
-  // 폰 폭에서는 body에 붙여 단추 아래에, 아래에 자리가 없으면(아래에 둔 막대) 위에 둔다.
+  // 폰 폭에서는 body에 붙여 단추 아래에, 아래에 자리가 없으면(아래에 둔 막대) 위에 둔다. 낮은 화면의 세로 막대는 막대 옆에 둔다.
   useLayoutEffect(() => {
-    if (!open || !phone) return
+    if (!open || !floating) return
     const place = () => {
       const a = buttonRef.current?.getBoundingClientRect()
       const el = menuRef.current
       if (!a || !el) return
       const size = { width: el.offsetWidth, height: el.offsetHeight }
       const view = { width: window.innerWidth, height: window.innerHeight }
-      setPos(placePopover(a, size, view, a.bottom + size.height + 16 <= view.height ? 'below' : 'above'))
+      const below = a.bottom + size.height + 16 <= view.height ? 'below' : 'above'
+      setPos(placePopover(a, size, view, phone ? below : side))
     }
     place()
     window.addEventListener('resize', place)
@@ -38,14 +43,14 @@ export function FontPicker({ font, onFont }: Props) {
       window.removeEventListener('resize', place)
       window.removeEventListener('scroll', place, true)
     }
-  }, [open, phone])
+  }, [open, phone, floating, side])
 
-  /** 단추와 목록(폰에서는 body에 있다)을 합친 안쪽인지 */
+  /** 단추와 목록(띄울 때는 body에 있다)을 합친 안쪽인지 */
   const inside = (t: Node | null) => (ref.current?.contains(t) || menuRef.current?.contains(t)) ?? false
 
   // body에 붙인 목록은 문서 순서상 단추 다음이 아니다. Tab 순서를 제자리에 둔 것처럼 잇는다.
   const onTab = (e: ReactKeyboardEvent) => {
-    if (!phone || !open || e.key !== 'Tab') return
+    if (!floating || !open || e.key !== 'Tab') return
     const options = menuRef.current!.querySelectorAll('button')
     const first = options[0]
     const last = options[options.length - 1]
@@ -83,8 +88,8 @@ export function FontPicker({ font, onFont }: Props) {
   const menu = open && (
     <div
       ref={menuRef}
-      className={phone ? 'font-menu font-menu-floating' : 'font-menu'}
-      style={phone && pos ? { top: pos.top, left: pos.left } : undefined}
+      className={floating ? 'font-menu font-menu-floating' : 'font-menu'}
+      style={floating && pos ? { top: pos.top, left: pos.left } : undefined}
       role="group"
       aria-label="글꼴"
     >
@@ -132,7 +137,7 @@ export function FontPicker({ font, onFont }: Props) {
       >
         가
       </button>
-      {phone ? menu && createPortal(menu, document.body) : menu}
+      {floating ? menu && createPortal(menu, document.body) : menu}
     </div>
   )
 }

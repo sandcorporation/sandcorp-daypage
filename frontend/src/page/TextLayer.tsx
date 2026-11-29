@@ -340,7 +340,6 @@ function TextBoxView({
       {formatOpen && editor && !readOnly && <FormatBar
           editor={editor}
           scale={scale}
-          boxTop={y * scale}
           noteColors={noteColors}
           baseSize={box.fontSize}
           autoFocus={formatOpen === 'keyboard'}

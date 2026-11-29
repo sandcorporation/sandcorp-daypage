@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openNote, zoomIn } from './helpers'
+import { openNote, zoomIn, type Saved } from './helpers'
 
 // #291 글자 서식 막대: 바닥에 떠 있는 칩·보기 칸에 가리지 않고, 키보드로 닿고, 편집 중 Shift+화살표는 글을 고른다.
 
@@ -191,3 +191,102 @@ test.describe('#301 폰 터치 390', () => {
     await context.close()
   })
 })
+
+// #299 폰 가로(844×390 터치)·낮은 화면: 도구 막대의 단추에 모두 닿고, 보기를 돌려도·도구 막대를 위에 붙여도 서식 막대 단추가 화면 안에서 눌린다.
+/** 서식 막대 단추 가운데 화면 밖(창·지면 보이는 칸)이거나 다른 것(머리글·칩·보기 칸·도구 막대)에 가린 수 */
+function barButtonsBlocked(page: Page) {
+  return page.evaluate(() => {
+    const vp = document.querySelector('.page-viewport')!.getBoundingClientRect()
+    return [...document.querySelectorAll('.format-bar button')].filter((b) => {
+      const r = b.getBoundingClientRect()
+      const x = r.left + r.width / 2
+      const y = r.top + r.height / 2
+      if (x < Math.max(0, vp.left) || x > Math.min(innerWidth, vp.right) || y < Math.max(0, vp.top) || y > Math.min(innerHeight, vp.bottom)) return true
+      const hit = document.elementFromPoint(x, y)
+      return !hit || !b.contains(hit)
+    }).length
+  })
+}
+
+/** 지면에서 보이고 떠 있는 것에 가리지 않은 칸의 위쪽 1/3 자리에 글 상자를 만든다(돌린 보기에서도) */
+async function tapBox(page: Page, saved: Saved) {
+  const at = await page.evaluate(() => {
+    const f = document.querySelector('.page-frame')!.getBoundingClientRect()
+    const v = document.querySelector('.page-viewport')!.getBoundingClientRect()
+    const floor = Math.min(...[...document.querySelectorAll('.bottom-area > *')].map((e) => e.getBoundingClientRect().top))
+    const left = Math.max(f.left, v.left)
+    const right = Math.min(f.right, v.right, innerWidth)
+    const top = Math.max(f.top, v.top)
+    const bottom = Math.min(f.bottom, v.bottom, floor)
+    return { x: left + (right - left) * 0.3, y: top + (bottom - top) / 3 }
+  })
+  await page.getByRole('button', { name: /^글씨/ }).first().tap()
+  await page.touchscreen.tap(at.x, at.y)
+  await page.keyboard.insertText('hello')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
+  await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
+}
+
+const LANDSCAPE = [
+  { name: '844x390', viewport: { width: 844, height: 390 } },
+  { name: '667x375', viewport: { width: 667, height: 375 } },
+  { name: '640x400', viewport: { width: 640, height: 400 } },
+]
+
+for (const size of LANDSCAPE) {
+  test.describe(`낮은 화면 터치 ${size.name}`, () => {
+    test.use({ viewport: size.viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+    for (const [dock, dockName] of [['left', '왼쪽'], ['top', '위']] as const) {
+      test(`#299 ${size.name} ${dockName} 도구 막대: 단추마다 막대를 밀어 닿을 수 있다`, async ({ page }) => {
+        await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
+        await openNote(page)
+        await page.screenshot({ path: `test-results/shots-299/toolbar-${dock}-${size.name}.png` })
+        const unreachable = await page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('.toolbar button')]
+            // 이 폭에서 숨긴 단추(폰의 막대 옮기기 손잡이)는 뺀다
+            .filter((b) => b.getClientRects().length > 0)
+            .filter((b) => {
+              b.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+              const r = b.getBoundingClientRect()
+              const x = r.left + r.width / 2
+              const y = r.top + r.height / 2
+              if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return true
+              const hit = document.elementFromPoint(x, y)
+              return !hit || !b.contains(hit)
+            })
+            .map((b) => b.getAttribute('aria-label')),
+        )
+        expect(unreachable).toEqual([])
+      })
+
+      test(`#299 ${size.name} ${dockName} 도구 막대: 글꼴 목록이 막대에 잘리지 않고 눌린다`, async ({ page }) => {
+        await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
+        await openNote(page)
+        await page.getByRole('button', { name: /^글씨/ }).first().tap()
+        const font = page.getByRole('button', { name: /^글꼴:/ })
+        await font.evaluate((b) => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }))
+        await font.tap()
+        const option = page.getByRole('group', { name: '글꼴' }).getByRole('button').first()
+        const hit = await option.evaluate((b) => {
+          const r = b.getBoundingClientRect()
+          const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+          return !!el && b.contains(el)
+        })
+        expect(hit).toBe(true)
+      })
+
+      for (const turns of [0, 1, 2, 3]) {
+        test(`#299 ${size.name} ${dockName} 도구 막대, 보기 ${turns * 90}°: 서식 막대 단추가 모두 화면 안에서 눌린다`, async ({ page }) => {
+          await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
+          const saved = await openNote(page)
+          for (let i = 0; i < turns; i++) await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).tap()
+          await tapBox(page, saved)
+          await page.screenshot({ path: `test-results/shots-299/bar-${dock}-${turns * 90}-${size.name}.png` })
+          expect(await barButtonsBlocked(page)).toBe(0)
+        })
+      }
+    }
+  })
+}

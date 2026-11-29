@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { PAGE_WIDTH } from './geometry'
-import { formatBarBelow, shiftIntoBounds } from './formatBarPlacement'
+import { placeFormatBar, shiftIntoBounds, verticalBounds, type Rect } from './formatBarPlacement'
 
 // 화면 폭 · 배율 · 상자 x(장 좌표)에서 상자 왼쪽에 맞춰 둔 막대를 밀어 보이는 범위에 넣는다(#294).
 // 지면은 화면 가운데(좌우 여백 12px), 배율이 커서 지면이 화면보다 넓으면 왼쪽 끝에서 시작한다.
@@ -32,14 +32,89 @@ describe('shiftIntoBounds', () => {
   })
 })
 
-describe('formatBarBelow', () => {
+// 세로 칸(#299): 화면 − 머리글 − 바닥 칩·보기 칸·위/아래 도구 막대. 막대와 가로로 겹치는 가림만 깎는다.
+const rect = (left: number, top: number, right: number, bottom: number): Rect => ({ left, top, right, bottom })
+// 폰 가로 844×390: 머리글 0..121, 지면 보이는 칸(창 안쪽 8px) 왼쪽 161 · 위 145, 바닥 왼쪽 칩 16..400·보기 칸 410..828(280..374)
+const PHONE_LAND = {
+  bounds: rect(161, 145, 816, 382),
+  covers: { top: [rect(0, 0, 844, 121)], bottom: [rect(16, 330, 400, 374), rect(410, 280, 828, 330)] },
+}
+// 위에 붙인 도구 막대(121..177)와 그 아래 지면
+const DOCK_TOP = {
+  bounds: rect(28, 193, 816, 382),
+  covers: { top: [rect(0, 0, 844, 121), rect(20, 129, 824, 177)], bottom: PHONE_LAND.covers.bottom },
+}
+
+describe('verticalBounds', () => {
   test.each([
-    { top: 20, height: 48, below: true },
-    { top: 55, height: 48, below: true },
-    { top: 56, height: 48, below: false },
-    { top: 100, height: 128, below: true }, // 폰에서 세 줄로 접힌 막대
-    { top: 136, height: 128, below: false },
-  ])('상자 위 여유 $top · 막대 높이 $height → 아래 $below', ({ top, height, below }) => {
-    expect(formatBarBelow(top, height)).toBe(below)
+    { name: '머리글·보기 칸과 겹치는 오른쪽', bar: { left: 420, right: 800 }, ...PHONE_LAND, want: { left: 145, right: 272 } },
+    { name: '왼쪽 칩과만 겹친다', bar: { left: 161, right: 390 }, ...PHONE_LAND, want: { left: 145, right: 322 } },
+    { name: '칩·보기 칸 모두와 겹치면 높은 쪽', bar: { left: 161, right: 583 }, ...PHONE_LAND, want: { left: 145, right: 272 } },
+    { name: '위 도구 막대 아래부터', bar: { left: 420, right: 800 }, ...DOCK_TOP, want: { left: 193, right: 272 } },
+    { name: '가림이 없으면 바깥 범위', bar: { left: 100, right: 200 }, bounds: rect(0, 50, 400, 600), covers: { top: [], bottom: [] }, want: { left: 50, right: 600 } },
+    { name: '가로로 비켜선 가림은 깎지 않는다', bar: { left: 100, right: 200 }, bounds: rect(0, 50, 400, 600), covers: { top: [rect(300, 0, 400, 300)], bottom: [rect(0, 500, 99, 600)] }, want: { left: 50, right: 600 } },
+  ])('$name', ({ bar, bounds, covers, want }) => {
+    expect(verticalBounds(bar, bounds, covers)).toEqual(want)
+  })
+})
+
+describe('placeFormatBar', () => {
+  // 서식 막대: 넓은 화면 422×46, 돌려도 화면에 바로 선다
+  const BAR = { width: 422, height: 46 }
+  const SETUPS = [
+    { name: '폰 가로', ...PHONE_LAND },
+    { name: '폰 가로·위 도구 막대', ...DOCK_TOP },
+  ]
+  // 보이는 칸의 여러 자리의 상자(돌린 보기면 상자가 세로로 길다)
+  const BOXES = [rect(170, 150, 470, 200), rect(400, 200, 700, 240), rect(600, 150, 640, 500), rect(170, 260, 300, 300), rect(170, 100, 600, 160)]
+  const cases = SETUPS.flatMap((s) => BOXES.map((box) => ({ ...s, box })))
+
+  test.each(cases)('$name · 상자 $box.left,$box.top: 막대가 보이는 칸 안, 가림과 겹치지 않는다', ({ bounds, covers, box }) => {
+    const p = placeFormatBar(box, BAR, bounds, covers)
+    const bar = rect(p.left, p.top, p.left + BAR.width, p.top + BAR.height)
+    expect(bar.left).toBeGreaterThanOrEqual(bounds.left)
+    expect(bar.right).toBeLessThanOrEqual(bounds.right)
+    expect(bar.top).toBeGreaterThanOrEqual(bounds.top)
+    expect(bar.bottom).toBeLessThanOrEqual(bounds.bottom)
+    for (const c of [...covers.top, ...covers.bottom]) {
+      const overlaps = c.left < bar.right && bar.left < c.right && c.top < bar.bottom && bar.top < c.bottom
+      expect(overlaps).toBe(false)
+    }
+  })
+
+  test('상자 위에 칸이 있으면 상자 왼쪽 위에 둔다', () => {
+    expect(placeFormatBar(rect(200, 300, 500, 340), BAR, rect(8, 8, 1272, 792), { top: [], bottom: [] })).toEqual({ left: 198, top: 248, below: false })
+  })
+
+  test('상자 위 칸이 막대보다 좁으면 상자 아래에 둔다', () => {
+    expect(placeFormatBar(rect(200, 60, 500, 100), BAR, rect(8, 8, 1272, 792), { top: [rect(0, 0, 1280, 30)], bottom: [] })).toEqual({ left: 198, top: 106, below: true })
+  })
+
+  test('막대가 보이는 칸보다 넓으면 왼쪽 끝, 높으면 위 끝을 맞춘다', () => {
+    const p = placeFormatBar(rect(100, 200, 300, 240), { width: 600, height: 300 }, rect(20, 150, 400, 380), { top: [], bottom: [] })
+    expect(p.left).toBe(20)
+    expect(p.top).toBe(150)
+  })
+
+  test('보이는 칸보다 높은 막대도 위쪽 가림 아래에서 시작한다', () => {
+    const p = placeFormatBar(rect(420, 200, 700, 240), { width: 300, height: 200 }, PHONE_LAND.bounds, PHONE_LAND.covers)
+    expect(p.top).toBe(145)
+  })
+})
+
+describe('placeFormatBar 손잡이', () => {
+  const BAR = { width: 422, height: 46 }
+  const WIDE = rect(8, 8, 836, 382)
+
+  test('손잡이가 상자 위에 있으면(180° 보기) 손잡이 위에 둔다', () => {
+    const p = placeFormatBar(rect(100, 250, 300, 290), BAR, WIDE, { top: [], bottom: [] }, rect(250, 220, 280, 248))
+    expect(p.top + BAR.height).toBeLessThanOrEqual(220)
+  })
+
+  test('칸이 좁아 막대가 손잡이에 걸리면 손잡이 오른쪽으로 비켜선다', () => {
+    // 위 도구 막대 아래~보기 칸 위 사이가 막대 높이만큼뿐인 폰 가로
+    const grip = rect(262, 213, 292, 230)
+    const p = placeFormatBar(rect(75, 232, 300, 262), BAR, rect(28, 145, 816, 382), { top: [rect(0, 0, 844, 203)], bottom: [rect(410, 280, 828, 330), rect(16, 330, 400, 374)] }, grip)
+    expect(p.left).toBeGreaterThanOrEqual(grip.right)
   })
 })
