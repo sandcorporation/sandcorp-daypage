@@ -166,8 +166,7 @@ test('책을 다 엮었을 때 초점이 ‘취소’에 있었으면 ‘책으�
   screen.getByRole('button', { name: '취소' }).focus()
   finish(new Blob(['%PDF']))
   expect(await screen.findByText('책을 내려받았어요')).toHaveAttribute('role', 'status')
-  expect(document.activeElement).not.toBe(document.body)
-  expect(button).toHaveFocus()
+  await waitFor(() => expect(button).toHaveFocus())
 })
 
 test('오늘 장에 내용이 있으면 지금 종이로 맨 뒤에 넣고, 파일 이름 기간에 오늘이 들어간다', async () => {
