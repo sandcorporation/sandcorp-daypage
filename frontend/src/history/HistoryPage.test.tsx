@@ -85,6 +85,20 @@ function open() {
   )
 }
 
+test('없는 날짜의 기록을 열면 불러오지 못했다고 알리고 이미지로 저장은 눌리지 않는다(리뷰 회귀 tscen S15)', async () => {
+  const pass = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url) => (String(url).endsWith('/pages/2099-01-01') ? new Response('{}', { status: 404 }) : pass(url)))
+  render(
+    <MemoryRouter initialEntries={['/note/n1/history/2099-01-01']}>
+      <Routes>
+        <Route path="/note/:noteId/history/:pageKey" element={<HistoryPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('이 페이지를 불러오지 못했어요.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '이미지로 저장' })).toBeDisabled()
+})
+
 test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 노트 참여 인원(표지·머리글의 「참여」)과 섞지 않는다(#326)', async () => {
   open()
   expect(await screen.findByText(/쓴 사람 2명 · 획 5개$/)).toBeInTheDocument()
