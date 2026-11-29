@@ -285,6 +285,74 @@ describe('남은 빈 글 상자 정리', () => {
   })
 })
 
+describe('글씨 도구와 두 손가락(#365)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    vi.useFakeTimers()
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const boxIds = () => readTextBoxes(latest().awareness.doc as Y.Doc).map((b) => b.id)
+  const frame = () => document.querySelector('.page-frame') as HTMLElement
+  const finger = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', id: number, x: number) =>
+    fireEvent[type](frame(), { pointerId: id, pointerType: 'touch', clientX: x, clientY: 100, button: 0, buttons: type === 'pointerUp' ? 0 : 1 })
+
+  function openWithText() {
+    renderNote()
+    act(() => latest().emit('sync', [true]))
+    fireEvent.click(screen.getByRole('button', { name: '글씨' }))
+  }
+
+  /** 첫 손가락을 누르고 gap ms 뒤 둘째 손가락으로 벌려 확대한 뒤 둘 다 뗀다 */
+  async function pinchAfter(gap: number) {
+    finger('pointerDown', 1, 120)
+    await wait(gap)
+    finger('pointerDown', 2, 200)
+    finger('pointerMove', 1, 100)
+    finger('pointerMove', 2, 240)
+    finger('pointerUp', 1, 100)
+    finger('pointerUp', 2, 240)
+    await wait(100)
+  }
+
+  test('손가락 하나로 톡 치면 상자를 만들고 그 상자에 초점을 둔다', async () => {
+    openWithText()
+    finger('pointerDown', 1, 120)
+    finger('pointerUp', 1, 120)
+    await wait(100)
+    expect(boxIds()).toHaveLength(1)
+    expect(document.activeElement).toHaveAttribute('aria-label', '글 상자')
+  })
+
+  test.each([0, 50, 200])('첫 손가락 뒤 %ims에 둘째 손가락이 닿아 확대하면 상자를 만들지 않는다', async (gap) => {
+    openWithText()
+    await pinchAfter(gap)
+    expect(boxIds()).toEqual([])
+    expect(document.activeElement).not.toHaveClass('keyboard-proxy')
+    // 지난번에 남긴 빈 상자를 지우는 정리(들어온 뒤 1.5초)까지 지나도 그대로 없다
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+
+  test('상자를 만들어 둔 채 확대한 뒤 편집을 마치면 빈 상자는 남지 않는다', async () => {
+    openWithText()
+    finger('pointerDown', 1, 120)
+    finger('pointerUp', 1, 120)
+    await wait(100)
+    expect(boxIds()).toHaveLength(1)
+    await pinchAfter(50)
+    // 다른 도구를 눌러 편집을 마친다
+    act(() => screen.getByRole('button', { name: '지우개' }).focus())
+    await wait(10)
+    expect(boxIds()).toEqual([])
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+})
+
 describe('손가락·화면 고정', () => {
   beforeEach(() => {
     localStorage.clear()
