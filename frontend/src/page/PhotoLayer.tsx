@@ -9,7 +9,8 @@ import {
 } from 'react'
 import * as Y from 'yjs'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { usePageViewTransform } from './viewContext'
+import { useFingerScrolls, usePageViewTransform } from './viewContext'
+import { pressAction } from './penOnly'
 import { pageDeltaOf } from './viewTransform'
 import { deletePhoto, photoNames, photosMap, PHOTO_MIN_SIDE, photoUrl, readPhotos, updatePhoto, type Photo } from './photos'
 import { PAN_START_EVENT } from './touchPan'
@@ -167,6 +168,7 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   const ui = useMemo(() => ({ transform: `scale(${1 / scale})` }), [scale])
 
   const view = usePageViewTransform()
+  const fingerScrolls = useFingerScrolls()
 
   function frameRect() {
     const box = rootRef.current?.closest('.page-frame')?.getBoundingClientRect()
@@ -203,6 +205,8 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   })
 
   function begin(kind: 'move' | 'resize', e: ReactPointerEvent<HTMLElement>) {
+    // 손가락이 화면만 옮기는 동안은 손잡이를 끌지 않고 지면(PageView)에 맡긴다(#357, TextLayer와 같다)
+    if (pressAction(e.pointerType, fingerScrolls, 'handle') === 'pan') return
     e.preventDefault()
     if (e.pointerType !== 'touch') e.stopPropagation()
     e.currentTarget.setPointerCapture(e.pointerId)
