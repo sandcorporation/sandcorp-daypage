@@ -19,6 +19,12 @@ export type RollPhase =
   | 'closed'
   /** 교체 없이 놓았다(화면을 떠남, 다시 붙기). 같은 문서는 다음 provider가 보낸다 */
   | 'done'
+  /**
+   * 다시 붙으려고 새 provider를 만들 때 소켓이 아직 열려 있던 옛 연결(#312). 바로 닫으면 끊긴 동안 쌓여 이제야 서버에 닿는
+   * 편집의 106과, 이미 와 있던 100을 잃는다. 새 연결이 맞춰지거나, 서버가 닫거나, RETIRE_MAX_MS가 지나면 놓는다.
+   * 그 사이 100을 받으면 교체 뒤 옛 연결처럼(draining) 서버가 닫을 때까지 둔다.
+   */
+  | 'retiring'
 
 export type RollEvent =
   /** 교체 알림(100) 또는 「오늘 장이 아님」(4409)으로 닫힘을 받았다 */
@@ -31,6 +37,10 @@ export type RollEvent =
   | { type: 'lost'; count: number }
   /** 연결이 닫혔다(서버가 닫았거나 기다릴 만큼 기다렸다) */
   | { type: 'closed' }
+  /** 같은 장에 다시 붙으려고 새 provider를 만든다(online·말없이 죽은 소켓). open: 이 연결의 소켓이 아직 열려 있다 */
+  | { type: 'replaced'; open: boolean }
+  /** 물러나던 옛 연결을 이제 놓는다(새 연결이 맞춰졌거나 기다릴 만큼 기다렸다) */
+  | { type: 'retired' }
 
 export type RollStep = {
   phase: RollPhase
@@ -43,18 +53,28 @@ export type RollStep = {
 /** 교체 뒤 서버가 옛 연결을 닫지 않아도 이만큼 지나면 클라이언트가 닫는다(서버 ROLL_CLOSE_AFTER 10초 + 여유) */
 export const DRAIN_MAX_MS = 15_000
 
+/** 물러나는 옛 연결을 새 연결이 맞춰지지 않아도 이만큼 지나면 놓는다. 소켓이 살아 있으면 서버가 미리 보낸 100은 곧 온다. */
+export const RETIRE_MAX_MS = 5_000
+
 export function rollAfter(phase: RollPhase, event: RollEvent): RollStep {
   const stay = (next: RollPhase = phase): RollStep => ({ phase: next, lost: 0, destroy: false })
   switch (event.type) {
     case 'rolled':
-      return phase === 'live' ? stay('rolled') : stay()
+      if (phase === 'live') return stay('rolled')
+      // 물러나던 옛 연결: 화면은 이미 이 연결을 놓았다. 서버가 닫을 때까지 늦은 편집을 보내고 106을 받는다
+      return phase === 'retiring' ? stay('draining') : stay()
     case 'switched':
       // 교체 알림을 받고 연결이 아직 열려 있으면 서버가 닫을 때까지 둔다. 그 밖에는 평소처럼 바로 닫는다.
       if (phase === 'rolled') return { phase: 'draining', lost: event.pending, destroy: false }
       if (phase === 'draining') return stay()
       if (phase === 'closed') return { phase, lost: event.pending, destroy: true }
-      if (phase === 'done') return stay()
+      if (phase === 'done' || phase === 'retiring') return stay()
       return { phase: 'done', lost: event.pending, destroy: true }
+    case 'replaced':
+      if (phase === 'live') return event.open ? stay('retiring') : { phase: 'done', lost: 0, destroy: true }
+      return rollAfter(phase, { type: 'switched', pending: 0 })
+    case 'retired':
+      return phase === 'retiring' ? { phase: 'done', lost: 0, destroy: true } : stay()
     case 'edit':
       // 열린 연결로는 y-websocket이 보낸다(서버가 행선을 정한다). 닫힌 뒤 옛 문서 편집은 보낼 길이 없다.
       return phase === 'closed' ? { phase, lost: 1, destroy: false } : stay()
@@ -62,6 +82,7 @@ export function rollAfter(phase: RollPhase, event: RollEvent): RollStep {
       return { phase, lost: phase === 'done' ? 0 : Math.max(0, event.count), destroy: false }
     case 'closed':
       if (phase === 'draining') return { phase: 'closed', lost: 0, destroy: true }
+      if (phase === 'retiring') return { phase: 'done', lost: 0, destroy: true }
       // 교체 알림 뒤 화면이 바뀌기 전에 닫혔다: provider는 화면이 바뀔 때 없앤다
       if (phase === 'rolled') return stay('closed')
       return stay()

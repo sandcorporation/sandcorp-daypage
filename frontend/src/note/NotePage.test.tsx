@@ -7,7 +7,7 @@ import { SILENT_AFTER_MS } from './useRealtime'
 import { ARRIVE_AT_TITLE, type ArrivalState } from '../components/useFocusOnArrival'
 import { NotePage } from './NotePage'
 import type * as Y from 'yjs'
-import { addStroke, addTextBox, readTextBoxes } from '../page/doc'
+import { addStroke, addTextBox, readTextBoxes, updateTextBox } from '../page/doc'
 import type { NoteDetail } from './types'
 import { addPhoto } from '../page/photos'
 import { DEFAULT_KEYMAP, resetKeymapStore, setKeymap } from '../page/shortcuts'
@@ -802,6 +802,76 @@ describe('새 페이지 알림', () => {
     // 새 장 문서의 편집은 세지 않는다
     act(() => latest().doc.getMap('scratch').set('fresh', 1))
     expect(heard('장이 바뀌는 순간 2개는 저장되지 않았어요')).toHaveLength(0)
+  })
+
+  // #312 끊긴 채 고친 것이 봉인을 넘기면, 다시 연결된 길이 어떻든 「n개는 저장되지 않았어요」로 한 번 센다
+  describe('끊긴 동안 고친 것이 봉인을 넘김(#312)', () => {
+    const BOX = { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand' as const, fontSize: 20, author: '말랑한 고양이' }
+    /** 글 상자 하나를 둔 채 맞춰진 연결에서 브라우저가 오프라인이 되고, 그 상자의 서식을 두 번 바꾼다 */
+    async function offlineFormat() {
+      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      renderNote()
+      connect()
+      const before = latest()
+      act(() => void addTextBox(before.doc, BOX))
+      act(() => void window.dispatchEvent(new Event('offline')))
+      act(() => void updateTextBox(before.doc, 't1', { color: '#A16207' }))
+      act(() => void updateTextBox(before.doc, 't1', { fontSize: 30 }))
+      return before
+    }
+    const online = () => act(() => void window.dispatchEvent(new Event('online')))
+    const lostSaid = () => statuses().filter((t) => t.includes('저장되지 않았어요'))
+
+    test('online이 먼저 새 연결을 만들어도 살아 있던 옛 연결이 받은 100·106으로 센다', async () => {
+      const before = await offlineFormat()
+      online()
+      const fresh = latest()
+      expect(fresh).not.toBe(before)
+      expect(before.destroyed).toBe(false)
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
+      drop(4409, fresh)
+      await waitFor(() => expect(heard(`${NOTICE}. 장이 바뀌는 순간 1개는 저장되지 않았어요`)).toHaveLength(1))
+      drop(4409, before)
+      expect(before.destroyed).toBe(true)
+      // 거절된 새 연결이 같은 편집을 또 세지 않는다
+      expect(heard('2개는 저장되지 않았어요')).toEqual([])
+    })
+
+    test('옛 연결이 말없이 닫혀 있고 새 연결이 맞추기 전에 4409로 거절되면 클라이언트가 센다', async () => {
+      const before = await offlineFormat()
+      before.wsconnected = false
+      drop(1006, before)
+      online()
+      const fresh = latest()
+      expect(fresh).not.toBe(before)
+      drop(4409, fresh)
+      await waitFor(() => expect(heard('장이 바뀌는 순간 1개는 저장되지 않았어요')).toHaveLength(1))
+    })
+
+    test('y-websocket이 먼저 다시 붙어 4409로 거절돼도 센다', async () => {
+      const before = await offlineFormat()
+      before.wsconnected = false
+      drop(1006, before)
+      act(() => before.emit('status', [{ status: 'connecting' }]))
+      drop(4409, before)
+      await waitFor(() => expect(heard('장이 바뀌는 순간 1개는 저장되지 않았어요')).toHaveLength(1))
+    })
+
+    test('다시 맞춘 뒤 장이 넘어가면 그 편집은 서버가 맡아 클라이언트는 세지 않는다', async () => {
+      const before = await offlineFormat()
+      online()
+      const fresh = latest()
+      act(() => {
+        fresh.emit('status', [{ status: 'connected' }])
+        fresh.emit('sync', [true])
+      })
+      expect(before.destroyed).toBe(true)
+      await act(async () => fresh.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      await waitFor(() => expect(heard(NOTICE)).toHaveLength(1))
+      drop(4409, fresh)
+      expect(lostSaid()).toEqual([])
+    })
   })
 
   // 장이 바뀌면 편집 칸이 사라져 초점이 body로 간다. 이어 친 글자가 단축키가 되면 안 된다(#272)
