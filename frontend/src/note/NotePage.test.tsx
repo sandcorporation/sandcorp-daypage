@@ -821,6 +821,9 @@ describe('새 페이지 알림', () => {
     act(() => void addTextBox(before.doc, { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand', fontSize: 20, author: '말랑한 고양이' }, { local: true }))
     fireEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
     const handle = await screen.findByRole(role, { name })
+    // jsdom은 배치가 없어 손잡이가 0×0이다: 그대로면 누른 점이 넓힌 영역이 되어 마우스 누름이 지면으로 간다(#383, #389).
+    // 보이는 손잡이 몸을 누른 것으로 사각형을 준다
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 90, y: 90, width: 20, height: 20 }))
     const at = { pointerId: 1, pointerType: 'mouse', button: 0 }
     fireEvent.pointerDown(handle, { ...at, clientX: 100, clientY: 100, buttons: 1 })
     fireEvent.pointerMove(handle, { ...at, clientX: 180, clientY: 100, buttons: 1 })
