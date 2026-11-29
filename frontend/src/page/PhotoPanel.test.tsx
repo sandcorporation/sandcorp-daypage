@@ -57,8 +57,15 @@ test('숨기기는 내 화면 설정으로 넘긴다', async () => {
   addPhoto(doc, photo('a', 1))
   rerender()
   expect(screen.getByText('내 화면에서 숨김', { exact: false })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '사진 1 보이기' }))
+  await userEvent.click(screen.getByRole('button', { name: '사진 1 보이기', pressed: false }))
   expect(props.onToggleHidden).toHaveBeenCalledWith('a')
+})
+
+test('보이는 사진의 보이기 단추는 눌림이다', () => {
+  const { doc, rerender } = setup()
+  addPhoto(doc, photo('a', 1))
+  rerender()
+  expect(screen.getByRole('button', { name: '사진 1 보이기', pressed: true })).toBeInTheDocument()
 })
 
 test('Alt+↑로 앞으로 보낸다', async () => {
@@ -74,7 +81,10 @@ test('Alt+↑로 앞으로 보낸다', async () => {
 test('한도가 차면 붙이기가 꺼진다', () => {
   const { rerender } = setup({ addBlocked: '사진은 한 페이지에 3장까지 붙일 수 있어요' })
   rerender()
-  expect(screen.getByRole('button', { name: '+ 사진 붙이기' })).toBeDisabled()
+  const add = screen.getByRole('button', { name: '+ 사진 붙이기' })
+  // disabled면 붙이던 초점이 body로 빠진다
+  expect(add).not.toBeDisabled()
+  expect(add).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('아이패드: 손잡이를 손가락으로 끌어 맨 앞으로 놓는다', () => {
@@ -94,4 +104,17 @@ test('아이패드: 손잡이를 손가락으로 끌어 맨 앞으로 놓는다'
   act(() => void at('pointerMove', window, 10))
   act(() => void at('pointerUp', window, 10))
   expect(readPhotos(doc).map((p) => p.id)).toEqual([...before].reverse())
+})
+
+test('순서를 바꾸고 빼면 한 일을 알린다', async () => {
+  const { doc, rerender } = setup()
+  addPhoto(doc, photo('a', 1))
+  addPhoto(doc, photo('b', 2))
+  rerender()
+  const said = screen.getByRole('status')
+  screen.getByRole('button', { name: '사진 2 순서 바꾸기' }).focus()
+  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+  expect(said).toHaveTextContent('사진 2 순서를 바꿨어요')
+  await userEvent.click(screen.getByRole('button', { name: '사진 1 빼기' }))
+  expect(said).toHaveTextContent('사진을 뺐어요: 사진 1')
 })

@@ -1,51 +1,147 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
 
 type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string }
 type Kicked = { id: number; nickname: string; at: string }
+type Members = { members: Member[]; kicked: Kicked[] }
+
+const LOAD_FAILED = '참여자를 불러오지 못했어요'
+
+/** 화면이 바뀐 뒤 초점을 둘 자리(data-focus-key). 없으면 목록 제목에 둔다. */
+type FocusKey = 'title' | 'kicked-title' | 'confirm' | `kick:${number}` | `allow:${number}`
+
+type Props = {
+  noteId: string
+  /** 실시간 참여 수. 바뀌면 목록을 다시 읽는다 */
+  memberCount: number
+  /** 노트 머리말 알림을 받을 때마다 커진다. 참여 수가 그대로여도(다시 허용) 목록을 다시 읽는다 */
+  infoSeq?: number
+  /** 성공한 일을 알린다. 목록을 닫아도 읽히게 부르는 쪽의 알림 자리를 쓴다 */
+  onNotice: (text: string) => void
+}
 
 /**
  * 만든 사람이 보는 참여자 목록. 참여자를 내보내면 접속해 있어도 바로 나가고, 다시 허용할 때까지 들어오지 못한다.
- * 내보내기는 한 번 더 확인한다.
+ * 내보내기는 한 번 더 확인한다. 다시 허용은 확인이 없어, 성공한 뒤 초점을 다른 「다시 허용」 단추에 두지 않는다.
  */
-export function MemberList({ noteId }: { noteId: string }) {
-  const [data, setData] = useState<{ members: Member[]; kicked: Kicked[] } | null>(null)
+export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
+  const [data, setData] = useState<Members | null>(null)
   const [confirming, setConfirming] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  // from이 있으면(요청 뒤) 초점이 아직 그 단추나 body에 있을 때만 옮긴다
+  const pendingFocus = useRef<{ key: FocusKey; from?: Element | null } | null>(null)
+  const helpId = useId()
+  // 다시 읽기가 겹치면 늦게 온 옛 응답을 버린다
+  const asked = useRef(0)
+  const applied = useRef(0)
+  // 다시 읽기 직전에 목록 안에서 초점을 쥐고 있던 것. 그 줄이 사라지면 제목으로 옮긴다.
+  const held = useRef<Element | null>(null)
+  // 내보내기·다시 허용 중의 초점은 act가 정한다
+  const acting = useRef(false)
+
+  useEffect(() => {
+    const el = held.current
+    held.current = null
+    if (el && !el.isConnected && document.activeElement === document.body)
+      listRef.current?.querySelector<HTMLElement>('[data-focus-key="title"]')?.focus()
+  }, [data, confirming])
+
+  useEffect(() => {
+    const pending = pendingFocus.current
+    // 요청하는 동안에는 단추가 disabled라 초점을 받지 못한다
+    if (!pending || busy) return
+    pendingFocus.current = null
+    const active = document.activeElement
+    if (pending.from !== undefined && active !== document.body && active !== pending.from) return
+    const find = (key: FocusKey) => listRef.current?.querySelector<HTMLElement>(`[data-focus-key="${key}"]`)
+    const target = find(pending.key) ?? find('title')
+    target?.focus()
+  })
+
+  function showConfirm(id: number) {
+    pendingFocus.current = { key: 'confirm' }
+    setConfirming(id)
+  }
+
+  const cancelConfirm = useCallback((id: number) => {
+    pendingFocus.current = { key: `kick:${id}` }
+    setConfirming(null)
+  }, [])
+
+  // 확인 단계의 Escape는 확인만 거둔다. 팝오버를 닫는 window 듣개(useDismiss)보다 먼저 잡고 멈춘다.
+  useEffect(() => {
+    if (confirming === null) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const popover = listRef.current?.closest('[role="dialog"]') ?? listRef.current
+      const active = document.activeElement
+      if (active !== document.body && !popover?.contains(active)) return
+      e.stopPropagation()
+      if (!busy) cancelConfirm(confirming)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [confirming, busy, cancelConfirm])
 
   const load = useCallback(async () => {
+    const turn = ++asked.current
     try {
-      setData(await api(`/api/notes/${noteId}/members`))
+      const next = await api<Members>(`/api/notes/${noteId}/members`)
+      if (turn < applied.current) return
+      applied.current = turn
+      const active = document.activeElement
+      held.current = !acting.current && listRef.current?.contains(active) ? active : null
+      setData(next)
+      // 확인하던 사람이 그사이 나갔으면 확인 단계를 거둔다
+      setConfirming((id) => (next.members.some((m) => m.id === id) ? id : null))
+      setError((e) => (e === LOAD_FAILED ? null : e))
     } catch {
-      setError('참여자를 불러오지 못했어요')
+      if (turn >= applied.current) setError(LOAD_FAILED)
     }
   }, [noteId])
 
   useEffect(() => {
     void load()
-  }, [load])
+  }, [load, memberCount, infoSeq])
 
-  async function act(run: () => Promise<unknown>) {
+  /** done은 성공했다고 알릴 글, next는 성공한 뒤 초점을 둘 자리. 실패하면 누른 단추에 남긴다. */
+  async function act(run: () => Promise<unknown>, done: string, next: FocusKey) {
+    const from = document.activeElement
+    const own = from?.getAttribute('data-focus-key') as FocusKey | null | undefined
+    acting.current = true
     setBusy(true)
     setError(null)
     try {
       await run()
-      setConfirming(null)
+      onNotice(done)
       await load()
+      setConfirming(null)
+      pendingFocus.current = { key: next, from }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : '바꾸지 못했어요')
+      if (own) pendingFocus.current = { key: own, from }
     } finally {
+      acting.current = false
       setBusy(false)
     }
   }
 
+  /** 목록에서 index 다음 사람의 단추. 없으면 목록 제목. */
+  function nextKick(members: Member[], index: number): FocusKey {
+    const next = members.slice(index + 1).find((m) => !m.isOwner)
+    return next ? `kick:${next.id}` : 'title'
+  }
+
   if (!data) return <p className="member-help">{error ?? '참여자를 불러오는 중…'}</p>
   return (
-    <div className="member-list">
-      <p className="member-list-title">참여자 {data.members.length}명</p>
+    <div className="member-list" ref={listRef}>
+      <p className="member-list-title" data-focus-key="title" tabIndex={-1}>
+        참여자 {data.members.length}명
+      </p>
       <ul>
-        {data.members.map((m) => (
+        {data.members.map((m, index) => (
           <li key={m.id} className="member-row">
             <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
             <span className="member-name">
@@ -58,13 +154,21 @@ export function MemberList({ noteId }: { noteId: string }) {
                   <button
                     type="button"
                     className="member-kick danger"
-                    aria-label="내보내기 확인"
+                    aria-label={`${m.nickname} 내보내기 확인`}
+                    aria-describedby={helpId}
+                    data-focus-key="confirm"
                     disabled={busy}
-                    onClick={() => void act(() => api(`/api/notes/${noteId}/members/${m.id}/kick`, { method: 'POST' }))}
+                    onClick={() =>
+                      void act(
+                        () => api(`/api/notes/${noteId}/members/${m.id}/kick`, { method: 'POST' }),
+                        `${m.nickname}님을 내보냈어요`,
+                        nextKick(data.members, index),
+                      )
+                    }
                   >
                     내보내기
                   </button>
-                  <button type="button" className="member-kick" onClick={() => setConfirming(null)}>
+                  <button type="button" className="member-kick" onClick={() => cancelConfirm(m.id)}>
                     취소
                   </button>
                 </span>
@@ -73,7 +177,8 @@ export function MemberList({ noteId }: { noteId: string }) {
                   type="button"
                   className="member-kick"
                   aria-label={`${m.nickname} 내보내기`}
-                  onClick={() => setConfirming(m.id)}
+                  data-focus-key={`kick:${m.id}`}
+                  onClick={() => showConfirm(m.id)}
                 >
                   내보내기
                 </button>
@@ -82,9 +187,13 @@ export function MemberList({ noteId }: { noteId: string }) {
         ))}
       </ul>
       {confirming !== null && (
-        <p className="member-help">내보내면 바로 나가고, 다시 허용할 때까지 이 노트에 들어오지 못해요.</p>
+        <p id={helpId} className="member-help">
+          내보내면 바로 나가고, 다시 허용할 때까지 이 노트에 들어오지 못해요.
+        </p>
       )}
-      <p className="member-list-title">내보낸 사람</p>
+      <p className="member-list-title" data-focus-key="kicked-title" tabIndex={-1}>
+        내보낸 사람
+      </p>
       {data.kicked.length === 0 ? (
         <p className="member-help">내보낸 사람이 없어요.</p>
       ) : (
@@ -96,8 +205,15 @@ export function MemberList({ noteId }: { noteId: string }) {
                 type="button"
                 className="member-kick"
                 aria-label={`${k.nickname} 다시 허용`}
+                data-focus-key={`allow:${k.id}`}
                 disabled={busy}
-                onClick={() => void act(() => api(`/api/notes/${noteId}/kicked/${k.id}`, { method: 'DELETE' }))}
+                onClick={() =>
+                  void act(
+                    () => api(`/api/notes/${noteId}/kicked/${k.id}`, { method: 'DELETE' }),
+                    `${k.nickname}님을 다시 허용했어요`,
+                    'kicked-title',
+                  )
+                }
               >
                 다시 허용
               </button>

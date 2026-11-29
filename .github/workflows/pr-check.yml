@@ -7,6 +7,8 @@ name: pr-check
 
 on:
   pull_request:
+    # staging으로 가는 PR(개선 작업을 모으는 중간 PR)은 검사하지 않는다(#162). main으로 가는 PR과 workflow_call은 그대로다.
+    branches-ignore: [staging]
   workflow_call:
 
 permissions:
@@ -134,3 +136,66 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+
+  e2e:
+    # Playwright e2e 전체(#344): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
+    # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+        env:
+          POSTGRES_DB: daypage
+          POSTGRES_USER: daypage
+          POSTGRES_PASSWORD: daypage
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U daypage -d daypage"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: daypage
+      POSTGRES_PASSWORD: daypage
+      UV_LINK_MODE: copy
+      UV_PYTHON_DOWNLOADS: never
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        with:
+          python-version-file: backend/.python-version
+      - run: pip install 'uv>=0.9,<0.10'
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - run: uv sync --frozen
+        working-directory: backend
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@10.33.0 # package.json의 packageManager와 맞춘다
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-frontend-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-frontend-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-results
+          path: frontend/test-results/
+          retention-days: 7

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import * as Y from 'yjs'
-import { createUndoManager } from './undo'
+import { changeInStep, createUndoManager, type UndoStep } from './undo'
+import type { KeyTarget } from './shortcuts'
 
 export function useUndo(doc: Y.Doc, origin: unknown) {
   const [manager, setManager] = useState<Y.UndoManager | null>(null)
@@ -27,6 +28,11 @@ export function useUndo(doc: Y.Doc, origin: unknown) {
       undo: () => manager?.undo(),
       redo: () => manager?.redo(),
       stopCapturing: () => manager?.stopCapturing(),
+      inStep: (prev: UndoStep, change: () => void): UndoStep => {
+        if (manager) return changeInStep(manager, prev, change)
+        change()
+        return null
+      },
     }),
     [state, manager],
   )
@@ -36,4 +42,18 @@ export function useUndo(doc: Y.Doc, origin: unknown) {
 export function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
   return !!el && (el.isContentEditable || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')
+}
+
+/** 글 상자 편집기 안인지(읽기 전용 상자는 편집 칸이 아니다) */
+export function isTextBoxTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null
+  return !!el?.isContentEditable && !!el.closest('.textbox-editor')
+}
+
+/** 키가 일어난 곳의 종류(shortcuts.ts의 keyRoute로 넘긴다, #336) */
+export function keyTargetOf(target: EventTarget | null): KeyTarget {
+  if (isTextBoxTarget(target)) return 'text-box'
+  if (isTypingTarget(target)) return 'input'
+  if (target instanceof Element && target.closest('.format-bar')) return 'format-bar'
+  return 'page'
 }

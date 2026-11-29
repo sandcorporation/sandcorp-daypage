@@ -70,7 +70,12 @@ describe('레이어 목록', () => {
     const doc = createPageDoc('2026-10-16')
     for (let i = 1; i < MAX_LAYERS; i++) addLayer(doc)
     setup(doc)
-    expect(screen.getByRole('button', { name: '+ 새 레이어' })).toBeDisabled()
+    // disabled면 마지막 레이어를 만든 초점이 body로 빠진다
+    const add = screen.getByRole('button', { name: '+ 새 레이어' })
+    expect(add).not.toBeDisabled()
+    expect(add).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(add)
+    expect(rows()).toHaveLength(MAX_LAYERS)
     expect(screen.getByText(new RegExp(`${MAX_LAYERS}개까지`))).toBeInTheDocument()
   })
 
@@ -87,15 +92,20 @@ describe('이름·순서·숨기기·불투명도', () => {
     const doc = createPageDoc('2026-10-16')
     const before = Y.encodeStateAsUpdate(doc)
     const props = setup(doc)
-    await userEvent.click(screen.getByRole('button', { name: '레이어 1 숨기기' }))
+    await userEvent.click(screen.getByRole('button', { name: '레이어 1 보이기' }))
     expect(props.onToggleHidden).toHaveBeenCalledWith(BASE_LAYER_ID)
     expect(Y.encodeStateAsUpdate(doc)).toEqual(before)
   })
 
-  test('숨긴 레이어는 보이기 버튼으로 바뀌고 흐리게 보인다', () => {
+  test('보이는 레이어의 보이기 단추는 눌림이다', () => {
+    setup(createPageDoc('2026-10-16'))
+    expect(screen.getByRole('button', { name: '레이어 1 보이기', pressed: true })).toBeInTheDocument()
+  })
+
+  test('숨긴 레이어는 보이기 단추가 풀리고 흐리게 보인다', () => {
     const doc = createPageDoc('2026-10-16')
     setup(doc, { hidden: new Set([BASE_LAYER_ID]) })
-    expect(screen.getByRole('button', { name: '레이어 1 보이기' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '레이어 1 보이기', pressed: false })).toBeInTheDocument()
     expect(rows()[0]).toHaveTextContent('내 화면에서 숨김')
   })
 
@@ -193,10 +203,10 @@ describe('잠그기', () => {
   test('자물쇠로 잠그고 풀면 문서에 반영되고, 잠김이 보인다', async () => {
     const doc = createPageDoc('2026-10-16')
     setup(doc)
-    await userEvent.click(screen.getByRole('button', { name: '레이어 1 잠그기' }))
+    await userEvent.click(screen.getByRole('button', { name: '레이어 1 잠그기', pressed: false }))
     expect(readLayers(doc)[0].locked).toBe(true)
     expect(rows()[0]).toHaveTextContent('잠김')
-    await userEvent.click(screen.getByRole('button', { name: '레이어 1 잠금 풀기' }))
+    await userEvent.click(screen.getByRole('button', { name: '레이어 1 잠그기', pressed: true }))
     expect(readLayers(doc)[0].locked).toBe(false)
   })
 })
@@ -214,6 +224,8 @@ describe('지우기', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: '지우기' }))
     expect(readLayers(doc).map((l) => l.id)).toEqual([BASE_LAYER_ID])
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    // 지운 레이어의 단추는 사라졌으니 목록 아래 단추로
+    expect(screen.getByRole('button', { name: '+ 새 레이어' })).toHaveFocus()
   })
 
   test('취소하면 그대로다', async () => {
@@ -223,6 +235,14 @@ describe('지우기', () => {
     await userEvent.click(screen.getByRole('button', { name: '레이어 2 지우기' }))
     await userEvent.click(screen.getByRole('button', { name: '취소' }))
     expect(readLayers(doc)).toHaveLength(2)
+  })
+
+  test.each(['{Enter}', '{Escape}'])('이름 바꾸기를 %s로 끝내면 초점이 이름 바꾸기 단추로 돌아온다', async (key) => {
+    const doc = createPageDoc('2026-10-16')
+    setup(doc)
+    await userEvent.click(screen.getByRole('button', { name: '레이어 1 이름 바꾸기' }))
+    await userEvent.keyboard(key)
+    expect(screen.getByRole('button', { name: '레이어 1 이름 바꾸기' })).toHaveFocus()
   })
 
   test('마지막 남은 레이어는 지울 수 없다', () => {
@@ -252,4 +272,17 @@ describe('화면에 표시', () => {
     ).unmount()
     expect(onHighlight).toHaveBeenLastCalledWith(null)
   })
+})
+
+test('새 레이어·순서 바꾸기·지우기는 한 일을 알린다', async () => {
+  setup(createPageDoc('2026-10-16'))
+  const said = screen.getByRole('status')
+  await userEvent.click(screen.getByRole('button', { name: '+ 새 레이어' }))
+  expect(said).toHaveTextContent('새 레이어를 만들었어요')
+  screen.getByRole('button', { name: '레이어 2 순서 바꾸기' }).focus()
+  await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
+  expect(said).toHaveTextContent('레이어 2 순서를 바꿨어요')
+  await userEvent.click(screen.getByRole('button', { name: '레이어 2 지우기' }))
+  await userEvent.click(screen.getByRole('button', { name: '지우기' }))
+  expect(said).toHaveTextContent('‘레이어 2’ 레이어를 지웠어요')
 })

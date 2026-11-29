@@ -58,7 +58,8 @@ export function InkControl({ ink, onInk, noteColors, onAddColor, onRemoveColor, 
   )
 
   return (
-    <div className="tool-anchor">
+    // 글 상자를 쓰는 중에 눌러도 그 상자에 계속 쓴다(#325)
+    <div className="tool-anchor" data-keeps-editing="">
       <button
         ref={ref}
         type="button"
@@ -74,7 +75,7 @@ export function InkControl({ ink, onInk, noteColors, onAddColor, onRemoveColor, 
         <span className="tool-corner" aria-hidden="true" />
       </button>
       {open && (
-        <ToolPopover title={creating ? '새 색 만들기' : '잉크'} anchor={ref} onClose={close}>
+        <ToolPopover title={creating ? '새 색 만들기' : '잉크'} anchor={ref} onClose={close} keepsEditing>
           {creating ? (
             <>
               <button type="button" className="ink-back" aria-label="잉크 목록으로" onClick={() => setCreating(false)}>

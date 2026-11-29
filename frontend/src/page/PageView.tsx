@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
+import { focusSpot } from '../components/focusSpot'
+import { isPressable, ownsSpace } from '../components/pressable'
 import * as Y from 'yjs'
 import { addStroke, newId, readStroke, readStrokes, round, strokesMap, type Stroke } from './doc'
 import { PAGE_HEIGHT, PAGE_WIDTH, clampToPage, fitScale, type Point } from './geometry'
@@ -11,12 +13,15 @@ import type { EditPreview } from './useEditTools'
 import { transformPoints, type Matrix } from './transform'
 import { getKeymap, matches } from './shortcuts'
 import { DEFAULT_PAINT_OPACITY, fountainPressure, strokeWidth, type Brush, type ToolKind, type WidthLevel } from './tools'
+import { closesPopover } from '../components/outsidePress'
 import { PAN_START_EVENT, TouchPan, scrollNearest } from './touchPan'
 import { straightPoints } from './straight'
 import { smoothPoints, smoothTailFrom } from './inkSmooth'
 import { DEFAULT_SHAPE, closedShape, curvePoints, densify, shapePoints, type ShapeKind } from './shapes'
 import { DEFAULT_PAPER, paperPalette, paperStyle, type Paper } from './paper'
-import { ViewContext } from './viewContext'
+import { FingerScrollsContext, ViewContext } from './viewContext'
+import { pressAction } from './penOnly'
+import { passedToPaper } from './boxPress'
 import { VIEW_IDENTITY, clientToPage, isIdentityView, pageToDisplay, pageViewBox, sameView, viewBox, viewCss, type ViewTransform } from './viewTransform'
 import { anchorAt, fitScaleIn, isPanButton, pinchZoom, scrollAfterZoom, wheelZoom, type ClientPoint, type ZoomAnchor } from './viewport'
 
@@ -129,6 +134,8 @@ type Props = {
   editPreview?: EditPreview
   /** 이 탭에서만 쓰는 보기 변환(회전·거울). 장 좌표와 문서는 그대로다. */
   view?: ViewTransform
+  /** 값이 바뀌면(원위치·화면에 맞추기를 누를 때마다) 종이 맨 위·가로 가운데로 스크롤한다. 배율·보기가 같아도 옮긴다. */
+  home?: number
 }
 
 export function PageView({
@@ -174,6 +181,7 @@ export function PageView({
   overlay,
   editPreview,
   view = VIEW_IDENTITY,
+  home = 0,
 }: Props) {
   const viewportRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
@@ -248,6 +256,14 @@ export function PageView({
     }
   }
   viewRef.current = view
+  // 종이 맨 위로 가는 중에는 가운데·기준점을 지키지 않는다(지키면 돌린 채 밀린 자리가 원위치의 빈 종이로 남는다)
+  const homeRef = useRef(home)
+  const homePending = useRef(false)
+  if (homeRef.current !== home) {
+    homeRef.current = home
+    homePending.current = true
+    centerKeep.current = null
+  }
   const lockedRef = useRef(viewLocked)
   lockedRef.current = viewLocked
 
@@ -256,9 +272,12 @@ export function PageView({
     if (!el) return
     const update = () => {
       const box = pageViewBox(viewRef.current)
-      const s = zoom === 'fit' ? (fitHeight ? fitScaleIn(el.clientWidth, el.clientHeight, box) : fitScale(el.clientWidth, box.width)) : zoom
+      // 옆 여백(떠 있는 막대 자리)은 종이가 쓸 수 없는 폭이다
+      const style = getComputedStyle(el)
+      const width = el.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0)
+      const s = zoom === 'fit' ? (fitHeight ? fitScaleIn(width, el.clientHeight, box) : fitScale(width, box.width)) : zoom
       const frame = frameRef.current
-      if (frame && s !== scaleRef.current && !restore.current) {
+      if (frame && s !== scaleRef.current && !restore.current && !homePending.current) {
         const req = requested.current
         requested.current = null
         const box = el.getBoundingClientRect()
@@ -301,6 +320,15 @@ export function PageView({
     vp.scrollTop += rect.top + at.y - (box.top + vp.clientHeight / 2)
     if (Math.abs(scale - targetScale.current) < 1e-9) centerKeep.current = null
   }, [view, scale])
+
+  // 위의 스크롤 보정들 뒤에 둔다. 새 배율이 그려질 때까지 기다린다.
+  useLayoutEffect(() => {
+    const vp = viewportRef.current
+    if (!homePending.current || !vp || Math.abs(scale - targetScale.current) >= 1e-9) return
+    homePending.current = false
+    vp.scrollLeft = (vp.scrollWidth - vp.clientWidth) / 2
+    vp.scrollTop = 0
+  }, [home, view, scale])
 
   // 두 손가락 스크롤: 손가락 이벤트가 번갈아 오면 가운데 점이 ±소수점으로 흔들리는데, 스크롤 값이 정수로 반올림되며
   // 한쪽으로 조금씩 쌓였다. 소수점은 모아 두었다가 1px이 될 때 반영한다.
@@ -403,15 +431,24 @@ export function PageView({
     if (readOnly && !onZoom) return
     const typing = (t: EventTarget | null) =>
       t instanceof HTMLElement && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName))
+    // 가져간 Space는 반복과 뗌까지 막는다. 하나라도 흘리면 마우스로 누른 단추에 남은 초점 때문에 뗄 때 그 단추가 눌린다
+    let taken = false
     const down = (e: KeyboardEvent) => {
-      if (e.key !== ' ' || e.repeat || typing(e.target)) return
+      if (e.key !== ' ' || typing(e.target) || ownsSpace(e.target)) return
       e.preventDefault()
+      taken = true
       setSpaceHeld(true)
     }
     const up = (e: KeyboardEvent) => {
-      if (e.key === ' ') setSpaceHeld(false)
+      if (e.key !== ' ') return
+      if (taken) e.preventDefault()
+      taken = false
+      setSpaceHeld(false)
     }
-    const blur = () => setSpaceHeld(false)
+    const blur = () => {
+      taken = false
+      setSpaceHeld(false)
+    }
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', blur)
@@ -964,6 +1001,14 @@ export function PageView({
     paintLive()
   }
 
+  /** 곡선 바의 단추는 바와 함께 사라지므로 초점을 곡선 도구 단추(없으면 지면)에 두고 일을 한다 */
+  function leaveCurveBar(action: () => void) {
+    const toolButton = document.querySelector<HTMLElement>('[data-shape-tool]')
+    if (toolButton) toolButton.focus()
+    else focusSpot(viewportRef.current)
+    action()
+  }
+
   function cancelCurve() {
     curve.current = null
     drawing.current = null
@@ -974,8 +1019,8 @@ export function PageView({
     paintLive()
   }
   // 최신 함수를 효과·바깥(되돌리기 버튼)에서 부르기 위해 둔다
-  const curveActions = useRef({ finishCurve, cancelCurve, undoCurvePoint })
-  curveActions.current = { finishCurve, cancelCurve, undoCurvePoint }
+  const curveActions = useRef({ finishCurve, cancelCurve, undoCurvePoint, leaveCurveBar })
+  curveActions.current = { finishCurve, cancelCurve, undoCurvePoint, leaveCurveBar }
   useEffect(() => {
     if (!curveControl) return
     curveControl.current = { undoPoint: () => curveActions.current.undoCurvePoint() }
@@ -984,15 +1029,19 @@ export function PageView({
     }
   }, [curveControl])
 
-  // 곡선 중: Enter로 끝내고 Esc로 취소한다(글 상자 등에 쓰는 중이면 그대로 둔다)
+  // 곡선 중: Enter로 끝내고 Esc로 취소한다. 글 상자에 쓰는 중이면 그대로 둔다. Enter는 누를 수 있는 요소 위에서는
+  // 그 요소의 것이고, Esc는 열린 창이 있으면 창의 것이다
   useEffect(() => {
     if (curveCount === 0) return
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (el?.closest('input, textarea, [contenteditable="true"]')) return
-      if (e.key === 'Enter') curveActions.current.finishCurve(false)
-      else if (e.key === 'Escape') curveActions.current.cancelCurve()
-      else return
+      if (e.key === 'Enter' && !isPressable(el)) curveActions.current.finishCurve(false)
+      else if (e.key === 'Escape' && !document.querySelector('[role="dialog"], [role="alertdialog"]')) {
+        const { cancelCurve, leaveCurveBar } = curveActions.current
+        if (el?.closest('.curve-bar')) leaveCurveBar(cancelCurve)
+        else cancelCurve()
+      } else return
       e.preventDefault()
     }
     window.addEventListener('keydown', onKey)
@@ -1057,6 +1106,7 @@ export function PageView({
   gestureActions.current = { cancelGesture }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    closingPen.current = false
     if (e.pointerType === 'mouse' && isPanButton(e.button, spaceHeld)) {
       e.preventDefault()
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -1074,7 +1124,8 @@ export function PageView({
       const pan = touchPan.current
       const vp = viewportRef.current
       const frame = frameRef.current
-      if (pan.down(e.pointerId, e.clientX, e.clientY, fingerScrolls)) {
+      // 손잡이 위의 손가락도 같은 판정을 읽고 끌기를 시작하지 않는다(#357)
+      if (pan.down(e.pointerId, e.clientX, e.clientY, pressAction(e.pointerType, fingerScrolls, 'paper') === 'pan')) {
         cancelGesture(e)
         // 첫 손가락을 잡은 글 상자 등이 끌기를 거두게 한다(그 요소는 stopPropagation 없이 손가락을 우리에게도 알렸다)
         frame?.dispatchEvent(new Event(PAN_START_EVENT))
@@ -1098,9 +1149,17 @@ export function PageView({
         return
       }
     }
-    // 글 상자 같은 DOM 위에서 누른 건 그 요소가 처리한다.
-    if ((e.target as HTMLElement).closest('[data-page-ui]')) return
+    // 글 상자 같은 DOM 위에서 누른 건 그 요소가 처리한다. 그 요소가 지면으로 넘긴 누름(마우스로 누른 폭 손잡이 넓힌 영역, #383)은 지면 도구가 맡는다
+    if ((e.target as HTMLElement).closest('[data-page-ui]') && !passedToPaper(e.nativeEvent)) return
     if (activePointer.current !== null) return
+    // 지면을 누르면 초점도 지면으로: 아래에서 pointerdown을 막으면 초점이 도구 단추에 남아 Enter·Space가 그 단추를 누른다
+    if (isPressable(document.activeElement)) focusSpot(viewportRef.current)
+    // 열린 팝오버를 닫는 누르기는 닫기만 한다(#206). 손가락 이동·확대와 화면 끌기는 위에서 이미 처리했다.
+    if (closesPopover(e.nativeEvent)) {
+      e.preventDefault()
+      closingPen.current = e.pointerType === 'pen'
+      return
+    }
     lastClient.current = { x: e.clientX, y: e.clientY }
     const p = pagePoint(e)
     if (picking) {
@@ -1278,6 +1337,8 @@ export function PageView({
   // 포인터 이벤트가 그 획을 아직 받지 않았을 때만 터치 이벤트로 긋는다. 터치가 먼저 잡으면 그 획의 포인터 이벤트는
   // activePointer가 달라 쉰다(어느 쪽이 먼저 와도 한 획은 한 길로만 그어진다).
   const stylusTouch = useRef<number | null>(null)
+  // 팝오버를 닫는 데 쓴 펜 누르기: 같은 접촉의 touchstart로도 긋지 않는다
+  const closingPen = useRef(false)
   function stylusPoint(t: Touch): Point {
     return clampToPage(clientToPage(view, t.clientX, t.clientY, frameRef.current!.getBoundingClientRect(), scale))
   }
@@ -1287,6 +1348,10 @@ export function PageView({
   function onStylusStart(e: TouchEvent) {
     if (readOnly || picking || !inkTool(tool) || activePointer.current !== null) return
     const t = Array.from(e.changedTouches ?? []).find((t) => (t as Touch & { touchType?: string }).touchType === 'stylus')
+    if (closingPen.current) {
+      closingPen.current = false
+      return
+    }
     // 글 상자 같은 DOM 위에서 누른 건 그 요소가 처리한다
     if (!t || (e.target instanceof Element && e.target.closest('[data-page-ui]'))) return
     if (!canDrawHere()) return
@@ -1337,6 +1402,8 @@ export function PageView({
   }
 
   function onUp(e: PointerEvent<HTMLDivElement>) {
+    // touchstart는 pointerup보다 먼저 온다. 터치를 보내지 않는 브라우저에서는 표시를 여기서 거둔다.
+    if (e.pointerType === 'pen') closingPen.current = false
     if (e.pointerType !== 'mouse') touchGrab.current = false
     if (pan.current?.id === e.pointerId) {
       pan.current = null
@@ -1470,7 +1537,17 @@ export function PageView({
 
   return (
     <ViewContext.Provider value={view}>
-    <div ref={viewportRef} className="page-viewport" style={viewLocked ? { overflow: 'hidden' } : undefined}>
+    <FingerScrollsContext.Provider value={fingerScrolls}>
+    {/* 넘치면 브라우저가 이 칸에 키보드 초점을 주고 화살표·PageUp/Down으로 움직인다. 화면 고정이면 움직이지 않는다.
+        tabIndex는 주지 않는다: 넘치지 않을 때 빈 정지점이 생기고, 지면 누르기가 초점을 옮긴다(focusSpot과도 겹친다) */}
+    <div
+      ref={viewportRef}
+      className="page-viewport"
+      data-focus-fallback=""
+      role="region"
+      aria-label={viewLocked ? '종이' : '종이 — 화살표로 움직이기'}
+      style={viewLocked ? { overflow: 'hidden' } : undefined}
+    >
       <div
         ref={frameRef}
         className="page-frame"
@@ -1529,20 +1606,21 @@ export function PageView({
             곡선 · 점 {curveCount}개
             <span className="curve-bar-hint"> · 두 번 누르면 끝 · 첫 점(고리)을 누르면 닫혀요 · Ctrl+Z로 점 지우기</span>
           </span>
-          <button type="button" className="curve-bar-btn" onClick={() => cancelCurve()}>
+          <button type="button" className="curve-bar-btn" onClick={() => leaveCurveBar(() => cancelCurve())}>
             취소
           </button>
           {curveCount >= 3 && (
-            <button type="button" className="curve-bar-btn" onClick={() => finishCurve(true)}>
+            <button type="button" className="curve-bar-btn" onClick={() => leaveCurveBar(() => finishCurve(true))}>
               닫기
             </button>
           )}
-          <button type="button" className="curve-bar-btn primary" disabled={curveCount < 2} onClick={() => finishCurve(false)}>
+          <button type="button" className="curve-bar-btn primary" disabled={curveCount < 2} onClick={() => leaveCurveBar(() => finishCurve(false))}>
             완료
           </button>
         </div>
       )}
     </div>
+    </FingerScrollsContext.Provider>
     </ViewContext.Provider>
   )
 }

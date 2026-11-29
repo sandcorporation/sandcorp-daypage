@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { Hands, nextFrames, openNote, penEraserStroke, savedStrokes, zoomIn, type Pt } from './helpers'
+import { addStroke } from '../src/page/doc'
+import { createNote, Hands, nextFrames, openNote, penEraserStroke, savedStrokes, watchNote, zoomIn, type Pt } from './helpers'
 
 // #95 범위·올가미 지우개, 펜 지우개 버튼
 
@@ -54,4 +55,29 @@ test('#95 펜 지우개 버튼(button 5, buttons 32): 펜 도구 그대로 지�
   await nextFrames(page)
   await hands.penStroke([0, 1, 2, 3].map((i) => ({ x: vp.x + 150 + i * 20, y: vp.y + 450 })))
   await savedStrokes(page, saved, 3)
+})
+
+// tdraw S39: 모두 지우기는 지금 그리는 레이어의 남의 획까지 지우고, 되돌리면 다른 사람 화면에도 돌아온다.
+// 레이어·거르기 규칙(한 사람)은 eraserModes.test.ts가 본다. 다른 사람(A)은 화면 없이 Node Yjs 연결로 둔다(#344).
+test('#344 이 장 모두 지우기는 남의 획까지 지우고, 되돌리면 다른 사람 화면에도 돌아온다', async ({ page, request, baseURL }) => {
+  const [noteId] = await Promise.all([createNote(request), page.context().request.get('/auth/dev-login?kakao_id=9002&next=/api/me')])
+  const [seen] = await Promise.all([watchNote(request, noteId, baseURL!), page.goto(`/note/${noteId}`)])
+  try {
+    // A가 그은 획 하나
+    addStroke(seen.doc, { id: 'a1', tool: 'pen', color: '#1F2328', width: 4, points: [300, 300, 0.5, 500, 340, 0.5], author: 'a', createdAt: Date.now() })
+    const box = (await page.locator('.page-frame').boundingBox())!
+    await (await Hands.on(page)).mouseStroke([{ x: box.x + 100, y: box.y + 200 }, { x: box.x + 200, y: box.y + 240 }])
+    await expect.poll(() => seen.strokes(), { intervals: [20, 50, 100] }).toBe(2)
+    await page.getByRole('button', { name: /^지우개/ }).first().click()
+    await page.locator('button[aria-haspopup="dialog"]').filter({ has: page.locator('.width-name') }).click()
+    await page.getByRole('button', { name: '이 장 모두 지우기' }).click()
+    const confirm = page.getByRole('alertdialog')
+    await expect(confirm).toContainText('획 2개를 지워요')
+    await confirm.getByRole('button', { name: '모두 지우기' }).click()
+    await expect.poll(() => seen.strokes(), { intervals: [20, 50, 100] }).toBe(0)
+    await page.locator('.toast').getByRole('button', { name: '되돌리기' }).click()
+    await expect.poll(() => seen.strokes(), { intervals: [20, 50, 100] }).toBe(2)
+  } finally {
+    seen.close()
+  }
 })

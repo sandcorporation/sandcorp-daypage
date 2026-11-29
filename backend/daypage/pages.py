@@ -1,13 +1,14 @@
 """장 내용 저장: 스냅샷(Page.state) + 증분(PageUpdate)."""
 
 import datetime as dt
+from typing import NamedTuple
 
 from django.conf import settings
 from django.db import models, transaction
-from pycrdt import Doc, Map, XmlFragment, XmlText
+from pycrdt import Doc, Map, XmlFragment, merge_updates
 
-from . import clock
-from .models import Note, Page, PageUpdate
+from . import boundary, clock
+from .models import Note, Page, PageUpdate, Photo
 
 
 class PageSealed(Exception):
@@ -108,6 +109,27 @@ def current_key(note: Note, now: dt.datetime | None = None) -> str:
     return page_key(date, seq)
 
 
+def _closed_at(page: Page) -> dt.datetime:
+    """봉인된 장이 실제로 닫힌 순간(boundary.closed_at)."""
+    return boundary.closed_at(page.opened_at, page.due_at, page.sealed_at)
+
+
+def recorded_pages(note: Note) -> list[tuple[Page, dt.datetime, dt.datetime]]:
+    """기록에 보이는 장(봉인됐고 비지 않음)과 실제로 열려 있던 (시작, 끝). 새 것부터.
+
+    바로 봉인한 뒤의 장은 opened_at이 지난 경계지만 앞 장이 닫힌 때부터 쓸 수 있었다. 앞 장이 비어 기록에
+    없어도 따져야 하므로 빈 장까지 읽는다.
+    """
+    result = []
+    previous_closed = None
+    for page in Page.objects.filter(note=note, sealed_at__isnull=False).defer("state").order_by("date", "seq"):
+        opened = page.opened_at if previous_closed is None else max(page.opened_at, previous_closed)
+        previous_closed = _closed_at(page)
+        if not page.is_empty:
+            result.append((page, opened, previous_closed))
+    return result[::-1]
+
+
 def load_updates(page_id: int) -> list[bytes]:
     """스냅샷과 남은 증분을 순서대로 읽는다."""
     state = Page.objects.filter(pk=page_id).values_list("state", flat=True).get()
@@ -128,17 +150,78 @@ def load_doc(page_id: int) -> Doc:
 
 
 def append_update(page_id: int, update: bytes, received_at: dt.datetime) -> int:
-    """증분 하나를 저장한다. 받은 시각 기준으로 지난 장이거나 봉인됐으면 거부한다.
+    """증분 하나를 저장한다(append_held). 받은 시각에 장이 이미 닫혔으면 거부한다. 돌려주는 값은 아직 합쳐지지 않은 증분 수."""
+    count, late = append_held(page_id, [update], [received_at])
+    if late:
+        raise PageSealed
+    return count
 
-    봉인 작업과 같은 Page 행 잠금을 잡아 봉인 직전·직후의 경합을 막는다.
-    돌려주는 값은 아직 합쳐지지 않은 증분 수.
+
+class Appended(NamedTuple):
+    """모은 편집을 저장한 결과: 아직 합쳐지지 않은 증분 수, 장이 닫힌 뒤 받아 넣지 않은 편집의 차례."""
+
+    count: int
+    late: list[int]
+
+
+def append_held(page_id: int, updates: list[bytes], received: list[dt.datetime]) -> Appended:
+    """모아 둔 편집들(received는 편집마다 받은 시각)을 저장한다. 받은 시각에 장이 열려 있던 것만 넣고, 닫힌 뒤 받은 것은
+    차례만 돌려준다(boundary.split_held, #328). 부르는 쪽이 boundary가 정한 대로 지금 장으로 옮긴다.
+
+    봉인 작업과 같은 Page 행 잠금을 잡아 봉인 직전·직후의 경합을 막는다. 닫히기 전에 받았는데 서버가 모아 두던
+    사이 봉인이 먼저 돌았으면 봉인된 장에 마저 합친다(#266, sealing.absorb_late). 그 장의 기간에 그린 것이다.
     """
+    from . import sealing
+
     with transaction.atomic():
         page = Page.objects.select_for_update().get(pk=page_id)
-        if page.sealed_at is not None or received_at >= page.due_at:
-            raise PageSealed
+        kept, late = boundary.split_held(received, page.opened_at, page.due_at, page.sealed_at)
+        if not kept:
+            return Appended(0, late)
+        update = updates[kept[0]] if len(kept) == 1 else merge_updates(*[updates[i] for i in kept])
+        if page.sealed_at is not None:
+            sealing.absorb_late(page, update)
+            return Appended(0, late)
         PageUpdate.objects.create(page=page, update=update)
-        return PageUpdate.objects.filter(page=page).count()
+        return Appended(PageUpdate.objects.filter(page=page).count(), late)
+
+
+class Carried(NamedTuple):
+    """닫힌 장으로 온 편집을 나눈 결과: 지금 쓰는 장, 그 장에 저장한 갱신(없으면 None), 옮기지 못해 버린 편집 수."""
+
+    page: Page
+    update: bytes | None
+    lost: int
+
+
+def carry_late(old_page_id: int, ledger: boundary.LateEdits, update: bytes, received_at: dt.datetime) -> Carried:
+    """닫힌 장(old_page_id)으로 온 편집 update를 boundary가 정한 대로 나눈다(#268): 새로 만든 것과 앞서 옮긴 것을 고친
+    것은 지금 장의 같은 자리로 옮기고, 앞 장에 남은 것을 고친 것은 버리고 센다. 받은 시각에 장이 아직 열려 있었으면
+    page가 그 장 그대로다(봉인 예정이 뒤로 미뤄졌다: 부르는 쪽이 앞 장에 넣는다). 새 장이 없으면 연다. ledger는 방의 장부로, 이 호출이 고친다.
+    """
+    old = Page.objects.get(pk=old_page_id)
+    if boundary.is_open(received_at, old.opened_at, old.due_at, old.sealed_at):
+        return Carried(old, None, 0)
+    note = Note.objects.get(pk=old.note_id)
+    page = open_page(note, received_at)
+    old.refresh_from_db(fields=["sealed_at"])
+    if ledger.state is None:
+        ledger.start(ledger.base if ledger.base is not None else load_doc(old_page_id).get_update())
+    late = ledger.doc()
+    routed = boundary.route_late(ledger, late, update, received_at, old.opened_at, old.due_at, old.sealed_at)
+    ledger.state = late.get_update()
+    if not routed.moved:
+        return Carried(page, None, routed.lost)
+    target = load_doc(page.id)
+    before = target.get_state()
+    boundary.write_moved(target, late, routed.moved)
+    moved = target.get_update(before)
+    with transaction.atomic():
+        append_update(page.id, moved, received_at)
+        if routed.photos:
+            # 사진 원본은 올린 장에 매인다: 옮긴 사진은 새 장에 매어 앞 장 봉인이 지우지 않게 한다
+            Photo.objects.filter(note_id=note.id, id__in=routed.photos, page_id=old_page_id).update(page=page)
+    return Carried(page, moved, routed.lost)
 
 
 def _merge(page: Page) -> Doc:
@@ -168,20 +251,13 @@ def should_compact(pending: int) -> bool:
     return pending >= getattr(settings, "COMPACT_EVERY", 200)
 
 
-def _has_text(node) -> bool:
-    """글 상자 내용(XmlFragment) 안에 글자가 하나라도 있는지"""
-    if isinstance(node, XmlText):
-        return len(node) > 0
-    return any(_has_text(child) for child in getattr(node, "children", []))
-
-
 def drop_empty_text_boxes(doc: Doc) -> int:
     """글자가 하나도 없는 글 상자를 지운다(만들고 아무것도 쓰지 않은 채 나간 상자). 지운 수를 돌려준다."""
     boxes = doc.get("textboxes", type=Map)
     empty = [
         key
         for key, box in list(boxes.items())
-        if isinstance(box, Map) and isinstance(box.get("content"), XmlFragment) and not _has_text(box.get("content"))
+        if isinstance(box, Map) and isinstance(box.get("content"), XmlFragment) and not boundary.has_text(box.get("content"))
     ]
     if empty:
         with doc.transaction():

@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps } from 'react'
 import { Toolbar } from './Toolbar'
+import { PHONE_QUERY } from '../components/useIsPhone'
 
 type Props = ComponentProps<typeof Toolbar>
 
@@ -447,5 +448,137 @@ describe('지우개 창: 방식·거르기·이 장 모두 지우기(#95)', () =
     setup({ tool: 'eraser', eraserLevel: 1, onEraserLevel: vi.fn(), eraserMode: 'lasso', onEraserMode: vi.fn() })
     await userEvent.click(screen.getByRole('button', { name: '지우개 크기: 보통' }))
     expect(screen.queryByRole('button', { name: /크게/ })).toBeNull()
+  })
+})
+
+test.each(['되돌리기', '다시하기'])('할 것이 없어진 ‘%s’는 초점을 지키고 누름을 무시한다', async (name) => {
+  const props = setup()
+  const button = screen.getByRole('button', { name })
+  expect(button).not.toBeDisabled()
+  expect(button).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(button)
+  expect(button).toHaveFocus()
+  expect(props.onUndo).not.toHaveBeenCalled()
+  expect(props.onRedo).not.toHaveBeenCalled()
+})
+
+test('노트 색을 더하는 동안 단추는 초점을 지키고, 더해져 창이 닫히면 잉크 버튼으로 돌아간다', async () => {
+  let finish = () => {}
+  const props = setup({ onAddColor: vi.fn(() => new Promise<void>((resolve) => (finish = resolve))) })
+  const ink = screen.getByRole('button', { name: /^잉크:/ })
+  await userEvent.click(ink)
+  await userEvent.click(screen.getByRole('button', { name: '+ 새 색 만들기' }))
+  const add = screen.getByRole('button', { name: '이 색 더하기' })
+  await userEvent.click(add)
+  expect(add).not.toBeDisabled()
+  expect(add).toHaveAttribute('aria-disabled', 'true')
+  expect(add).toHaveFocus()
+  await userEvent.click(add)
+  expect(props.onAddColor).toHaveBeenCalledTimes(1)
+  await act(async () => finish())
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(document.activeElement).not.toBe(document.body)
+  expect(ink).toHaveFocus()
+})
+
+test('키보드로 글꼴을 고르면 초점이 글꼴 단추로 돌아간다', async () => {
+  setup({ showFont: true })
+  const button = screen.getByRole('button', { name: /^글꼴:/ })
+  await userEvent.click(button)
+  within(screen.getByRole('group', { name: '글꼴' })).getAllByRole('button')[1].focus()
+  await userEvent.keyboard('{Enter}')
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+  expect(document.activeElement).not.toBe(document.body)
+  expect(button).toHaveFocus()
+})
+
+test.each(['단추', '목록'])('글꼴 목록은 %s에 초점이 있을 때 Escape로 닫고 초점을 글꼴 단추에 둔다', async (where) => {
+  setup({ showFont: true })
+  const button = screen.getByRole('button', { name: /^글꼴:/ })
+  button.focus()
+  await userEvent.keyboard('{Enter}')
+  if (where === '목록') await userEvent.tab()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+  expect(button).toHaveFocus()
+})
+
+test('글꼴 목록 안의 Tab 이동에는 열려 있고, 밖으로 나가면 닫는다', async () => {
+  setup({ showFont: true })
+  screen.getByRole('button', { name: /^글꼴:/ }).focus()
+  await userEvent.keyboard('{Enter}')
+  const options = within(screen.getByRole('group', { name: '글꼴' })).getAllByRole('button')
+  for (const option of options) {
+    await userEvent.tab()
+    expect(option).toHaveFocus()
+  }
+  await userEvent.tab()
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+})
+
+test('편집기에 초점이 있으면 열린 글꼴 목록만 Escape를 가로채 닫고 초점은 옮기지 않는다', async () => {
+  setup({ showFont: true })
+  const editor = document.body.appendChild(document.createElement('textarea'))
+  const behind = vi.fn()
+  window.addEventListener('keydown', behind)
+  editor.focus()
+  // 마우스로 열면 초점이 편집기에 남는다(keepFocus)
+  fireEvent.click(screen.getByRole('button', { name: /^글꼴:/ }))
+  await userEvent.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: '글꼴' })).not.toBeInTheDocument()
+  expect(editor).toHaveFocus()
+  expect(behind).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Escape}')
+  expect(behind).toHaveBeenCalledTimes(1)
+  window.removeEventListener('keydown', behind)
+  editor.remove()
+})
+
+describe('폰 폭의 글꼴 목록(#287)', () => {
+  const openByKeyboard = async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === PHONE_QUERY }))
+    const props = setup({ showFont: true })
+    const button = screen.getByRole('button', { name: /^글꼴:/ })
+    button.focus()
+    await userEvent.keyboard('{Enter}')
+    const menu = screen.getByRole('group', { name: '글꼴' })
+    return { props, button, menu, options: within(menu).getAllByRole('button') }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  test('잘리지 않게 body에 붙이고, 목록 안을 눌러도 닫지 않으며 고를 수 있다', async () => {
+    const { props, menu, options } = await openByKeyboard()
+    expect(menu.parentElement).toBe(document.body)
+    fireEvent.pointerDown(menu)
+    expect(menu).toBeInTheDocument()
+    await userEvent.click(options[1])
+    expect(props.onFont).toHaveBeenCalledTimes(1)
+    expect(menu).not.toBeInTheDocument()
+  })
+
+  test('Tab은 단추에서 목록으로 이어지고, 목록 끝에서 나가면 닫는다', async () => {
+    const { button, menu, options } = await openByKeyboard()
+    for (const option of options) {
+      await userEvent.tab()
+      expect(option).toHaveFocus()
+    }
+    await userEvent.tab({ shift: true })
+    expect(options.at(-2)).toHaveFocus()
+    options[0].focus()
+    await userEvent.tab({ shift: true })
+    expect(button).toHaveFocus()
+    expect(menu).toBeInTheDocument()
+    options.at(-1)!.focus()
+    await userEvent.tab()
+    expect(menu).not.toBeInTheDocument()
+    expect(document.activeElement).not.toBe(document.body)
+  })
+
+  test('목록에 초점이 있을 때 Escape로 닫고 초점을 글꼴 단추에 둔다', async () => {
+    const { button, menu, options } = await openByKeyboard()
+    options[1].focus()
+    await userEvent.keyboard('{Escape}')
+    expect(menu).not.toBeInTheDocument()
+    expect(button).toHaveFocus()
   })
 })

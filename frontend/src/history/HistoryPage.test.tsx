@@ -11,10 +11,11 @@ vi.mock('../page/exportPdf', async (importOriginal) => ({
 vi.mock('../page/exportPng', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../page/exportPng')>()),
   downloadBlob: vi.fn(),
+  renderPagePng: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
 }))
 
 import { renderNoteBook } from '../page/exportPdf'
-import { downloadBlob } from '../page/exportPng'
+import { downloadBlob, renderPagePng } from '../page/exportPng'
 
 const note = {
   id: 'n1',
@@ -84,6 +85,42 @@ function open() {
   )
 }
 
+test('없는 날짜의 기록을 열면 불러오지 못했다고 알리고 이미지로 저장은 눌리지 않는다(리뷰 회귀 tscen S15)', async () => {
+  const pass = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url) => (String(url).endsWith('/pages/2099-01-01') ? new Response('{}', { status: 404 }) : pass(url)))
+  render(
+    <MemoryRouter initialEntries={['/note/n1/history/2099-01-01']}>
+      <Routes>
+        <Route path="/note/:noteId/history/:pageKey" element={<HistoryPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('이 페이지를 불러오지 못했어요.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '이미지로 저장' })).toBeDisabled()
+})
+
+test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 노트 참여 인원(표지·머리글의 「참여」)과 섞지 않는다(#326)', async () => {
+  open()
+  expect(await screen.findByText(/쓴 사람 2명 · 획 5개$/)).toBeInTheDocument()
+  expect(screen.queryByText(/참여 \d+명/)).toBeNull()
+})
+
+test('‘이미지로 저장’ 뒤에도 초점이 그 단추에 남는다', async () => {
+  open()
+  const button = await screen.findByRole('button', { name: '이미지로 저장' })
+  await waitFor(() => expect(button).toBeEnabled())
+  let finish = (_: Blob) => {}
+  vi.mocked(renderPagePng).mockReturnValueOnce(new Promise<Blob>((resolve) => (finish = resolve)))
+  await userEvent.click(button)
+  // 브라우저는 disabled가 된 버튼의 초점을 body로 보낸다(jsdom은 그러지 않아 속성으로 본다)
+  expect(button).toHaveTextContent('저장하는 중')
+  expect(button).not.toBeDisabled()
+  expect(button).toHaveAttribute('aria-disabled', 'true')
+  finish(new Blob(['png'], { type: 'image/png' }))
+  await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
+  expect(button).toHaveFocus()
+})
+
 test('‘책으로 저장’은 지난 페이지를 모두 날짜순으로 엮은 PDF를 노트 이름·기간 파일 이름으로 내려받는다', async () => {
   open()
   const button = await screen.findByRole('button', { name: '책으로 저장 (PDF)' })
@@ -119,6 +156,20 @@ test('엮는 동안 버튼은 진행 상황을 보이고 눌리지 않으며, �
   expect(screen.getByRole('button', { name: '책으로 저장 (PDF)' })).toBeEnabled()
 })
 
+test('책을 다 엮었을 때 초점이 ‘취소’에 있었으면 ‘책으로 저장’으로 돌아오고 끝을 알린다', async () => {
+  let finish = (_: Blob) => {}
+  vi.mocked(renderNoteBook).mockImplementationOnce(() => new Promise<Blob>((resolve) => (finish = resolve)))
+  open()
+  const button = await screen.findByRole('button', { name: '책으로 저장 (PDF)' })
+  await userEvent.click(button)
+  await waitFor(() => expect(renderNoteBook).toHaveBeenCalled())
+  screen.getByRole('button', { name: '취소' }).focus()
+  finish(new Blob(['%PDF']))
+  expect(await screen.findByText('책을 내려받았어요')).toHaveAttribute('role', 'status')
+  expect(document.activeElement).not.toBe(document.body)
+  expect(button).toHaveFocus()
+})
+
 test('오늘 장에 내용이 있으면 지금 종이로 맨 뒤에 넣고, 파일 이름 기간에 오늘이 들어간다', async () => {
   todayHasStroke = true
   open()
@@ -129,6 +180,23 @@ test('오늘 장에 내용이 있으면 지금 종이로 맨 뒤에 넣고, 파�
   expect(pages.map((s) => s.page.key).sort()).toEqual(['2026-10-20', '2026-10-22', '2026-10-23'])
   const todayPage = pages.find((s) => s.page.key === '2026-10-23')!.page
   expect(todayPage.paper).toEqual({ pattern: 'lined', margin: true, color: 'white' })
+})
+
+test('바로 보관한 장 다음의 오늘 장은 지난 경계가 아니라 앞 장을 보관한 때부터로 적는다', async () => {
+  todayHasStroke = true
+  const rolled = { ...sealed[0], key: '2026-10-23', date: '2026-10-23', openedAt: '2026-10-23T00:00:00+09:00', closedAt: '2026-10-23T14:00:30+09:00' }
+  const today = { key: '2026-10-23-2', date: '2026-10-23', seq: 2, openedAt: '2026-10-23T08:00:00+09:00', dueAt: '2026-10-24T08:00:00+09:00' }
+  const base = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (url === '/api/notes/n1') return json({ ...note, page: today })
+    if (url === '/api/notes/n1/pages') return json([rolled, ...sealed])
+    return base(url, init)
+  })
+  open()
+  await userEvent.click(await screen.findByRole('button', { name: '책으로 저장 (PDF)' }))
+  await waitFor(() => expect(renderNoteBook).toHaveBeenCalled())
+  const last = vi.mocked(renderNoteBook).mock.calls[0][0].pages.at(-1)!.page
+  expect(last).toMatchObject({ key: '2026-10-23-2', openedAt: rolled.closedAt, closedAt: today.dueAt })
 })
 
 test('오늘 장이 비어 있으면 건너뛴다', async () => {
@@ -148,14 +216,43 @@ test('엮는 중 ‘취소’를 누르면 신호가 오고, 내려받지 않고
   )
   open()
   await userEvent.click(await screen.findByRole('button', { name: '책으로 저장 (PDF)' }))
-  expect(await screen.findByRole('button', { name: '엮는 중… 1/2' })).toBeDisabled()
+  const busy = await screen.findByRole('button', { name: '엮는 중… 1/2' })
+  // disabled면 브라우저가 초점을 body로 보낸다
+  expect(busy).not.toBeDisabled()
+  expect(busy).toHaveAttribute('aria-disabled', 'true')
+  expect(busy).toHaveFocus()
+  expect(screen.getByText('책을 엮기 시작했어요')).toHaveAttribute('role', 'status')
+  // 누름은 무시한다
+  await userEvent.click(busy)
+  expect(renderNoteBook).toHaveBeenCalledTimes(1)
   await userEvent.click(screen.getByRole('button', { name: '취소' }))
 
   expect(await screen.findByRole('button', { name: '책으로 저장 (PDF)' })).toBeEnabled()
   expect(screen.queryByRole('button', { name: '취소' })).not.toBeInTheDocument()
   expect(screen.queryByText('책을 만들지 못했어요')).not.toBeInTheDocument()
   expect(downloadBlob).not.toHaveBeenCalled()
+  expect(document.activeElement).not.toBe(document.body)
+  expect(screen.getByRole('button', { name: '책으로 저장 (PDF)' })).toHaveFocus()
+  expect(screen.getByText('책 엮기를 취소했어요')).toHaveAttribute('role', 'status')
 
   await userEvent.click(screen.getByRole('button', { name: '책으로 저장 (PDF)' }))
   await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1))
+})
+
+test('정원이 찬 노트에 참여하지 않은 사람에게는 노트 화면처럼 정원 참 초대 화면을 보인다', async () => {
+  const refuse = (code: string) =>
+    new Response(JSON.stringify({ code, detail: '' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/notes/n1') return refuse('note_full')
+      if (url === '/api/notes/n1/preview') return json({ name: '우리집', online: 2, isFull: true })
+      // 참여자가 아니면 기록 목록은 먼저 거절된다
+      return refuse('not_member')
+    }),
+  )
+  open()
+  expect(await screen.findByRole('status')).toHaveTextContent('정원이 찼어요')
+  expect(screen.getByRole('heading')).toHaveTextContent('우리집')
+  expect(screen.queryByText('노트를 찾을 수 없어요')).not.toBeInTheDocument()
 })

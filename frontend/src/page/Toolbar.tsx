@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { PopoverSideContext, ToolPopover } from '../components/ToolPopover'
 import type { PopoverSide } from '../components/popoverPlacement'
@@ -24,6 +24,7 @@ import {
 } from './tools'
 import { PEN_ONLY_MODES, type PenOnlyMode } from './penOnly'
 import { keyHint, useKeymap } from './shortcuts'
+import { useAnnouncer } from '../components/useAnnouncer'
 
 type Props = {
   tool: ToolKind
@@ -171,6 +172,42 @@ const TOOLS: { kind: ToolKind; label: string; icon: string }[] = [
   { kind: 'select', label: '선택·이동', icon: 'M5 4l12 6-5 1.5L10 17z' },
 ]
 
+/**
+ * 막대가 넘쳐 스크롤되면 넘친 쪽을 data-more(start·end, 축은 data-more-axis)로 알린다(#308).
+ * CSS가 그쪽 끝을 흐리게 해 단추가 더 있다는 것을 보인다.
+ */
+function markOverflow(el: HTMLElement) {
+  const vertical = el.scrollHeight - el.clientHeight > 1
+  const horizontal = !vertical && el.scrollWidth - el.clientWidth > 1
+  const pos = vertical ? el.scrollTop : el.scrollLeft
+  const max = vertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
+  const more = vertical || horizontal ? [pos > 1 && 'start', pos < max - 1 && 'end'].filter(Boolean).join(' ') : ''
+  if (more) {
+    el.dataset.more = more
+    el.dataset.moreAxis = vertical ? 'y' : 'x'
+  } else {
+    delete el.dataset.more
+    delete el.dataset.moreAxis
+  }
+}
+
+/**
+ * 넘쳐 스크롤되는 막대 안 단추로 초점이 오면 그 단추가 다 보이게 막대만 스크롤한다(#324).
+ * 브라우저의 초점 스크롤은 단추가 몇 px라도 보이면 움직이지 않아, 끝 단추가 흐린 끝에 걸려 거의 가려진다.
+ */
+function revealFocused(bar: HTMLElement, target: HTMLElement) {
+  // 막대에서 띄운 창(포털)의 초점도 React에서는 막대로 올라온다: 막대 DOM 안의 것만 본다
+  if (target === bar || !bar.contains(target)) return
+  const r = target.getBoundingClientRect()
+  const b = bar.getBoundingClientRect()
+  const left = b.left + bar.clientLeft
+  const top = b.top + bar.clientTop
+  if (r.left < left) bar.scrollLeft -= left - r.left
+  else if (r.right > left + bar.clientWidth) bar.scrollLeft += r.right - (left + bar.clientWidth)
+  if (r.top < top) bar.scrollTop -= top - r.top
+  else if (r.bottom > top + bar.clientHeight) bar.scrollTop += r.bottom - (top + bar.clientHeight)
+}
+
 export function Toolbar(props: Props) {
   const { tool, ink, widthLevel, canUndo, canRedo, onTool, onInk, onWidth, onUndo, onRedo, font, onFont, showFont } = props
   const { brush, onBrush, pressure, onPressure, noteColors, onAddColor, onRemoveColor, layerPanel, shape, onShape } = props
@@ -231,9 +268,37 @@ export function Toolbar(props: Props) {
   const penName = lastPen === 'highlighter' ? '형광펜' : brushName
   const dock = props.dock ?? 'left'
   const keymap = useKeymap()
+  const { node: announced, announce } = useAnnouncer()
+  const navRef = useRef<HTMLElement>(null)
+  // 막대 크기를 --note-toolbar-w·h로 알린다. 막대 위에 뜨는 것(곡선 막대)과 막대에 덮이는 지면의 여백이 줄 수에 맞춰 비켜선다.
+  useLayoutEffect(() => {
+    const el = navRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const root = document.documentElement
+    const update = () => {
+      root.style.setProperty('--note-toolbar-w', `${el.offsetWidth}px`)
+      root.style.setProperty('--note-toolbar-h', `${el.offsetHeight}px`)
+      markOverflow(el)
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    const onScroll = () => markOverflow(el)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    // 단추가 늘거나 줄어도(사진 단추 등) 막대 크기는 그대로일 수 있다
+    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onScroll)
+    children?.observe(el, { childList: true })
+    return () => {
+      observer.disconnect()
+      children?.disconnect()
+      el.removeEventListener('scroll', onScroll)
+      root.style.removeProperty('--note-toolbar-w')
+      root.style.removeProperty('--note-toolbar-h')
+    }
+  }, [])
   return (
     <PopoverSideContext.Provider value={POPOVER_SIDE[dock]}>
-    <nav aria-label="도구" className="toolbar" data-dock={dock}>
+    <nav ref={navRef} aria-label="도구" className="toolbar" data-dock={dock} onFocus={(e) => e.target instanceof HTMLElement && revealFocused(e.currentTarget, e.target)}>
       {props.onDock && <DockGrip dock={dock} onDock={props.onDock} />}
       {TOOLS.map((t) =>
         t.kind === 'pen' ? (
@@ -384,6 +449,7 @@ export function Toolbar(props: Props) {
           <div key={t.kind} className="tool-anchor">
             <button
               ref={shapeRef}
+              data-shape-tool
               type="button"
               className="tool-btn"
               aria-label={`도형 (${shapeInfo.name})`}
@@ -435,6 +501,7 @@ export function Toolbar(props: Props) {
                 <p className="tool-pop-caption">
                   획·글 상자를 누르거나 {props.selectLasso ? '올가미' : '상자'}로 둘러 고른 뒤 끌어서 옮기고, 손잡이로 키우거나 돌려요.
                   shift+누르기(터치는 오른쪽 아래 ‘더해 고르기’)로 고른 것에 더하거나 빼요.
+                  고른 것은 아래 ‘지우기’ 단추로 지워요.
                 </p>
                 {props.onSelectLasso && (
                   <div className="pen-only" role="radiogroup" aria-label="고르는 모양">
@@ -495,7 +562,7 @@ export function Toolbar(props: Props) {
         recentInks={props.recentInks}
         onEyedropper={props.onEyedropper}
       />
-      <div className="tool-anchor">
+      <div className="tool-anchor" data-keeps-editing="">
         <button
           ref={widthRef}
           type="button"
@@ -516,7 +583,7 @@ export function Toolbar(props: Props) {
         </button>
       </div>
       {widthOpen && (
-        <ToolPopover title={eraserMode ? '지우개' : widthLabel} anchor={widthRef} onClose={() => setWidthOpen(false)}>
+        <ToolPopover title={eraserMode ? '지우개' : widthLabel} anchor={widthRef} onClose={() => setWidthOpen(false)} keepsEditing>
           {eraserMode ? (
             <>
               {props.onEraserMode && (
@@ -575,6 +642,8 @@ export function Toolbar(props: Props) {
                   type="button"
                   className="btn eraser-clear"
                   onClick={() => {
+                    // 창이 닫히면 이 단추는 사라진다. 확인 창이 닫힐 때 창을 연 버튼으로 돌아오게 먼저 옮긴다
+                    widthRef.current?.focus()
                     setWidthOpen(false)
                     props.onClearPage?.()
                   }}
@@ -654,12 +723,20 @@ export function Toolbar(props: Props) {
           )}
         </div>
       )}
-      <button type="button" className="tool-btn" aria-label="되돌리기" title={`되돌리기${keyHint(keymap, 'undo')}`} disabled={!canUndo} onClick={onUndo}>
+      <button type="button" className="tool-btn" aria-label="되돌리기" title={`되돌리기${keyHint(keymap, 'undo')}`} aria-disabled={!canUndo || undefined} onClick={() => {
+        if (!canUndo) return
+        onUndo()
+        announce('되돌렸어요')
+      }}>
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M7 5L3 9l4 4M3 9h9a5 5 0 010 10h-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
-      <button type="button" className="tool-btn" aria-label="다시하기" title={`다시하기${keyHint(keymap, 'redo')}`} disabled={!canRedo} onClick={onRedo}>
+      <button type="button" className="tool-btn" aria-label="다시하기" title={`다시하기${keyHint(keymap, 'redo')}`} aria-disabled={!canRedo || undefined} onClick={() => {
+        if (!canRedo) return
+        onRedo()
+        announce('다시 했어요')
+      }}>
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M13 5l4 4-4 4M17 9H8a5 5 0 000 10h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -668,8 +745,8 @@ export function Toolbar(props: Props) {
         <button
           type="button"
           className="tool-btn"
-          aria-label={props.focus ? '집중 모드 끝내기' : '집중 모드'}
-          title={props.focus ? '집중 모드 끝내기 (Esc)' : `집중 모드${keyHint(keymap, 'focus')}: 머리글을 숨기고 종이만 크게`}
+          aria-label="집중 모드"
+          title={props.focus ? '집중 모드 (Esc로 끝내요)' : `집중 모드${keyHint(keymap, 'focus')}: 머리글을 숨기고 종이만 크게`}
           aria-pressed={!!props.focus}
           onClick={() => props.onFocus?.(!props.focus)}
         >
@@ -682,6 +759,7 @@ export function Toolbar(props: Props) {
           </svg>
         </button>
       )}
+      {announced}
     </nav>
     </PopoverSideContext.Provider>
   )

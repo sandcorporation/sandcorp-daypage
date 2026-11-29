@@ -12,6 +12,33 @@ export function formatCountdown(ms: number): string {
   return [h, m, s].map((n) => String(n).padStart(2, '0')).join(':')
 }
 
+const HOUR_MS = 3600 * 1000
+const DAY_MS = 24 * HOUR_MS
+const KST_OFFSET_MS = 9 * HOUR_MS
+
+/** openedAt에 연 장을 sealHour(KST)에 봉인하기로 바꾸면 봉인될 순간(ms). 서버 `reschedule_open_page`와 같게
+ * 연 뒤 처음 오는 그 시각이다(연 순간과 같으면 다음 날). */
+export function dueAfterOpen(openedAt: string, sealHour: number): number {
+  const opened = new Date(openedAt).getTime()
+  const sameDay = new Date(opened + KST_OFFSET_MS).setUTCHours(sealHour, 0, 0, 0) - KST_OFFSET_MS
+  return sameDay > opened ? sameDay : sameDay + DAY_MS
+}
+
+/** 봉인 시각을 sealHour(KST)로 바꾸면 openedAt에 연 장이 nowMs(서버 시각)에 바로 보관되는가.
+ * 연 뒤 처음 오는 그 시각이 이미 왔으면(서버: due_at <= now) 보관된다. */
+export function sealsImmediately(openedAt: string, sealHour: number, nowMs: number): boolean {
+  return dueAfterOpen(openedAt, sealHour) <= nowMs
+}
+
+/** 다가올 순간을 nowMs(서버 시각)에서 본 KST로 `오늘 20:00`·`내일 04:00`, 그보다 멀면 `10월 17일 (토) 04:00`. */
+export function formatUpcoming(atMs: number, nowMs: number): string {
+  const day = (ms: number) => Math.floor((ms + KST_OFFSET_MS) / DAY_MS)
+  const iso = new Date(atMs).toISOString()
+  const ahead = day(atMs) - day(nowMs)
+  const when = ahead === 0 ? '오늘' : ahead === 1 ? '내일' : formatShortDate(new Date(atMs + KST_OFFSET_MS).toISOString().slice(0, 10))
+  return `${when} ${formatClock(iso)}`
+}
+
 /** `YYYY-MM-DD`(KST 날짜)를 `2026. 10. 15 (목)` 형식으로. */
 export function formatPageDate(isoDate: string): string {
   const [y, m, d] = isoDate.split('-').map(Number)
@@ -30,7 +57,7 @@ export function parsePageKey(key: string): { date: string; seq: number } {
 }
 
 /** `04:00` 형식(KST). */
-function formatClock(iso: string): string {
+export function formatClock(iso: string): string {
   const d = new Date(iso)
   const kst = new Date(d.getTime() + 9 * 3600 * 1000)
   return `${String(kst.getUTCHours()).padStart(2, '0')}:${String(kst.getUTCMinutes()).padStart(2, '0')}`

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useReorder } from './useReorder'
 import * as Y from 'yjs'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { useAnnouncer } from '../components/useAnnouncer'
+import { eulReul } from '../josa'
 import { readStrokes } from './doc'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import {
@@ -79,18 +81,35 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
   const [editing, setEditing] = useState<string | null>(null)
   const active = layers.find((l) => l.id === current)
   const [deleting, setDeleting] = useState<string | null>(null)
+  const addRef = useRef<HTMLButtonElement>(null)
+  // 이름 칸을 키보드로 닫으면 그 줄의 이름 바꾸기 버튼으로 돌아간다
+  const renameRefs = useRef(new Map<string, HTMLButtonElement>())
+  const refocusRename = useRef<string | null>(null)
+  useEffect(() => {
+    if (editing !== null || refocusRename.current === null) return
+    renameRefs.current.get(refocusRename.current)?.focus()
+    refocusRename.current = null
+  }, [editing])
   const doomed = layers.find((l) => l.id === deleting)
   const doomedStats = doomed ? (stats.get(doomed.id) ?? { count: 0, authors: [] }) : null
 
   const indexOf = (id: string) => layers.findIndex((l) => l.id === id)
+  const { node: announced, announce } = useAnnouncer()
+  function move(id: string, to: number) {
+    const from = indexOf(id)
+    // 이 장에 없는 줄(장이 바뀌기 전에 잡은 것)은 옮기지 않는다
+    if (from < 0 || to < 0 || to >= layers.length || to === from) return
+    moveLayer(doc, id, to, origin)
+    announce(`${layers[from].name} 순서를 바꿨어요`)
+  }
   // 끌어서 순서 바꾸기(손가락은 손잡이로). 놓은 자리의 순서로 옮긴다.
-  const reorder = useReorder((from, to) => moveLayer(doc, from, indexOf(to), origin))
+  const reorder = useReorder((from, to) => move(from, indexOf(to)))
 
   function onPickKey(e: KeyboardEvent, layer: Layer) {
     if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
     e.preventDefault()
     // 목록은 위가 앞(높은 순서)이다
-    moveLayer(doc, layer.id, indexOf(layer.id) + (e.key === 'ArrowUp' ? 1 : -1), origin)
+    move(layer.id, indexOf(layer.id) + (e.key === 'ArrowUp' ? 1 : -1))
   }
 
   return (
@@ -135,12 +154,15 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
                     onFocus={(e) => e.currentTarget.select()}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
+                        e.preventDefault()
+                        refocusRename.current = layer.id
                         renameLayer(doc, layer.id, e.currentTarget.value, origin)
                         setEditing(null)
                       } else if (e.key === 'Escape') {
                         // 창까지 닫히지 않게 여기서 멈춘다
                         e.stopPropagation()
                         e.nativeEvent.stopImmediatePropagation()
+                        refocusRename.current = layer.id
                         setEditing(null)
                       }
                     }}
@@ -172,6 +194,10 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
                 </button>
               )}
               <button
+                ref={(el) => {
+                  if (el) renameRefs.current.set(layer.id, el)
+                  else renameRefs.current.delete(layer.id)
+                }}
                 type="button"
                 className="layer-icon-btn"
                 aria-label={`${layer.name} 이름 바꾸기`}
@@ -193,8 +219,8 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
               <button
                 type="button"
                 className="layer-icon-btn"
-                aria-label={`${layer.name} ${layer.locked ? '잠금 풀기' : '잠그기'}`}
-                title={layer.locked ? '잠금 풀기' : '잠그기: 아무도 이 레이어에 그리거나 지우지 못해요'}
+                aria-label={`${layer.name} 잠그기`}
+                title="잠금: 잠근 레이어에는 아무도 그리거나 지우지 못해요"
                 aria-pressed={layer.locked}
                 onClick={() => setLayerLocked(doc, layer.id, !layer.locked, origin)}
               >
@@ -203,8 +229,8 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
               <button
                 type="button"
                 className="layer-icon-btn"
-                aria-label={`${layer.name} ${isHidden ? '보이기' : '숨기기'}`}
-                title={isHidden ? '보이기' : '내 화면에서만 숨기기'}
+                aria-label={`${layer.name} 보이기`}
+                title="내 화면에서만 보이기·숨기기"
                 aria-pressed={!isHidden}
                 onClick={() => onToggleHidden(layer.id)}
               >
@@ -230,14 +256,19 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
           <span aria-hidden="true">{Math.round(active.opacity * 100)}%</span>
         </label>
       )}
+      {announced}
       <div className="layer-foot">
         <button
+          ref={addRef}
           type="button"
           className="btn"
-          disabled={full}
+          aria-disabled={full || undefined}
           onClick={() => {
+            if (full) return
             const id = addLayer(doc, origin)
-            if (id) onCurrent(id)
+            if (!id) return
+            onCurrent(id)
+            announce('새 레이어를 만들었어요')
           }}
         >
           + 새 레이어
@@ -247,11 +278,13 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
         </p>
         {doomed && doomedStats && (
           <ConfirmDialog
-            title={`‘${doomed.name}’을 지울까요?`}
+            title={`‘${doomed.name}’${eulReul(doomed.name)} 지울까요?`}
             confirmLabel="지우기"
+            fallbackFocus={() => addRef.current}
             onCancel={() => setDeleting(null)}
             onConfirm={() => {
               deleteLayer(doc, doomed.id, origin)
+              announce(`‘${doomed.name}’ 레이어를 지웠어요`)
               setDeleting(null)
             }}
           >

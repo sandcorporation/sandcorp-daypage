@@ -90,7 +90,7 @@ async def test_crashed_connection_still_leaves_room_and_online_list(monkeypatch)
     assert len(hub.hub().rooms) == 1
     assert len(await rooms.registry().connections(note_id)) == 1
 
-    async def boom(self, text_data=None, bytes_data=None):
+    async def boom(self, *args, **kwargs):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(consumers.PageConsumer, "receive", boom)

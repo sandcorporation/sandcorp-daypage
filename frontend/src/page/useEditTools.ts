@@ -31,7 +31,7 @@ import {
   type Rect,
 } from './hit'
 import { useStrokeIndex } from './strokeIndex'
-import { cutStroke, erasesWhole, filterStrokes, type EraseFilter, type EraserMode } from './erase'
+import { cutDrawnStroke, erasesWhole, filterStrokes, type EraseFilter, type EraserMode } from './erase'
 import type { PointerTool } from './PageView'
 import type { ToolKind } from './tools'
 import {
@@ -52,6 +52,7 @@ import {
   type Handle,
   type Matrix,
 } from './transform'
+import { usePendingEdit, type HeldEdit } from './pendingEdits'
 
 /** 지우개 반지름(장 좌표). 화면의 지우개 동그라미도 이 크기로 그린다. */
 export const ERASER_RADIUS = 10
@@ -204,9 +205,11 @@ export function useEditTools(
     eraserMode?: EraserMode
     /** 지울 대상 거르기. 없으면 모두 */
     eraseFilter?: EraseFilter
+    /** 고른 것을 지운 뒤(알림 자리) */
+    onSelectionDeleted?: () => void
   } = {},
 ) {
-  const { additive = false, textHeight = domTextHeight, eraserMode = 'stroke', eraseFilter = 'all' } = options
+  const { additive = false, textHeight = domTextHeight, eraserMode = 'stroke', eraseFilter = 'all', onSelectionDeleted } = options
   const [selected, setSelected] = useState<Selection>(NOTHING)
   // 끄는 동안 자주 바뀌는 미리보기(옮기기 변환·지워질 획·선택 상자). 리액트 상태가 아니라 PageView가 구독한다.
   const live = useMemo(() => new EditPreview(), [])
@@ -383,7 +386,7 @@ export function useEditTools(
           const cuts: StrokeCut[] = []
           for (const id of d.hits) {
             const s = readOne(id)
-            const pieces = s && cutStroke(s, d.path, eraserRadius)
+            const pieces = s && cutDrawnStroke(s, d.path, eraserRadius)
             if (!pieces) continue
             if (pieces.length === 0) remove.push(id)
             else cuts.push({ id, pieces })
@@ -401,6 +404,38 @@ export function useEditTools(
       },
     }
   }, [doc, origin, hiddenLayers, currentLayer, eraserRadius, eraserMode, eraseFilter, showEraseTargets, strokeIndex, bump])
+
+  usePendingEdit((): HeldEdit | null => {
+    const d = drag.current
+    drag.current = null
+    if (!d) return null
+    switch (d.kind) {
+      case 'move':
+      case 'scale':
+      case 'rotate':
+        return { kind: 'strokes', matrix: d.m }
+      case 'erase':
+        return { kind: 'erase', hits: d.ids.size }
+      case 'rub':
+        return { kind: 'erase', hits: d.hits.size + d.whole.size }
+      case 'lassoErase':
+        return {
+          kind: 'erase',
+          hits: d.path.length >= 3 ? strokesInLasso(editableStrokes(readStrokes(doc), readLayers(doc), hiddenLayers), d.path).length : 0,
+        }
+      default:
+        return { kind: 'pick' }
+    }
+  })
+  // 장이 바뀌면 앞 장에서 끌던 미리보기를 거둔다
+  useEffect(
+    () => () => {
+      drag.current = null
+      live.setMove(null)
+      live.setEraseTargets([])
+    },
+    [doc, live],
+  )
 
   const pointerTool = useMemo<PointerTool | undefined>(() => {
     const editable = () => editableStrokes(readStrokes(doc), readLayers(doc), hiddenLayers)
@@ -600,7 +635,8 @@ export function useEditTools(
   const deleteSelected = useCallback(() => {
     deleteSelection(doc, selected.strokes, selected.texts, origin)
     setSelected(NOTHING)
-  }, [doc, selected, origin])
+    onSelectionDeleted?.()
+  }, [doc, selected, origin, onSelectionDeleted])
 
   const overlay = useCallback(
     (ctx: CanvasRenderingContext2D) => {

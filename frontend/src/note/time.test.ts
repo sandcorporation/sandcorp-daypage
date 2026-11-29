@@ -1,5 +1,16 @@
 // @vitest-environment node
-import { formatCountdown, formatPageDate, millisUntil, formatHourRange, formatPageKey, parsePageKey, seqSuffix } from './time'
+import {
+  dueAfterOpen,
+  formatCountdown,
+  formatPageDate,
+  formatUpcoming,
+  millisUntil,
+  formatHourRange,
+  formatPageKey,
+  parsePageKey,
+  sealsImmediately,
+  seqSuffix,
+} from './time'
 
 test('KST 23:59:50이면 새 장까지 00:00:10이 남는다', () => {
   const now = new Date('2026-10-15T23:59:50+09:00').getTime()
@@ -34,5 +45,42 @@ describe('페이지 키와 기간 표시', () => {
     expect(formatHourRange('2026-10-21T00:00:00+09:00', '2026-10-22T00:00:00+09:00')).toBeNull()
     expect(formatHourRange('2026-10-21T00:00:00+09:00', '2026-10-21T11:00:00+09:00')).toBe('00:00–11:00')
     expect(formatHourRange('2026-10-21T04:00:00+09:00', '2026-10-22T11:00:00+09:00')).toBe('04:00–11:00')
+  })
+
+  test('바로 보관한 장은 보관한 시각(분 단위)까지, 그 다음 장은 그때부터 보인다', () => {
+    expect(formatHourRange('2026-10-21T00:00:00+09:00', '2026-10-21T14:07:41.123456+09:00')).toBe('00:00–14:07')
+    expect(formatHourRange('2026-10-21T14:07:41.123456+09:00', '2026-10-22T08:00:00+09:00')).toBe('14:07–08:00')
+  })
+})
+
+describe('새 페이지 시각을 바꾸면 바로 보관인가, 다음 그 시각인가(#366)', () => {
+  const at = (kst: string) => `${kst}+09:00`
+  /** 저장 결과: 바로 보관이면 '바로', 아니면 서버 시각에서 본 다음 보관 순간 */
+  const outcome = (opened: string, hour: number, now: string) => {
+    const nowMs = new Date(at(now)).getTime()
+    if (sealsImmediately(at(opened), hour, nowMs)) return '바로'
+    return formatUpcoming(dueAfterOpen(at(opened), hour), nowMs)
+  }
+
+  test.each([
+    // 페이지가 열린 뒤 그 시각이 지났으면 바로 — 열리기 전에 지난 오늘의 그 시각은 세지 않는다(리뷰에서 본 꼴)
+    ['2026-10-15T20:30:00', 20, '2026-10-15T22:06:00', '내일 20:00'],
+    ['2026-10-15T20:30:00', 21, '2026-10-15T22:06:00', '바로'],
+    // 지금과 같은 순간도 지난 것이다(서버: due_at <= now)
+    ['2026-10-15T00:00:00', 15, '2026-10-15T15:00:00', '바로'],
+    ['2026-10-15T00:00:00', 16, '2026-10-15T15:00:00', '오늘 16:00'],
+    // 열린 순간과 같은 시각은 다음 날
+    ['2026-10-15T01:00:00', 1, '2026-10-15T15:00:00', '내일 01:00'],
+    // 자정을 넘긴 뒤
+    ['2026-10-15T23:00:00', 0, '2026-10-16T00:30:00', '바로'],
+    ['2026-10-15T23:00:00', 23, '2026-10-16T00:30:00', '오늘 23:00'],
+    ['2026-10-15T22:00:00', 4, '2026-10-15T23:30:00', '내일 04:00'],
+  ])('%s에 연 페이지를 %i시로, 지금 %s → %s', (opened, hour, now, expected) => {
+    expect(outcome(opened, hour, now)).toBe(expected)
+  })
+
+  test('내일보다 먼 순간은 날짜로 쓴다', () => {
+    const now = new Date(at('2026-10-15T15:00:00')).getTime()
+    expect(formatUpcoming(new Date(at('2026-10-17T04:00:00')).getTime(), now)).toBe('10월 17일 (토) 04:00')
   })
 })

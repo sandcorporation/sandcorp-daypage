@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
-import { useToast } from "../components/Toast";
+import { useToast, type ToastAction } from "../components/Toast";
+import { useAnnouncer } from "../components/useAnnouncer";
+import {
+  addLost,
+  addToShown,
+  lostText,
+  rolledText,
+  type LostEdits,
+} from "./lostEdits";
+import { formatUpcoming } from "./time";
+import { useTypingHold } from "./useTypingHold";
 import type { EraseFilter, EraserMode } from "../page/erase";
 import * as Y from "yjs";
 import { PageView, type PointerTool } from "../page/PageView";
@@ -10,8 +20,9 @@ import { PhotoPanel } from "../page/PhotoPanel";
 import { photoBase } from "../page/photos";
 import { usePhotoPicker } from "../page/usePhotoPicker";
 import { createTextBoxAt, removeLeftoverEmptyBoxes } from "../page/textbox";
-import { primeKeyboard } from "../page/keyboardProxy";
-import { updateTextBox } from "../page/doc";
+import { primeKeyboard, releaseKeyboard } from "../page/keyboardProxy";
+import type { Point } from "../page/geometry";
+import { isPageBlank, updateTextBox } from "../page/doc";
 import { fontOf } from "../page/fonts";
 import { LayerPanel } from "../page/LayerPanel";
 import { useLayerList } from "../page/useLayers";
@@ -29,14 +40,25 @@ import {
 } from "../page/tools";
 import type { ShapeFill, ShapeKind } from "../page/shapes";
 import { hasSelection, useEditTools } from "../page/useEditTools";
-import { isTypingTarget, useUndo } from "../page/useUndo";
+import { keyTargetOf, useUndo } from "../page/useUndo";
 import { useNavigate } from "react-router";
 import { ConfirmDialog } from "../components/ConfirmDialog";
+import {
+  ARRIVE_AT_TITLE,
+  noteDeletedNotice,
+  useFocusOnArrival,
+} from "../components/useFocusOnArrival";
+import { eulReul } from "../josa";
 import { ErrorScreen, MessageCard } from "../pages/ErrorScreen";
+import { BottomArea } from "./BottomArea";
 import { ConnectionPill } from "./ConnectionPill";
 import { NewsButton } from "../news/NewsButton";
 import { PaperButton } from "./PaperButton";
-import { normalizePaper, type Paper } from "../page/paper";
+import {
+  isCustomPaperColor,
+  normalizePaper,
+  type Paper,
+} from "../page/paper";
 import { fingerScrollsOnly, type PenOnlyMode } from "../page/penOnly";
 import { SuggestButton, type SuggestionContext } from "../suggest/SuggestButton";
 import { NoteHeader } from "./NoteHeader";
@@ -51,22 +73,31 @@ import {
 } from "../page/toolbarDock";
 import { stepZoom, ZoomControl, type Zoom } from "./ZoomControl";
 import { ViewControl } from "./ViewControl";
+import { DeleteSelectedButton } from "./DeleteSelectedButton";
 import { RotateControl } from "./RotateControl";
 import { VIEW_IDENTITY, mirrorView, rotateView, type ViewTransform } from "../page/viewTransform";
 import {
-  actionFor,
   comboOf,
   fetchKeymap,
+  keyRoute,
   useKeymap,
 } from "../page/shortcuts";
 import { ShortcutsButton } from "./ShortcutsButton";
 import { uniquePeople, usePresence } from "./usePresence";
 import { useNewVersion } from "./useNewVersion";
-import { useRealtime, type FatalReason } from "./useRealtime";
+import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
+import { useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
+import { useRolledNotice, type LeftPage } from "./useRolledNotice";
 import type { NoteDetail } from "./types";
 import "./note.css";
 
 type Props = { initial: NoteDetail };
+
+/** 바로 보관한 장의 뒷말. 빈 장은 기록에 보이지 않는다(#212) */
+function archivedNote(doc: Y.Doc, synced: boolean): string {
+  if (!isPageBlank(doc)) return ". 지금 페이지를 기록으로 옮겼어요";
+  return synced ? ". 빈 페이지라 기록에는 남지 않아요" : "";
+}
 
 export function NotePage({ initial }: Props) {
   const [note, setNote] = useState(initial);
@@ -80,12 +111,15 @@ export function NotePage({ initial }: Props) {
     if (fatal !== "closed" && fatal !== "suspended" && fatal !== "kicked")
       return;
     api(`/api/notes/${note.id}`).catch((e) => {
-      if (e instanceof ApiError && e.status === 403)
+      // code가 없는 403은 서버가 까닭을 주지 않은 것이라 화면의 설명을 그대로 둔다
+      if (e instanceof ApiError && e.status === 403 && e.code)
         setBlockedDetail(e.message);
     });
   }, [fatal, note.id]);
-  const { toast, show } = useToast();
+  const { toast, show, kept } = useToast();
   const navigate = useNavigate();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useFocusOnArrival(titleRef);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -280,6 +314,34 @@ export function NotePage({ initial }: Props) {
   const [zoom, setZoom] = useState<Zoom>("fit");
   // 보기 돌리기·뒤집기: 이 탭의 메모리에만 둔다(서버·저장소·계정 설정에 넣지 않는다). 새로고침하면 원위치.
   const [view, setView] = useState<ViewTransform>(VIEW_IDENTITY);
+  // 원위치·맞추기를 누를 때마다 하나씩 늘어 종이 맨 위로 보낸다(PageView home)
+  const [home, setHome] = useState(0);
+  const { node: viewNews, announce: announceView } = useAnnouncer();
+  const rotate = useCallback(
+    (dir: 1 | -1) => {
+      setView((v) => rotateView(v, dir));
+      announceView(`${dir > 0 ? "" : "반"}시계 방향으로 90도 돌렸어요`);
+    },
+    [announceView],
+  );
+  const flip = useCallback(() => {
+    setView(mirrorView);
+    announceView(view.mirror ? "뒤집기를 풀었어요" : "좌우로 뒤집었어요");
+  }, [view.mirror, announceView]);
+  const resetView = useCallback(() => {
+    setView(VIEW_IDENTITY);
+    setHome((n) => n + 1);
+    announceView("원위치");
+  }, [announceView]);
+  /** 단추·단축키로 바꾸는 배율(핀치·Ctrl+휠은 연속이라 알리지 않는다) */
+  const chooseZoom = useCallback(
+    (z: Zoom) => {
+      setZoom(z);
+      if (z === "fit") setHome((n) => n + 1);
+      announceView(z === "fit" ? "화면에 맞췄어요" : `${Math.round(z * 100)}%`);
+    },
+    [announceView],
+  );
   const [focusId, setFocusId] = useState<string | null>(null);
   const [editingBoxId, setEditingBoxId] = useState<string | null>(null);
   const clearFocus = useCallback(() => setFocusId(null), []);
@@ -396,8 +458,20 @@ export function NotePage({ initial }: Props) {
     eraserR,
     selectMine ? note.me.nickname : null,
     selectLasso,
-    { additive: selectAdd, eraserMode, eraseFilter },
+    {
+      additive: selectAdd,
+      eraserMode,
+      eraseFilter,
+      onSelectionDeleted: () => show("고른 것을 지웠어요."),
+    },
   );
+  // 누른 단추는 선택과 함께 사라지므로 초점이 거기 있었으면 선택 도구 버튼으로 옮긴다
+  const deleteFromButton = useCallback(() => {
+    edit.deleteSelected();
+    document
+      .querySelector<HTMLElement>('.toolbar button[aria-label^="선택·이동"]')
+      ?.focus({ preventScroll: true });
+  }, [edit]);
   const askClear = useCallback(() => {
     const n = edit.clearTargets().length;
     if (n === 0) show("지울 획이 없어요.");
@@ -412,12 +486,69 @@ export function NotePage({ initial }: Props) {
     if (n > 0) show(`획 ${n}개를 지웠어요.`, { label: "되돌리기", onClick: undo });
   }, [edit, history, show, undo]);
 
+  // 장이 바뀌는 순간 저장하지 못한 편집 수(#268). 새 페이지 알림에 붙인다.
+  const lostEdits = useRef<LostEdits | null>(null);
+  // 지금 말한 새 페이지 알림. 그 뒤에 온 버린 수는 이 알림에 붙여 다시 띄운다.
+  const rolledNotice = useRef<{ text: string; action?: ToastAction } | null>(
+    null,
+  );
+  // 두 알림 모두 놓치면 「쓴 것이 다 지워졌다」로 읽혀, 다음 입력 뒤에도 한동안 남긴다(#280)
+  const onEditsLost = useCallback(
+    (count: number) => {
+      const showing = kept();
+      const add = showing ? addToShown : addLost;
+      lostEdits.current = add(lostEdits.current, count, Date.now());
+      const rolled = showing === "rolled" ? rolledNotice.current : null;
+      if (rolled)
+        show(
+          rolledText(rolled.text, lostEdits.current, Date.now()),
+          rolled.action,
+          "rolled",
+        );
+      else show(lostText(), undefined, "lost");
+    },
+    [show, kept],
+  );
+  const notifyRolled = useCallback(
+    (left: LeftPage) => {
+      const base = left.rescheduled
+        ? "새 페이지가 열렸어요. 만든 사람이 새 페이지 시각을 바꿨어요"
+        : "새 페이지가 열렸어요";
+      // 빈 장은 기록에 남지 않아 볼 것이 없다. 남았는지 모르면 기록 목록을 연다.
+      const history = `/note/${note.id}/history`;
+      const action =
+        left.written === false
+          ? undefined
+          : {
+              label: "지난 페이지 보기",
+              onClick: () =>
+                navigate(left.written ? `${history}/${left.key}` : history),
+            };
+      const now = Date.now();
+      const text = rolledText(base, lostEdits.current, now);
+      // 이 알림에 붙지 않은 낡은 수는 뒤에 이어 세지 않는다
+      if (text === base) lostEdits.current = null;
+      rolledNotice.current = { text: base, action };
+      show(text, action, "rolled");
+    },
+    [show, note.id, navigate],
+  );
+  const { hold: holdRolledNotice, keepForReload } = useRolledNotice(
+    note.id,
+    note.page.key,
+    note.sealHour,
+    doc,
+    notifyRolled,
+  );
+
   // 오늘 장이 아니라고 닫혔거나 자정이 지났을 때 서버의 오늘 날짜를 다시 확인한다.
   const reconnectRef = useRef<() => void>(() => {});
+  const abandonSwitchRef = useRef<() => void>(() => {});
   const retryTimer = useRef<number | undefined>(undefined);
   const refreshToday = useCallback(async () => {
     window.clearTimeout(retryTimer.current);
     if (newVersionRef.current) {
+      keepForReload();
       window.location.reload();
       return;
     }
@@ -425,18 +556,21 @@ export function NotePage({ initial }: Props) {
       const fresh = await api<NoteDetail>(`/api/notes/${note.id}`);
       if (fresh.page.key !== note.page.key) setNote(fresh);
       // 날짜가 그대로면(시계 차이 등) 잠시 뒤 같은 장으로 다시 붙는다.
-      else
+      else {
+        abandonSwitchRef.current();
         retryTimer.current = window.setTimeout(
           () => reconnectRef.current(),
           3000,
         );
+      }
     } catch (e) {
       if (e instanceof ApiError && e.status === 404)
         return setFatal("notFound");
       // 네트워크 오류는 화면을 굳히지 않고 다시 시도한다.
+      abandonSwitchRef.current();
       retryTimer.current = window.setTimeout(() => void refreshToday(), 5000);
     }
-  }, [note.id, note.page.key]);
+  }, [note.id, note.page.key, keepForReload]);
   useEffect(() => () => window.clearTimeout(retryTimer.current), []);
 
   const setNoteColors = useCallback(
@@ -447,6 +581,12 @@ export function NotePage({ initial }: Props) {
     (raw: unknown) => setNote((n) => ({ ...n, paper: normalizePaper(raw) })),
     [],
   );
+  // 알림을 받은 횟수. 값이 그대로인 알림(다시 허용)에도 열어 둔 참여자 목록을 다시 읽게 한다
+  const [infoSeq, setInfoSeq] = useState(0);
+  const setNoteInfo = useCallback((info: NoteInfo) => {
+    setNote((n) => ({ ...n, ...info }));
+    setInfoSeq((seq) => seq + 1);
+  }, []);
   const paper = normalizePaper(note.paper);
   // 종이 바꾸기: 화면은 바로 바꾸고 저장한다(실패하면 되돌린다). 다른 사람에게는 서버가 알린다.
   const changePaper = useCallback(
@@ -462,6 +602,9 @@ export function NotePage({ initial }: Props) {
           body: JSON.stringify(change),
         });
         setNotePaper(saved);
+        // 모양·여백·기본 색은 고른 칸의 선택 상태가 읽힌다. 직접 만든 색은 만들기 화면이 닫혀 알릴 자리가 없다.
+        if (change.color && isCustomPaperColor(change.color))
+          show("종이 색을 바꿨어요");
       } catch {
         setNote((n) => ({ ...n, paper: before }));
         show("종이를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -479,7 +622,15 @@ export function NotePage({ initial }: Props) {
       ),
     [],
   );
-  const { provider, status, synced, queuePosition, reconnect } = useRealtime({
+  const {
+    provider,
+    status,
+    synced,
+    queuePosition,
+    reconnect,
+    switching,
+    abandonSwitch,
+  } = useRealtime({
     noteId: note.id,
     pageKey: note.page.key,
     doc,
@@ -488,9 +639,28 @@ export function NotePage({ initial }: Props) {
     onNoteColors: setNoteColors,
     onNotePaper: setNotePaper,
     onNotePage: onNotePageChange,
+    onNoteInfo: setNoteInfo,
+    onEditsLost,
   });
   reconnectRef.current = reconnect;
+  abandonSwitchRef.current = abandonSwitch;
+  // 끊긴 채 쓴 것이 남아 있으면 탭을 떠나기 전에 묻는다(#250). 이 화면은 늘 쓸 수 있는 오늘 장이다.
+  const unsent = useUnsentChanges(doc, provider, status === "connected" && synced, {
+    switching,
+    readOnly: false,
+    blocked: fatal !== null || queuePosition !== null,
+  });
+  useLeaveWarning(unsent);
+  const leaveGuard = useInAppLeaveGuard(unsent);
+  // ‘다시 연결’ 단추는 화면과 함께 사라지므로 노트로 돌아오면 제목에 초점을 둔다
+  const rejoined = useRef(false);
+  useEffect(() => {
+    if (fatal || !rejoined.current) return;
+    rejoined.current = false;
+    titleRef.current?.focus();
+  }, [fatal]);
   const rejoin = useCallback(() => {
+    rejoined.current = true;
     setFatal(null);
     reconnect();
   }, [reconnect]);
@@ -499,21 +669,22 @@ export function NotePage({ initial }: Props) {
   const newVersion = useNewVersion(status);
   newVersionRef.current = newVersion;
 
-  // 들어와 동기화가 끝나면, 지난번에 비워 둔 채 나간 내 빈 상자를 정리한다.
-  // 다른 탭에서 쓰고 있는 상자는 남기도록, 접속자 정보가 들어올 틈을 둔다.
+  // 들어와 동기화가 끝나면, 지난번에 비워 둔 채 나간 내 빈 상자를 정리한다. 장(문서)마다 한 번만 한다.
+  // 비워 둔 상자는 새로고침하거나 나갈 때만 남으므로, 다시 연결됐다고 또 돌지 않는다.
+  // 내가 지금 고치는 상자와 다른 탭에서 쓰고 있는 상자(접속자 정보가 들어올 틈을 둔다)는 남긴다.
   const editorsRef = useRef(presence.editors);
   editorsRef.current = presence.editors;
+  const editingBoxIdRef = useRef(editingBoxId);
+  editingBoxIdRef.current = editingBoxId;
+  const cleanedDoc = useRef<Y.Doc | null>(null);
   useEffect(() => {
-    if (!synced) return;
-    const timer = window.setTimeout(
-      () =>
-        removeLeftoverEmptyBoxes(
-          doc,
-          note.me.nickname,
-          new Set(editorsRef.current.keys()),
-        ),
-      1500,
-    );
+    if (!synced || cleanedDoc.current === doc) return;
+    const timer = window.setTimeout(() => {
+      cleanedDoc.current = doc;
+      const editing = new Set(editorsRef.current.keys());
+      if (editingBoxIdRef.current) editing.add(editingBoxIdRef.current);
+      removeLeftoverEmptyBoxes(doc, note.me.nickname, editing);
+    }, 1500);
     return () => window.clearTimeout(timer);
   }, [synced, doc, note.me.nickname]);
 
@@ -548,23 +719,54 @@ export function NotePage({ initial }: Props) {
     [doc, editingBoxId, origin],
   );
 
-  const textTool = useMemo<PointerTool>(
-    () => ({
+  const makeTextBox = useCallback(
+    (p: Point) => {
+      const id = createTextBoxAt(
+        doc,
+        p,
+        { color: ink, author: note.me.nickname, font },
+        origin,
+      );
+      setFocusId(id);
+    },
+    [doc, ink, note.me.nickname, origin, font],
+  );
+
+  // 폭 손잡이의 넓힌 영역을 손가락·펜으로 톡 누른 자리: 지면을 톡 누른 것처럼 새 상자를 만든다(#383)
+  const paperTap = useCallback(
+    (p: Point, e: { pointerType: string; clientX: number; clientY: number }) => {
+      if (e.pointerType !== "mouse") primeKeyboard(e.clientX, e.clientY);
+      makeTextBox(p);
+    },
+    [makeTextBox],
+  );
+
+  const textTool = useMemo<PointerTool>(() => {
+    const make = makeTextBox;
+    // 손가락은 뗄 때 만든다: 둘째 손가락이 닿아 화면 옮기기·확대가 되면 상자 없이 거둔다(#365)
+    let pressed: Point | null = null;
+    return {
       down(p, e) {
         // 휴대폰 키보드는 탭 처리 중에만 띄울 수 있다(앱 안 브라우저). 편집기는 다시 그린 뒤에 포커스를 받는다.
         if (e.pointerType !== "mouse") primeKeyboard(e.clientX, e.clientY);
-        const id = createTextBoxAt(
-          doc,
-          p,
-          { color: ink, author: note.me.nickname, font },
-          origin,
-        );
-        setFocusId(id);
+        if (e.pointerType === "touch") pressed = p;
+        else make(p);
         return true;
       },
-    }),
-    [doc, ink, note.me.nickname, origin, font],
-  );
+      up(_p, e) {
+        const p = pressed;
+        pressed = null;
+        if (!p) return;
+        if (e.type === "pointercancel") releaseKeyboard();
+        else make(p);
+      },
+      cancel() {
+        if (!pressed) return;
+        pressed = null;
+        releaseKeyboard();
+      },
+    };
+  }, [makeTextBox]);
 
   // 건의와 함께 보내는 화면 상태. 펜 전용 모드(손 버튼)·화면 고정처럼 켜 둔 줄 모르는 설정 때문에 '안 된다'는 건의를 가려내려고.
   const layerNow = layers.find((l) => l.id === currentLayer);
@@ -595,12 +797,17 @@ export function NotePage({ initial }: Props) {
     void fetchKeymap();
   }, []);
   const [keysOpen, setKeysOpen] = useState(false);
+  const heldAfterTyping = useTypingHold(note.page.key);
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (isTypingTarget(e.target) || e.isComposing) return;
+      if (e.isComposing) return;
       const combo = comboOf(e);
-      const action = combo && actionFor(keymap, combo);
-      if (!action) return;
+      // 글 상자 안과 그 서식 막대에서는 되돌리기·다시하기만 받는다. 도구 막대와 같은 이력이다(#309·#316·#336)
+      if (!combo) return;
+      const action = keyRoute(keymap, combo, keyTargetOf(e.target));
+      // 표에 없는 표준 되돌리기 키: 브라우저 자체 되돌리기(글 상자 글을 지운다)만 막는다(#338)
+      if (action === "block") return e.preventDefault();
+      if (!action || heldAfterTyping(combo)) return;
       // 누르고 있으면 되풀이되는 것은 되돌리기·다시 하기·확대·축소만
       if (e.repeat && !["undo", "redo", "zoomIn", "zoomOut"].includes(action))
         return;
@@ -617,28 +824,28 @@ export function NotePage({ initial }: Props) {
           edit.deleteSelected();
           break;
         case "zoomIn":
-          setZoom(stepZoom(scale, 1));
+          chooseZoom(stepZoom(scale, 1));
           break;
         case "zoomOut":
-          setZoom(stepZoom(scale, -1));
+          chooseZoom(stepZoom(scale, -1));
           break;
         case "zoomFit":
-          setZoom("fit");
+          chooseZoom("fit");
           break;
         case "focus":
           toggleFocus(!focus);
           break;
         case "rotateCw":
-          setView((v) => rotateView(v, 1));
+          rotate(1);
           break;
         case "rotateCcw":
-          setView((v) => rotateView(v, -1));
+          rotate(-1);
           break;
         case "mirror":
-          setView(mirrorView);
+          flip();
           break;
         case "viewReset":
-          setView(VIEW_IDENTITY);
+          resetView();
           break;
         case "eyedropper":
           setPicking(true);
@@ -655,33 +862,52 @@ export function NotePage({ initial }: Props) {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [keymap, undo, redo, edit, scale, focus, toggleFocus]);
+  }, [keymap, undo, redo, edit, scale, focus, toggleFocus, heldAfterTyping, chooseZoom, rotate, flip, resetView]);
 
   const rename = useCallback(
     async (name: string) => {
-      const res = await api<{ name: string }>(`/api/notes/${note.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ name }),
-      });
-      setNote((n) => ({ ...n, name: res.name }));
+      try {
+        const res = await api<{ name: string }>(`/api/notes/${note.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ name }),
+        });
+        setNote((n) => ({ ...n, name: res.name }));
+        show(`노트 이름을 바꿨어요: ${res.name}`);
+      } catch (e) {
+        show(e instanceof ApiError ? e.message : "이름을 바꾸지 못했어요");
+      }
     },
-    [note.id],
+    [note.id, show],
   );
 
   const changeSealHour = useCallback(
     async (sealHour: number) => {
+      const releaseRolledNotice = holdRolledNotice();
+      // 응답이 올 때는 새 장일 수 있어, 쓰던 장의 상태는 보내기 전에 잡는다. 맞추기 전의 빈 문서는 믿지 않는다.
+      const wasSynced = synced;
+      let saidKey: string | undefined;
       try {
         const res = await api<{ sealHour: number; page: NoteDetail["page"] }>(
           `/api/notes/${note.id}`,
           { method: "PATCH", body: JSON.stringify({ sealHour }) },
         );
         setNote((n) => ({ ...n, sealHour: res.sealHour, page: res.page }));
-        show(`새 페이지가 열리는 시각을 ${String(res.sealHour).padStart(2, "0")}:00로 바꿨어요`);
+        // 장 키가 바뀌었으면 쓰던 장이 방금 보관된 것이다
+        const archived = res.page.key !== note.page.key;
+        if (archived) saidKey = res.page.key;
+        show(
+          `새 페이지가 열리는 시각을 ${String(res.sealHour).padStart(2, "0")}:00로 바꿨어요` +
+            (archived
+              ? archivedNote(doc, wasSynced)
+              : `. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`),
+        );
       } catch {
         show("시각을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+      } finally {
+        releaseRolledNotice(saidKey);
       }
     },
-    [note.id, show],
+    [note.id, note.page.key, doc, synced, show, holdRolledNotice, clockOffset],
   );
   const changeLimit = useCallback(
     async (memberLimit: number | null) => {
@@ -717,6 +943,7 @@ export function NotePage({ initial }: Props) {
           },
         );
         setNote((n) => ({ ...n, colors: res.colors }));
+        show(`노트 색을 더했어요 ${color}`);
       } catch (e) {
         show(e instanceof ApiError ? e.message : "색을 더하지 못했어요");
         throw e;
@@ -746,6 +973,7 @@ export function NotePage({ initial }: Props) {
           { method: "DELETE" },
         );
         setNote((n) => ({ ...n, colors: res.colors }));
+        show(`노트 색을 뺐어요 ${color}`);
       } catch (e) {
         show(e instanceof ApiError ? e.message : "색을 빼지 못했어요");
       }
@@ -757,13 +985,15 @@ export function NotePage({ initial }: Props) {
     setDeleting(true);
     try {
       await api<void>(`/api/notes/${note.id}`, { method: "DELETE" });
-      navigate("/");
+      navigate("/", {
+        state: { ...ARRIVE_AT_TITLE.state, notice: noteDeletedNotice(note.name) },
+      });
     } catch {
       setDeleting(false);
       setConfirmDelete(false);
       show("노트를 지우지 못했어요");
     }
-  }, [note.id, navigate, show]);
+  }, [note.id, note.name, navigate, show]);
 
   const share = useCallback(async () => {
     try {
@@ -802,6 +1032,7 @@ export function NotePage({ initial }: Props) {
       {/* 집중 모드에서는 머리글·아래 칩을 아예 그리지 않는다(툴바만 남는다) */}
       {!focus && (
         <NoteHeader
+          titleRef={titleRef}
           note={note}
           page={note.page}
           clockOffset={clockOffset}
@@ -815,7 +1046,7 @@ export function NotePage({ initial }: Props) {
                 onChange={(c) => void changePaper(c)}
               />
               <MemberLimitControl
-                noteId={note.id}
+                members={{ noteId: note.id, infoSeq, onNotice: show }}
                 memberCount={note.memberCount}
                 memberLimit={note.memberLimit}
                 editable={note.isOwner}
@@ -826,6 +1057,8 @@ export function NotePage({ initial }: Props) {
               />
               <SealHourControl
                 sealHour={note.sealHour}
+                openedAt={note.page.openedAt}
+                clockOffset={clockOffset}
                 editable={note.isOwner}
                 onChange={changeSealHour}
               />
@@ -957,6 +1190,7 @@ export function NotePage({ initial }: Props) {
           onScale={setScale}
           zoom={zoom}
           view={view}
+          home={home}
           onZoom={setZoom}
           onPointerMove={presence.setCursor}
           overlay={edit.overlay}
@@ -986,6 +1220,8 @@ export function NotePage({ initial }: Props) {
             noteColors={note.colors}
             selectedTexts={edit.selected.texts}
             editPreview={edit.live}
+            onEditText={() => setTool("text")}
+            onPaperTap={paperTap}
           />
           {tool === "select" && (
             <PhotoControls
@@ -994,44 +1230,53 @@ export function NotePage({ initial }: Props) {
               origin={origin}
               onPreview={setPhotoDrag}
               hidden={hiddenPhotos}
+              onRemoved={() => show("사진을 뺐어요")}
+              inStep={history.inStep}
             />
           )}
           <Cursors peers={presence.peers} scale={scale} />
         </PageView>
       </div>
-      {!focus && (
-        <div className="status-corner">
-          <ConnectionPill
-            status={status}
-            synced={synced}
-            newVersion={newVersion}
+      <BottomArea>
+        {!focus && (
+          <div className="status-corner">
+            {/* 장 교체로 다시 붙는 동안은 알약을 그대로 둔다(알림은 새 페이지 알림 하나, #212) */}
+            <ConnectionPill
+              status={switching ? "connected" : status}
+              synced={switching || synced}
+              newVersion={newVersion}
+            />
+            <NewsButton />
+            <SuggestButton noteId={note.id} context={suggestionContext} />
+            <ShortcutsButton open={keysOpen} onOpen={setKeysOpen} />
+          </div>
+        )}
+        <div className="view-dock" data-keeps-editing="">
+          {hasSelection(edit.selected) && (
+            <DeleteSelectedButton onDelete={deleteFromButton} />
+          )}
+          <ViewControl
+            fingerMoves={fingerMoves}
+            onFingerMoves={chooseFingerMoves}
+            locked={viewLock}
+            onLocked={chooseViewLock}
+            addSelect={tool === "select" ? selectAdd : undefined}
+            onAddSelect={setSelectAdd}
           />
-          <NewsButton />
-          <SuggestButton noteId={note.id} context={suggestionContext} />
-          <ShortcutsButton open={keysOpen} onOpen={setKeysOpen} />
+          <RotateControl
+            view={view}
+            keymap={keymap}
+            onRotate={rotate}
+            onMirror={flip}
+            onReset={resetView}
+          />
+          <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />
+          {viewNews}
         </div>
-      )}
-      <div className="view-dock">
-        <ViewControl
-          fingerMoves={fingerMoves}
-          onFingerMoves={chooseFingerMoves}
-          locked={viewLock}
-          onLocked={chooseViewLock}
-          addSelect={tool === "select" ? selectAdd : undefined}
-          onAddSelect={setSelectAdd}
-        />
-        <RotateControl
-          view={view}
-          keymap={keymap}
-          onRotate={(dir) => setView((v) => rotateView(v, dir))}
-          onMirror={() => setView(mirrorView)}
-          onReset={() => setView(VIEW_IDENTITY)}
-        />
-        <ZoomControl scale={scale} zoom={zoom} onZoom={setZoom} />
-      </div>
+      </BottomArea>
       {confirmDelete && (
         <ConfirmDialog
-          title={`‘${note.name}’을 지울까요?`}
+          title={`‘${note.name}’${eulReul(note.name)} 지울까요?`}
           confirmLabel="삭제"
           busy={deleting}
           onConfirm={deleteNote}
@@ -1045,6 +1290,17 @@ export function NotePage({ initial }: Props) {
               함께 쓰던 참여자 {note.memberCount - 1}명도 더는 볼 수 없어요.
             </p>
           )}
+        </ConfirmDialog>
+      )}
+      {leaveGuard.target !== null && (
+        <ConfirmDialog
+          title="아직 보내지 못한 변경이 있어요"
+          confirmLabel="떠나기"
+          cancelLabel="머무르기"
+          onConfirm={leaveGuard.leave}
+          onCancel={leaveGuard.stay}
+        >
+          <p>연결이 끊긴 동안 쓴 것이에요. 떠나면 사라져요.</p>
         </ConfirmDialog>
       )}
       {confirmClear !== null && (

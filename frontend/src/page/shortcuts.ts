@@ -171,6 +171,54 @@ export function actionFor(keymap: Keymap, combo: string): ShortcutAction | null 
   return SHORTCUT_ACTIONS.find((a) => keymap[a].includes(combo)) ?? null
 }
 
+export type HistoryAction = 'undo' | 'redo'
+
+/** 단축키표와 상관없이 글 상자 안에서 통하는 표준 되돌리기·다시하기 키 */
+const STANDARD_HISTORY: Record<string, HistoryAction> = { 'Mod+Z': 'undo', 'Mod+Y': 'redo', 'Mod+Shift+Z': 'redo' }
+
+/**
+ * 단축키 창의 되돌리기·다시하기 줄에 고정으로 보일 키(#324): 표에서 빼거나 다른 키로 바꿔도 글 상자 안에서 늘 통하는
+ * 표준 키 중 그 줄에 없는 것. 다른 동작이면 없다.
+ */
+export function alwaysKeys(keymap: Keymap, action: ShortcutAction): string[] {
+  if (action !== 'undo' && action !== 'redo') return []
+  return Object.keys(STANDARD_HISTORY).filter((c) => STANDARD_HISTORY[c] === action && !keymap[action].includes(c))
+}
+
+/** 글자를 치지 않는 조합: Ctrl(⌘)·Alt를 곁들였거나 F1~F24 */
+const NOT_TYPING = /^(Mod|Alt)\+|^(Shift\+)?F\d+$/
+
+/**
+ * 이 키 조합이 페이지 되돌리기·다시하기인지. null이면 아니다(글 상자 안에서는 글·편집기 몫).
+ * 글 상자 밖에서는 단축키표만 본다. 안에서는 표의 되돌리기·다시하기 키 중 글자를 치지 않는 것과 표준 키를 받는다.
+ * 표준 키는 표에서 다른 동작에 줘도 남는다(글 상자 안에서는 그 동작이 돌지 않는다).
+ * 편집기가 삼킬 키(editorExtensions)와 창이 처리할 키(NotePage)를 함께 정한다.
+ */
+export function historyKey(keymap: Keymap, combo: string, inTextBox: boolean): HistoryAction | null {
+  const action = actionFor(keymap, combo)
+  const fromTable = action === 'undo' || action === 'redo' ? action : null
+  if (!inTextBox) return fromTable
+  return (NOT_TYPING.test(combo) ? fromTable : null) ?? STANDARD_HISTORY[combo] ?? null
+}
+
+/**
+ * 노트 화면에서 키가 일어난 곳(#336). 서식 막대는 「글 상자 편집 중」의 일부다. 입력칸은 제목·설정 등의 글칸(글 상자 편집기는 text-box).
+ */
+export type KeyTarget = 'text-box' | 'format-bar' | 'input' | 'page'
+
+/**
+ * 노트 화면(창)이 이 키로 할 동작. 'block'이면 아무것도 하지 않고 기본 동작만 막는다, null이면 키를 그대로 둔다.
+ * 글 상자 안과 그 서식 막대에서는 글자 단축키(도구·보기)가 돌지 않고 되돌리기·다시하기만 받는다(historyKey).
+ * 입력칸에서는 아무것도 받지 않는다(입력칸의 되돌리기 등 기본 동작 그대로).
+ * 그 밖에서는 단축키표를 본다. 표준 되돌리기 키가 표에 없으면 막기만 한다(#338): 그대로 두면 브라우저 자체 되돌리기가
+ * 마지막 글 상자의 글을 지운다. 페이지 되돌리기로 받지는 않는다(글 상자 밖에서는 사용자가 정한 표를 따른다).
+ */
+export function keyRoute(keymap: Keymap, combo: string, target: KeyTarget): ShortcutAction | 'block' | null {
+  if (target === 'input') return null
+  if (target === 'text-box' || target === 'format-bar') return historyKey(keymap, combo, true)
+  return actionFor(keymap, combo) ?? (combo in STANDARD_HISTORY ? 'block' : null)
+}
+
 /** 키 이벤트가 이 동작의 단축키인지 */
 export function matches(keymap: Keymap, action: ShortcutAction, e: KeyLike): boolean {
   const combo = comboOf(e)

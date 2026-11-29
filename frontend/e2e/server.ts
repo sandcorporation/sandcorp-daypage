@@ -1,0 +1,26 @@
+// 서버 멈춤 칸(*.serial.spec.ts)이 stack.mjs의 제어 HTTP로 이 프로젝트 백엔드의 postgres·redis 길을 끊고 잇는다(#344).
+import { test } from '@playwright/test'
+
+const ctl = `http://127.0.0.1:${Number(process.env.E2E_SRV_CTL_PORT ?? 8012)}`
+
+async function act(path: string) {
+  const res = await fetch(ctl + path, { method: 'POST' })
+  if (!res.ok) throw new Error(`${path}: ${res.status} ${await res.text()}`)
+}
+
+export const server = {
+  redisDown: () => act('/redis/down'),
+  redisUp: () => act('/redis/up'),
+  dbDown: () => act('/db/down'),
+  dbUp: () => act('/db/up'),
+  backendStop: () => act('/backend/stop'),
+  backendStart: () => act('/backend/start'),
+}
+
+/** 시험이 어떻게 끝나든 끊은 길을 다시 잇고 백엔드를 띄워 둔다(다음 칸이 멀쩡한 서버에서 시작한다). */
+export function restoreServerAfterEach() {
+  test.afterEach(async () => {
+    await Promise.all([server.redisUp(), server.dbUp()])
+    await server.backendStart()
+  })
+}

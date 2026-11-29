@@ -115,6 +115,21 @@ def test_closed_note_cannot_be_opened_by_members_until_reopened():
     assert list(AdminLog.objects.order_by("id").values_list("action", flat=True))[-2:] == ["close_note", "reopen_note"]
 
 
+def test_preview_of_closed_note_tells_it_is_closed_before_login():
+    _, _, note_id = note_with_guest()
+    admin = staff()
+    admin.post(f"/api/admin/notes/{note_id}/close", {"reason": "광고 글"}, content_type="application/json")
+
+    res = Client().get(f"/api/notes/{note_id}/preview")
+    assert res.status_code == 403
+    assert res.json()["code"] == "note_closed"
+    assert "광고 글" in res.json()["detail"]
+    assert "name" not in res.json()
+
+    admin.post(f"/api/admin/notes/{note_id}/reopen")
+    assert Client().get(f"/api/notes/{note_id}/preview").json() == {"name": "우리 노트", "online": 0, "isFull": False}
+
+
 def test_closing_needs_a_reason():
     owner, guest, note_id = note_with_guest()
     res = staff().post(f"/api/admin/notes/{note_id}/close", {"reason": "  "}, content_type="application/json")
@@ -144,6 +159,15 @@ def test_suspended_user_cannot_open_or_create_notes_and_sees_why():
     assert admin.post(f"/api/admin/users/{user_id(2)}/unsuspend").status_code == 200
     assert guest.get(f"/api/notes/{note_id}").status_code == 200
     assert guest.get("/api/me").json()["suspension"] is None
+
+
+def test_suspended_user_can_still_send_a_suggestion():
+    """정지는 노트에 들어가기·만들기만 막는다(홈의 정지 안내 문구). 건의는 그대로 받는다(리뷰 회귀 tq9 Q6, #344)."""
+    _, guest, _ = note_with_guest()
+    admin = staff()
+    assert admin.post(f"/api/admin/users/{user_id(2)}/suspend", {"days": 1, "reason": "욕설"}, content_type="application/json").status_code == 200
+    res = guest.post("/api/suggestions", {"text": "정지 중에 보냄"}, content_type="application/json")
+    assert res.status_code == 201
 
 
 def test_permanent_suspension_and_expired_suspension():

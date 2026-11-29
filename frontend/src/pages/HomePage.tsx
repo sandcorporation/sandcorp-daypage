@@ -1,16 +1,21 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { logout, useMe, type MyNote, type Suspension } from '../auth/me'
 import { Brand, KakaoIcon, kakaoLoginHref } from '../components/Brand'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { MemberLimitPicker } from '../components/MemberLimitPicker'
+import { useToast } from '../components/Toast'
+import { ARRIVE_AT_TITLE, noteDeletedNotice, useFocusOnArrival, type ArrivalState } from '../components/useFocusOnArrival'
+import { eulReul } from '../josa'
+import { ErrorScreen, LoadingScreen } from './ErrorScreen'
 import './home.css'
 
 export function HomePage() {
-  const { me, reload } = useMe()
-  if (!me) return <div className="grid-bg" />
+  const { me, error, reload } = useMe()
+  if (error instanceof ApiError && error.status === 401) return <Landing />
+  if (!me) return error ? <ErrorScreen kind="server" /> : <LoadingScreen />
   return me.authenticated ? (
     <MyNotes notes={me.notes} onChanged={reload} suspension={me.suspension ?? null} />
   ) : (
@@ -19,6 +24,8 @@ export function HomePage() {
 }
 
 function Landing() {
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useFocusOnArrival(titleRef)
   return (
     <div className="grid-bg">
       <header className="home-header">
@@ -37,7 +44,7 @@ function Landing() {
       <main className="landing">
         <section className="landing-copy">
           <p className="hand landing-kicker">오늘도 한 페이지, 같이 채워요</p>
-          <h1>
+          <h1 ref={titleRef} tabIndex={-1}>
             링크 하나로 열리는
             <br />
             함께 쓰는 하루 노트
@@ -123,18 +130,42 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<MyNote | null>(null)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useFocusOnArrival(titleRef)
+  const { toast, show } = useToast()
+  // 노트 화면에서 지우고 온 알림. 한 번 읽으면 방문 기록에서 지워 새로고침에 되풀이하지 않는다.
+  const arrival = useLocation().state as ArrivalState
+  const notice = arrival?.notice
+  useEffect(() => {
+    if (!notice) return
+    show(notice)
+    navigate('.', { ...ARRIVE_AT_TITLE, replace: true })
+  }, [notice, show, navigate])
+
+  function closeDelete() {
+    // 응답을 기다리는 동안 Escape·바깥 누르기로 닫으면 실패 글이 보일 곳이 없다.
+    if (busy) return
+    setDeleting(null)
+    setDeleteError(null)
+  }
 
   async function confirmDelete() {
     if (!deleting) return
     setBusy(true)
+    setDeleteError(null)
     try {
       await api<void>(`/api/notes/${deleting.id}`, { method: 'DELETE' })
+      // 지운 노트의 단추는 곧 사라지므로 제목으로 옮긴다
+      titleRef.current?.focus()
       setDeleting(null)
+      show(noteDeletedNotice(deleting.name))
       onChanged()
-    } catch {
-      setError('노트를 지우지 못했어요. 잠시 후 다시 시도해 주세요.')
-      setDeleting(null)
+    } catch (err) {
+      setDeleteError(
+        err instanceof ApiError && err.status === 403 ? err.message : '노트를 지우지 못했어요. 잠시 후 다시 시도해 주세요.',
+      )
     } finally {
       setBusy(false)
     }
@@ -142,6 +173,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
 
   async function create(e: FormEvent) {
     e.preventDefault()
+    if (creating) return
     setCreating(true)
     setError(null)
     try {
@@ -149,7 +181,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
         method: 'POST',
         body: JSON.stringify({ name, memberLimit }),
       })
-      navigate(`/note/${note.id}`)
+      navigate(`/note/${note.id}`, ARRIVE_AT_TITLE)
     } catch (err) {
       setError(
         err instanceof ApiError && err.code === 'suspended' ? err.message : '노트를 만들지 못했어요. 잠시 후 다시 시도해 주세요.',
@@ -160,6 +192,8 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
 
   async function doLogout() {
     await logout()
+    // 로그아웃 단추는 화면과 함께 사라진다
+    navigate('/', { ...ARRIVE_AT_TITLE, replace: true })
     onChanged()
   }
 
@@ -185,7 +219,9 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
         )}
         <form className="card new-note" onSubmit={create}>
           <p className="hand new-note-kicker">새 페이지를 펼쳐요</p>
-          <h1>새 노트 만들기</h1>
+          <h1 ref={titleRef} tabIndex={-1}>
+            새 노트 만들기
+          </h1>
           <label className="field">
             <span>노트 이름</span>
             <input
@@ -196,7 +232,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
             />
           </label>
           <MemberLimitPicker value={memberLimit} onChange={setMemberLimit} />
-          <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
+          <button type="submit" className="btn btn-primary btn-lg" aria-disabled={creating || undefined}>
             {creating ? '만드는 중…' : '노트 만들기'}
           </button>
           {error && (
@@ -245,16 +281,22 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
       </main>
       {deleting && (
         <ConfirmDialog
-          title={`‘${deleting.name}’을 지울까요?`}
+          title={`‘${deleting.name}’${eulReul(deleting.name)} 지울까요?`}
           confirmLabel="삭제"
           busy={busy}
           onConfirm={confirmDelete}
-          onCancel={() => setDeleting(null)}
+          onCancel={closeDelete}
         >
           <p>오늘 페이지와 지난 기록까지 모두 바로 사라지고, 되돌릴 수 없어요.</p>
           {deleting.memberCount > 1 && <p>함께 쓰던 참여자 {deleting.memberCount - 1}명도 더는 볼 수 없어요.</p>}
+          {deleteError && (
+            <p className="form-error" role="alert">
+              {deleteError}
+            </p>
+          )}
         </ConfirmDialog>
       )}
+      {toast}
     </div>
   )
 }

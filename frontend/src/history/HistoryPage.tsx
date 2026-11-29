@@ -15,6 +15,8 @@ import { TextLayer } from '../page/TextLayer'
 import { PhotoImages } from '../page/PhotoLayer'
 import { photoBase } from '../page/photos'
 import { blockedKind, ErrorScreen, type BlockedKind } from '../pages/ErrorScreen'
+import { InvitePage } from '../pages/InvitePage'
+import { fetchFullPreview, type Preview } from '../pages/preview'
 import '../note/note.css'
 import './history.css'
 
@@ -39,8 +41,12 @@ export function HistoryPage() {
   const [pages, setPages] = useState<SealedPage[] | null>(null)
   const [error, setError] = useState<'missing' | 'server' | null>(null)
   const [blocked, setBlocked] = useState<{ kind: BlockedKind; detail: string } | null>(null)
+  const [full, setFull] = useState<Preview | null>(null)
   const [binding, setBinding] = useState<{ done: number; total: number } | null>(null)
+  const [bindingNotice, setBindingNotice] = useState('')
   const bindingAbort = useRef<AbortController | null>(null)
+  const bookRef = useRef<HTMLButtonElement>(null)
+  const cancelBookRef = useRef<HTMLButtonElement>(null)
   const { toast, show } = useToast()
 
   // 화면을 떠나면 엮던 책을 멈춘다
@@ -48,16 +54,23 @@ export function HistoryPage() {
 
   useEffect(() => {
     let cancelled = false
-    Promise.all([api<NoteDetail>(`/api/notes/${noteId}`), api<SealedPage[]>(`/api/notes/${noteId}/pages`)])
-      .then(([n, p]) => {
+    // 노트를 먼저 부른다. 여기서 참여하게 되고, 같이 부르면 기록 목록의 not_member가 먼저 와서 까닭을 가린다.
+    api<NoteDetail>(`/api/notes/${noteId}`)
+      .then(async (n) => {
+        const p = await api<SealedPage[]>(`/api/notes/${noteId}/pages`)
         if (cancelled) return
         setNote(n)
         setPages(p)
       })
-      .catch((e) => {
+      .catch(async (e) => {
         if (cancelled) return
         if (e instanceof ApiError && e.status === 401) {
           window.location.href = `/note/${noteId}`
+          return
+        }
+        if (e instanceof ApiError && e.code === 'note_full') {
+          const preview = await fetchFullPreview(noteId)
+          if (!cancelled) setFull(preview)
           return
         }
         const kind = e instanceof ApiError ? blockedKind(e.code) : null
@@ -77,6 +90,7 @@ export function HistoryPage() {
     const abort = new AbortController()
     bindingAbort.current = abort
     setBinding({ done: 0, total: pages.length })
+    setBindingNotice('책을 엮기 시작했어요')
     try {
       const sources: BookSource[] = pages
         .filter((p) => p.key !== note.page.key)
@@ -93,12 +107,15 @@ export function HistoryPage() {
       const today = new Y.Doc()
       Y.applyUpdate(today, new Uint8Array(await api<ArrayBuffer>(`/api/notes/${noteId}/today`, { signal: abort.signal })))
       if (!isPageEmpty(today)) {
+        // 앞 장을 바로 보관했으면 오늘 장의 openedAt은 지난 경계다. 실제 시작은 앞 장이 닫힌 때다.
+        const lastClosed = pages.find((p) => p.key !== note.page.key)?.closedAt
+        const startedLate = lastClosed !== undefined && new Date(lastClosed) > new Date(note.page.openedAt)
         sources.push({
           page: {
             key: note.page.key,
             date: note.page.date,
             seq: note.page.seq,
-            openedAt: note.page.openedAt,
+            openedAt: startedLate ? lastClosed : note.page.openedAt,
             closedAt: note.page.dueAt,
             paper: normalizePaper(note.paper),
           },
@@ -120,9 +137,16 @@ export function HistoryPage() {
         onProgress: (done, total) => setBinding({ done, total }),
       })
       downloadBlob(blob, bookFileName(note.name, ordered[0].date, ordered[ordered.length - 1].date))
+      setBindingNotice('책을 내려받았어요')
     } catch (e) {
-      if (!abort.signal.aborted && !isBookCancelled(e)) show('책을 만들지 못했어요')
+      // 실패는 토스트가 알린다
+      const cancelled = abort.signal.aborted || isBookCancelled(e)
+      setBindingNotice(cancelled ? '책 엮기를 취소했어요' : '')
+      if (!cancelled) show('책을 만들지 못했어요')
     } finally {
+      // ‘취소’는 곧 사라진다. 그 사이 다른 자리로 옮겨 간 초점은 빼앗지 않는다.
+      const at = document.activeElement
+      if (at === document.body || at === cancelBookRef.current) bookRef.current?.focus()
       bindingAbort.current = null
       setBinding(null)
     }
@@ -130,6 +154,8 @@ export function HistoryPage() {
 
   if (blocked) return <ErrorScreen kind={blocked.kind} detail={blocked.detail} />
   if (error) return <ErrorScreen kind={error} />
+  if (full)
+    return <InvitePage noteId={noteId} noteName={full.name} online={full.online} isFull={full.isFull} loggedIn />
   if (!note || !pages) return <div className="grid-bg" />
 
   return (
@@ -162,20 +188,24 @@ export function HistoryPage() {
             <div className="history-list-head">
               <h1 id="history-title">지난 페이지</h1>
               <button
+                ref={bookRef}
                 type="button"
                 className="btn"
                 onClick={saveBook}
-                disabled={binding !== null}
+                aria-disabled={binding !== null || undefined}
                 title="지난 페이지와 오늘 페이지를 날짜순으로 엮은 PDF를 내려받아요"
               >
                 {binding ? `엮는 중… ${binding.done}/${binding.total}` : '책으로 저장 (PDF)'}
               </button>
               {binding && (
-                <button type="button" className="btn" onClick={() => bindingAbort.current?.abort()}>
+                <button ref={cancelBookRef} type="button" className="btn" onClick={() => bindingAbort.current?.abort()}>
                   취소
                 </button>
               )}
             </div>
+            <p className="visually-hidden" role="status">
+              {bindingNotice}
+            </p>
             <ol>
               {pages.map((p) => (
                 <li key={p.key}>
@@ -193,7 +223,7 @@ export function HistoryPage() {
                       </span>
                       <span className="history-meta">
                         {formatHourRange(p.openedAt, p.closedAt) && `${formatHourRange(p.openedAt, p.closedAt)} · `}
-                        참여 {p.participantCount}명 · 획 {p.strokeCount}개
+                        쓴 사람 {p.participantCount}명 · 획 {p.strokeCount}개
                       </span>
                     </span>
                   </button>
@@ -243,6 +273,11 @@ export function SealedPageView({
   const [scale, setScale] = useState(0.5)
   const [zoom, setZoom] = useState<Zoom>('fit')
   const onZoom = useCallback((z: number) => setZoom(z), [])
+  const [home, setHome] = useState(0)
+  const chooseZoom = (z: Zoom) => {
+    setZoom(z)
+    if (z === 'fit') setHome((n) => n + 1)
+  }
   const [saving, setSaving] = useState(false)
   const { toast, show } = useToast()
   const photoSrc = photos ?? photoBase(noteId)
@@ -257,9 +292,11 @@ export function SealedPageView({
   }, [doc, noteId, pageKey, src])
 
   async function save() {
+    if (saving) return
     setSaving(true)
     try {
       downloadBlob(await renderPagePng(doc, 1, paper, photoSrc), exportFileName(noteName, pageKey))
+      show('이미지를 내려받았어요')
     } catch {
       show('이미지를 만들지 못했어요')
     } finally {
@@ -279,7 +316,8 @@ export function SealedPageView({
             </svg>
             읽기 전용
           </span>
-          <button type="button" className="btn" onClick={save} disabled={loaded !== 'ok' || saving}>
+          {/* 저장하는 동안 disabled를 쓰면 초점이 body로 빠진다 */}
+          <button type="button" className="btn" onClick={save} disabled={loaded !== 'ok'} aria-disabled={saving || undefined}>
             {saving ? '저장하는 중…' : '이미지로 저장'}
           </button>
         </div>
@@ -297,6 +335,7 @@ export function SealedPageView({
           readOnly
           onScale={setScale}
           zoom={zoom}
+          home={home}
           onZoom={onZoom}
           underlay={<PhotoImages doc={doc} base={photoSrc} />}
         >
@@ -314,7 +353,7 @@ export function SealedPageView({
           />
         </PageView>
       )}
-      <ZoomControl scale={scale} zoom={zoom} onZoom={setZoom} />
+      <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />
       {toast}
     </section>
   )

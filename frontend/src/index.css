@@ -104,7 +104,8 @@ button {
   color: var(--ink);
   border-color: #b9bdc9;
 }
-.btn:disabled {
+.btn:disabled,
+.btn[aria-disabled='true'] {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -152,14 +153,42 @@ button {
   font-size: 14px;
   font-weight: 600;
   z-index: 100;
+  /* 긴 글은 좁은 화면에서 줄을 바꾼다. left 50%만으로는 폭이 화면 절반으로 줄어 max-content로 잡는다 */
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  word-break: keep-all;
 }
 
 .toast-action {
   display: flex;
+  /* 좁은 화면에서 글이 길면 단추를 아랫줄 끝으로 내린다 */
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
   padding-right: 8px;
-  white-space: nowrap;
+  border-radius: 24px;
+}
+.toast-buttons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.toast-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: var(--white);
+  cursor: pointer;
+}
+.toast-close:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 .toast-btn {
   flex: none;

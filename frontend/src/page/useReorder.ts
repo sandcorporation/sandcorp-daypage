@@ -1,9 +1,25 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { usePendingEdit } from './pendingEdits'
 
 const IDLE = { dragging: null, over: null, above: false }
 
 /** 줄을 끌기로 보기 전에 이만큼(px) 움직여야 한다(그보다 적으면 누르기) */
 export const REORDER_SLOP = 6
+
+type Row = { id: string; top: number; bottom: number }
+
+/**
+ * 끄는 손가락 높이(y)에서 놓을 줄. 줄 위면 그 줄, 줄 사이 틈이면 틈의 위·아래 절반으로 가까운 줄,
+ * 목록 위 밖이면 첫 줄, 아래 밖이면 끝 줄. rows는 위에서 아래 순서.
+ */
+export function rowAt(rows: readonly Row[], y: number): Row | undefined {
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i]
+    if (y < r.top) return i === 0 || y >= (rows[i - 1].bottom + r.top) / 2 ? r : rows[i - 1]
+    if (y < r.bottom) return r
+  }
+  return rows[rows.length - 1]
+}
 
 type Drag = {
   id: string
@@ -11,8 +27,9 @@ type Drag = {
   startY: number
   /** 손잡이에서 시작했으면 바로 끌기, 줄에서 시작했으면 SLOP을 넘어야 끌기 */
   active: boolean
+  fromHandle: boolean
   /** 끌기를 시작할 때 잰 줄들의 세로 자리(보이는 순서) */
-  rows: { id: string; top: number; bottom: number }[]
+  rows: Row[]
   over: string | null
 }
 
@@ -33,7 +50,12 @@ export function useReorder(onReorder: (from: string, to: string) => void) {
     reorder.current = onReorder
   })
 
-  const stop = useRef<() => void>(() => {})
+  // 창에 단 포인터 듣기를 떼고 끌기를 잊는다(상태는 건드리지 않는다)
+  const detach = useRef<() => void>(() => {})
+  const stop = useCallback(() => {
+    detach.current()
+    setView(IDLE)
+  }, [])
 
   const begin = useCallback((id: string, e: ReactPointerEvent, fromHandle: boolean) => {
     if (e.button > 0 || drag.current) return
@@ -43,7 +65,7 @@ export function useReorder(onReorder: (from: string, to: string) => void) {
         return { id: rid, top: r.top, bottom: r.bottom }
       })
       .sort((a, b) => a.top - b.top)
-    drag.current = { id, pointerId: e.pointerId, startY: e.clientY, active: fromHandle, rows: measured, over: null }
+    drag.current = { id, pointerId: e.pointerId, startY: e.clientY, active: fromHandle, fromHandle, rows: measured, over: null }
     if (fromHandle) {
       // 손잡이를 누른 채로 글자 선택·스크롤이 일어나지 않게
       e.preventDefault()
@@ -57,11 +79,7 @@ export function useReorder(onReorder: (from: string, to: string) => void) {
         d.active = true
       }
       ev.preventDefault()
-      const first = d.rows[0]
-      const last = d.rows[d.rows.length - 1]
-      const hit =
-        d.rows.find((r) => ev.clientY >= r.top && ev.clientY < r.bottom) ??
-        (first && ev.clientY < first.top ? first : last)
+      const hit = rowAt(d.rows, ev.clientY)
       const over = hit && hit.id !== d.id ? hit.id : null
       d.over = over
       const at = (rid: string | null) => d.rows.findIndex((r) => r.id === rid)
@@ -73,22 +91,32 @@ export function useReorder(onReorder: (from: string, to: string) => void) {
       if (!d || ev.pointerId !== d.pointerId) return
       const done = ev.type === 'pointerup' && d.active && d.over
       if (d.active && !fromHandle) swallowClick.current = true
-      stop.current()
+      stop()
       if (done) reorder.current(d.id, d.over!)
     }
     window.addEventListener('pointermove', move, { passive: false })
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', up)
-    stop.current = () => {
+    detach.current = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
       drag.current = null
-      setView(IDLE)
     }
-  }, [])
+  }, [stop])
 
-  useEffect(() => () => stop.current(), [])
+  useEffect(() => stop, [stop])
+
+  // 장이 바뀌면 끌던 줄은 앞 장의 것이다: 끌기를 거두어 늦게 놓아도 새 장에 옛 순서를 쓰지 않는다(#288).
+  // render 중이라 끄는 줄 표시는 그 뒤에 지운다.
+  usePendingEdit(() => {
+    const d = drag.current
+    if (!d) return null
+    if (d.active && !d.fromHandle) swallowClick.current = true
+    detach.current()
+    queueMicrotask(() => setView(IDLE))
+    return { kind: 'reorder', id: d.id, active: d.active, over: d.over }
+  })
 
   /** 줄(li)에 펼친다. 마우스·펜은 줄 어디서든 끌 수 있다. */
   const rowProps = (id: string) => ({

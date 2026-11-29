@@ -1,4 +1,5 @@
 import datetime as dt
+import hashlib
 import json
 import re
 from typing import Any, Literal
@@ -13,7 +14,7 @@ from ninja import Field, NinjaAPI, Schema
 from ninja.security import django_auth
 
 from . import health as health_checks
-from . import clock, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
+from . import broadcast, clock, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
 from .models import Note, NoteBan, NoteMember, Page, Photo, Suggestion
 
 
@@ -192,8 +193,10 @@ class CreateNoteIn(Schema):
 def clean_limit(limit: int | None) -> int | None:
     if limit is None:
         return None
-    if not MIN_MEMBER_LIMIT <= limit <= MAX_MEMBER_LIMIT:
-        raise ApiError(400, "invalid_limit", "정원은 2명 이상이어야 해요.")
+    if limit < MIN_MEMBER_LIMIT:
+        raise ApiError(400, "invalid_limit", f"정원은 {MIN_MEMBER_LIMIT}명 이상이어야 해요.")
+    if limit > MAX_MEMBER_LIMIT:
+        raise ApiError(400, "invalid_limit", f"정원은 {MAX_MEMBER_LIMIT}명까지예요.")
     return limit
 
 
@@ -217,6 +220,7 @@ def create_note(request, body: CreateNoteIn):
 @api.get("/notes/{note_id}/preview", auth=None)
 def preview(request, note_id: str):
     note = get_object_or_404(Note, pk=note_id)
+    moderation.check_open(note)
     return {"name": note.name, "online": online_count(note), "isFull": note.is_full()}
 
 
@@ -279,7 +283,9 @@ class UpdateNoteIn(Schema):
 
 
 def owned_note(request, note_id: str) -> Note:
+    """만든 사람만. 닫힌 노트·정지된 사용자는 note_detail과 같이 막는다."""
     note = get_object_or_404(Note, pk=note_id)
+    moderation.check_note(note, request.user)
     if note.owner_id != request.user.id:
         raise ApiError(403, "not_owner", "노트를 만든 사람만 바꿀 수 있어요.")
     return note
@@ -306,6 +312,8 @@ def update_note(request, note_id: str, body: UpdateNoteIn):
             note.seal_hour = body.sealHour
             rescheduled = pages.reschedule_open_page(note)
         note.save()
+        if body.name is not None or "memberLimit" in body.model_fields_set:
+            membership.announce_info(note.id)
     if rescheduled is not None:
         now = clock.now()
         if rescheduled.due_at <= now:
@@ -389,35 +397,28 @@ def announce_note_colors(note_id: str, colors: list[str]) -> None:
 
 def announce_note_event(note_id: str, event: dict) -> None:
     """노트에 접속해 있는 연결들에 알린다(저장이 끝난 뒤)."""
-    from asgiref.sync import async_to_sync
-    from channels.layers import get_channel_layer
-
     from .consumers import note_group
 
-    def send() -> None:
-        async_to_sync(get_channel_layer().group_send)(note_group(note_id), event)
-
-    transaction.on_commit(send)
+    broadcast.send_after_commit(note_group(note_id), event)
 
 
 @api.get("/notes/{note_id}/pages")
 def sealed_pages(request, note_id: str):
     note = member_note(request, note_id)
-    sealed = Page.objects.filter(note=note, sealed_at__isnull=False, is_empty=False).order_by("-date", "-seq")
     return [
         {
             "key": pages.page_key(p.date, p.seq),
             "date": p.date.isoformat(),
             "seq": p.seq,
-            "openedAt": p.opened_at.astimezone(clock.KST).isoformat(),
-            # 봉인된 순간이 아니라 기간이 끝난 순간(봉인 작업이 늦어도 같다)
-            "closedAt": p.due_at.astimezone(clock.KST).isoformat(),
+            # 실제로 열려 있던 때(바로 봉인한 장과 그 다음 장은 opened_at·due_at과 다르다)
+            "openedAt": opened.astimezone(clock.KST).isoformat(),
+            "closedAt": closed.astimezone(clock.KST).isoformat(),
             "participantCount": p.participant_count,
             "strokeCount": p.stroke_count,
             # 그날 쓰던 종이(종이 설정 전에 봉인한 장은 기본 줄 노트)
             "paper": paper.normalize(p.paper),
         }
-        for p in sealed
+        for p, opened, closed in pages.recorded_pages(note)
     ]
 
 
@@ -432,6 +433,10 @@ def today_page_snapshot(request, note_id: str):
     return res
 
 
+# 봉인 뒤 이만큼 지나면 봉인 장 스냅샷이 더 바뀌지 않는다고 본다(방이 모아 두던 편집은 몇 초 안에 합쳐진다)
+SNAPSHOT_SETTLE = dt.timedelta(minutes=10)
+
+
 @api.get("/notes/{note_id}/pages/{key}")
 def sealed_page_snapshot(request, note_id: str, key: str):
     note = member_note(request, note_id)
@@ -440,9 +445,19 @@ def sealed_page_snapshot(request, note_id: str, key: str):
     except ValueError:
         raise Http404
     page = get_object_or_404(Page, note=note, date=day, seq=seq, sealed_at__isnull=False, is_empty=False)
-    res = HttpResponse(bytes(page.state), content_type="application/octet-stream")
-    # 봉인된 장은 바뀌지 않는다.
-    res["Cache-Control"] = "private, max-age=86400, immutable"
+    state = bytes(page.state)
+    etag = f'"{hashlib.sha256(state).hexdigest()[:32]}"'
+    if request.headers.get("If-None-Match") == etag:
+        res = HttpResponse(status=304)
+    else:
+        res = HttpResponse(state, content_type="application/octet-stream")
+    res["ETag"] = etag
+    # 봉인 직후에는 늦게 받은 편집이 더 합쳐질 수 있다(#266, #268): 그동안은 매번 ETag로 다시 확인한다.
+    # 그 뒤로는 바뀌지 않는다.
+    if clock.now() - page.sealed_at < SNAPSHOT_SETTLE:
+        res["Cache-Control"] = "private, no-cache"
+    else:
+        res["Cache-Control"] = "private, max-age=86400, immutable"
     return res
 
 
@@ -503,17 +518,8 @@ def delete_note(request, note_id: str):
     note.delete()
     photos.delete_later(photo_keys)
     # 접속해 있던 사람들의 방을 닫아 '노트를 찾을 수 없어요'로 보낸다.
-    transaction.on_commit(lambda: announce_note_deleted(note_id))
+    announce_note_event(note_id, {"type": "note.deleted"})
     return HttpResponse(status=204)
-
-
-def announce_note_deleted(note_id: str) -> None:
-    from asgiref.sync import async_to_sync
-    from channels.layers import get_channel_layer
-
-    from .consumers import note_group
-
-    async_to_sync(get_channel_layer().group_send)(note_group(note_id), {"type": "note.deleted"})
 
 
 # ── 참여자 내보내기(노트를 만든 사람만) ─────────────────────────
@@ -550,6 +556,7 @@ def kick_member(request, note_id: str, member_id: int):
     if member.user_id == note.owner_id:
         raise ApiError(400, "kick_owner", "노트를 만든 사람은 내보낼 수 없어요.")
     moderation.kick(note, member)
+    membership.announce_info(note.id)
     return {"ok": True}
 
 
@@ -558,6 +565,8 @@ def allow_again(request, note_id: str, ban_id: int):
     """내보낸 사람을 다시 들어올 수 있게 한다(다시 들어오면 새 닉네임을 받는다)."""
     note = owned_note(request, note_id)
     get_object_or_404(NoteBan, pk=ban_id, note=note).delete()
+    # 참여 수는 그대로지만, 열어 둔 참여자 창이 「내보낸 사람」 목록을 다시 읽게 한다
+    membership.announce_info(note.id)
     return HttpResponse(status=204)
 
 

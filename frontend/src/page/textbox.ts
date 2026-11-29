@@ -62,7 +62,7 @@ export function snapBoxPosition(p: Point, width: number = MIN_BOX_WIDTH): Point 
   }
 }
 
-const NUDGE_X = 8
+export const NUDGE_X = 8
 
 /** 옮기기 손잡이에서 화살표 키로 옮길 위치. 화살표가 아니면 null. */
 export function nudgeBox(box: { x: number; y: number; width: number }, key: string): Point | null {
@@ -87,7 +87,7 @@ export function fitBoxInPage(y: number, height: number): number {
 }
 
 /**
- * 들어올 때 정리: 내가 만든 빈 상자 중 지금 아무도 쓰고 있지 않은 것을 지운다.
+ * 들어올 때 정리: 내가 만든 빈 상자 중 지금 아무도(`editing`: 나를 포함한 접속자가 고치는 상자) 쓰고 있지 않은 것을 지운다.
  * 빈 상자는 편집을 마칠 때 지우지만, 새로고침하거나 나가면 그 단계 없이 남는다.
  * 되돌리기 대상이 아니다(origin 없이 지운다). 지운 상자 id를 돌려준다.
  */

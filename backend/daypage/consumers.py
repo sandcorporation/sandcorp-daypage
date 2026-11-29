@@ -38,9 +38,9 @@ from pycrdt import (
     write_message,
 )
 
-from . import admission, awareness, clock, hub, moderation, pages, rooms
+from . import admission, awareness, boundary, clock, hub, membership, moderation, pages, presence_rules, rooms
 from .hub import EMPTY_UPDATE, db, page_group  # noqa: F401  page_group은 다른 모듈이 여기서 가져간다
-from .models import Note, NoteMember
+from .models import Note, NoteMember, Page, User
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,17 @@ MESSAGE_NOTE_COLORS = 102
 MESSAGE_NOTE_PAPER = 103
 # 장의 봉인 예정 시각이 바뀜(주인이 봉인 시각을 바꿈): {"type":"note_page","key","dueAt","sealHour"}
 MESSAGE_NOTE_PAGE = 104
+# 노트 머리말이 바뀜(이름 변경·새 참여·내보내기·다시 허용·정원 변경): {"type":"note_info","name","memberCount","memberLimit","seq"}
+# 노트 그룹에 든 뒤에도 그때의 머리말을 한 번 보낸다(그룹에 들기 전에 나간 알림을 놓치지 않게, #222).
+# seq는 읽은 순서대로 커지는 판이다. 화면은 받은 것보다 작은 판을 버린다(membership.current_info).
+MESSAGE_NOTE_INFO = 105
+# 장이 바뀌는 순간 보낸 편집 중 옮기지 못해 버린 것이 있다(#268): {"type":"edits_lost","count"}. 그 편집을 보낸 연결에만
+# 보낸다(#278). 교체 알림보다 먼저, 또는 교체 뒤 옛 연결을 닫기 전에(클라이언트는 서버가 닫을 때까지 받는다).
+MESSAGE_EDITS_LOST = 106
+
+# 열린 연결의 권한(내보냄·정지·노트 닫힘)을 이만큼 지나면 다시 본다. 끊는 것은 보통 알림이 하지만 알림이 실패하면
+# (broadcast.py, 다시 보내지 않음) 끊을 길이 없다(#256). 메시지마다 DB를 치지 않고 시계만 비교한다.
+RECHECK_AFTER = dt.timedelta(seconds=15)
 
 # 대기 중에 받아 두었다가 입장하면 다시 처리할 메시지 수(클라이언트가 연결하자마자 보내는 sync step1·커서)
 HELD_LIMIT = 16
@@ -76,6 +87,11 @@ def daypage_message(kind: int, payload: dict) -> bytes:
 # 연결마다 보내기를 기다릴 수 있는 메시지 수. 넘치면 커서는 버리고, 편집이 넘치면 연결을 끊는다.
 OUTBOX_LIMIT = 512
 
+# 서버에서 올라와 시각을 찍었지만 아직 처리하지 않은 메시지 수(연결마다). 차면 다음 프레임을 읽지 않는다(#347).
+INBOX_LIMIT = 256
+# 받은 프레임에 붙이는 도착 시각(clock.now)의 키
+ARRIVED = "daypage.arrived"
+
 # 이만큼(초) 보낼 것이 없으면 빈 awareness를 보낸다. y-websocket 클라이언트는 30초 동안 아무것도 받지 못하면
 # 연결이 죽었다고 보고 끊었다 다시 붙는다(혼자 있는 노트에서 33초마다 다시 접속하던 원인).
 KEEPALIVE_EVERY = 10
@@ -83,13 +99,17 @@ KEEPALIVE_EVERY = 10
 KEEPALIVE = awareness.encode_message([])
 
 
+def note_info_message(info: dict) -> bytes:
+    payload = {k: info[k] for k in ("name", "memberCount", "memberLimit", "seq")}
+    return daypage_message(MESSAGE_NOTE_INFO, {"type": "note_info", **payload})
+
+
 def note_group(note_id: str) -> str:
     # 그룹 이름은 영문·숫자·-_. 만 쓸 수 있다. 노트 ID(urlsafe base64)는 그대로 쓸 수 있다.
     return f"note.{note_id}"
 
 
-@database_sync_to_async
-def _blocked_code(note: Note, user) -> int | None:
+def _block_code(note: Note, user) -> int | None:
     """운영 조치로 들어올 수 없으면 닫는 코드(moderation.py)."""
     try:
         moderation.check_note(note, user)
@@ -102,6 +122,9 @@ def _blocked_code(note: Note, user) -> int | None:
     return None
 
 
+_blocked_code = database_sync_to_async(_block_code)
+
+
 @database_sync_to_async
 def _lookup(note_id: str, user) -> tuple[Note | None, NoteMember | None]:
     note = Note.objects.filter(pk=note_id).first()
@@ -111,17 +134,41 @@ def _lookup(note_id: str, user) -> tuple[Note | None, NoteMember | None]:
     return note, member
 
 
+@database_sync_to_async
+def _recheck(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]:
+    """들어가기 직전에 다시 본다: 들어갈 수 없으면 (닫는 코드, None), 들어가도 되면 (None, 지금 멤버십).
+    사용자도 DB에서 새로 읽는다(연결의 사용자 객체는 접속할 때의 정지 상태를 들고 있다)."""
+    note = Note.objects.filter(pk=note_id).first()
+    user = User.objects.filter(pk=user_id).first()
+    if note is None or user is None:
+        return CLOSE_NOT_FOUND, None
+    if (code := _block_code(note, user)) is not None:
+        return code, None
+    member = NoteMember.objects.filter(note=note, user=user).first()
+    if member is None:
+        return CLOSE_UNAUTHORIZED, None
+    return None, member
+
+
 class PageConsumer(AsyncWebsocketConsumer):
     async def connect(self) -> None:
         self.page_id: int | None = None
         self.room: hub.Room | None = None
         self.conn: rooms.Conn | None = None
         self.heartbeat: asyncio.Task | None = None
-        # 이 연결이 보낸 awareness 상태: clientID -> clock. 나갈 때 다른 사람 화면에서 지운다.
-        self.presence: dict[int, int] = {}
+        # 이 연결의 awareness clientID와 마지막 clock. 나갈 때 이것만 다른 사람 화면에서 지운다(#228).
+        self.client_id: int | None = None
+        self.client_clock: int | None = None
+        # 이 연결이 받은 clock에 더해 퍼뜨리는 값. 다시 연결한 클라이언트는 provider를 새로 만들어 clock을 처음부터
+        # 세는데, 남의 화면은 옛 clock보다 작은 것을 버린다. 방이 본 마지막 clock 뒤로 잇는다(#230).
+        self.clock_shift = 0
+        # 들어올 때 미뤄 둔 지금 커서의 clientID. 이 연결의 clientID가 정해지면 그것만 빼고 보낸다(#233, presence_rules).
+        self.presence_later: set[int] | None = None
         # 방이 넘겨준 메시지를 순서대로 보낸다. 느린 연결이 방 전체를 붙잡지 않게 연결마다 따로 보낸다.
         self.outbox: asyncio.Queue[bytes] = asyncio.Queue(OUTBOX_LIMIT)
         self.sender: asyncio.Task | None = None
+        # sync step1에 답하는 태스크(마지막 것). 답은 받은 차례대로, 앞서 받은 편집이 커밋된 뒤에 나간다(#260).
+        self.answering: asyncio.Task | None = None
         # 수용 인원: 대기열 항목, 대기 태스크, 대기 중 받아 둔 메시지, 서비스 접속 목록에 올렸는지
         self.waiter: admission.Waiter | None = None
         self.waiting: asyncio.Task | None = None
@@ -131,9 +178,16 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 자리 비움: 마지막 입력(편집·커서 변경) 시각과 저장소에 마지막으로 올린 시각
         self.last_input = 0.0
         self.input_reported = 0.0
-        self.cursor_states: dict[int, tuple] = {}
+        self.cursor_state: tuple | None = None
         # 닫기 시작했거나 보내다 끊긴 걸 안 연결. 더 보내지 않고 다시 닫지 않는다.
         self.closing = False
+        # 장이 바뀌었다고 이 연결에 알렸는지, 알린 뒤 늦게 닫는 태스크(#266)
+        self.rolled = False
+        self.roll_closer: asyncio.Task | None = None
+        # 마지막으로 권한을 본 시각(clock.now), 다시 보다 막혀 닫은 코드, 같은 때 두 번 묻지 않게 하는 자물쇠(#256)
+        self.checked_at: dt.datetime | None = None
+        self.revoked: int | None = None
+        self.recheck_lock = asyncio.Lock()
         # 닫는 코드를 전하려면 먼저 수락해야 한다.
         await self.accept()
 
@@ -221,23 +275,39 @@ class PageConsumer(AsyncWebsocketConsumer):
         await store.report_input(self.channel_name, self.last_input)
         await store.wait_remove(self.waiter)
         self.waiter = None
-        page = await db(pages.open_page)(self.note)
-        if pages.page_key(page.date, page.seq) != self.key:  # 기다리는 사이 장이 바뀌었다
-            self.entering = False
-            return await self.close(code=CLOSE_NOT_TODAY)
-        self.page_id = page.id
-        self.due_at = page.due_at
-        # 노트 지움·자정 교체 알림은 노트 그룹으로 온다.
+        # 노트 지움·닫힘·자정 교체 알림은 노트 그룹으로 온다.
         await self.channel_layer.group_add(note_group(self.note_id), self.channel_name)
         # 정지·내보내기는 사용자에게 알린다(그 사람의 모든 연결을 끊는다)
         await self.channel_layer.group_add(moderation.user_group(self.member.user_id), self.channel_name)
+        # 내보냄·정지·노트 닫힘·지움은 접속할 때 한 번 봤지만, 대기열에서 기다리는 동안은 그룹 밖이라 알림을 못 받는다.
+        # 그룹에 든 뒤 다시 읽어야 그 사이 조치가 이 재검사나 알림 둘 중 하나로 반드시 잡힌다(#224).
+        code, member = await _recheck(self.note_id, self.member.user_id)
+        if code is None:
+            page = await db(pages.open_page)(self.note)
+            if pages.page_key(page.date, page.seq) != self.key:  # 기다리는 사이 장이 바뀌었다
+                code = CLOSE_NOT_TODAY
+        if code is not None:
+            await self.channel_layer.group_discard(note_group(self.note_id), self.channel_name)
+            await self.channel_layer.group_discard(moderation.user_group(self.member.user_id), self.channel_name)
+            self.entering = False
+            return await self.close(code=code)
+        self.checked_at = clock.now()
+        self.page_id = page.id
+        self.due_at = page.due_at
+        self.member = member  # 기다리는 사이 바뀐 닉네임·색을 따른다
+        # 그룹에 든 뒤 지금 머리말을 보낸다. 그룹에 들기 전에 바뀐 것도 여기서 따라잡는다.
+        if (info := await database_sync_to_async(membership.current_info)(self.note_id)) is not None:
+            await self.send(bytes_data=note_info_message(info))
         self.sender = asyncio.create_task(self._send_loop())
         self.room = await hub.hub().join(page.id, self, lambda: db(pages.load_updates)(page.id))
         # 들어오는 사이 클라이언트가 떠났어도 send는 조용히 끝난다. 방에서 나가는 건 disconnect가 한다.
         await self.send(bytes_data=create_sync_message(self.room.ydoc))
-        # 이미 있는 사람들의 커서를 보낸다.
-        if (present := self.room.presence_message()) is not None:
-            self.push(present, volatile=True)
+        # 이미 있는 사람들의 커서를 보낸다. 자기 것일 수 있는 것은 clientID가 정해진 뒤로 미룬다(#233).
+        now, self.presence_later = presence_rules.arrival(
+            self.room.presence_entries(), self.member.user_id, self.room.holders
+        )
+        if now:
+            self.push(awareness.encode_message(now), volatile=True)
         self.entering = False
         # 기다리는 동안 받아 둔 sync step1·커서를 이제 처리한다.
         held, self.held = self.held, []
@@ -281,6 +351,8 @@ class PageConsumer(AsyncWebsocketConsumer):
                 await asyncio.sleep(rooms.HEARTBEAT_EVERY)
                 if self.conn:
                     await rooms.registry().touch(self.note_id, self.conn)
+                if self.room is not None:
+                    await self._still_allowed()  # 아무것도 보내지 않는(읽기만 하는) 연결도 끊기게
                 if self.online:
                     store = admission.store()
                     await store.online_add(self.conn)
@@ -289,6 +361,28 @@ class PageConsumer(AsyncWebsocketConsumer):
                         await store.report_input(self.channel_name, self.last_input)
         except asyncio.CancelledError:
             pass
+
+    async def _still_allowed(self) -> bool:
+        """들어온 뒤에도 쓸 수 있는지. 마지막 확인 뒤 RECHECK_AFTER가 지났으면 입장 때와 같은 판정(_recheck)을
+        다시 하고, 막혔으면 입장 때와 같은 닫는 코드로 닫는다. 그 사이에는 시계만 비교한다."""
+        async with self.recheck_lock:
+            if self.revoked is not None:
+                return False
+            elapsed = clock.now() - self.checked_at
+            if dt.timedelta(0) <= elapsed < RECHECK_AFTER:
+                return True
+            try:
+                code, _ = await _recheck(self.note_id, self.member.user_id)
+            except Exception:
+                # DB가 잠깐 안 되면 연결을 죽이지 않는다(입장 때 이미 봤다). 다음 주기에 다시 본다.
+                logger.warning("열린 연결 권한 재확인 실패", exc_info=True)
+                code = None
+            self.checked_at = clock.now()
+            if code is None:
+                return True
+            self.revoked = code
+        await self.close(code=code)
+        return False
 
     async def _note_input(self) -> None:
         """편집·커서 변경을 받았다. 자리 비움 판정에 쓰도록 가끔 저장소에 올린다."""
@@ -344,8 +438,12 @@ class PageConsumer(AsyncWebsocketConsumer):
         except ClientDisconnected:
             pass
 
-    async def page_sealed(self) -> None:
-        await self.close(code=CLOSE_NOT_TODAY)
+    async def page_sealed(self, key: str | None, lost: int = 0) -> None:
+        await self._tell_lost(lost)
+        if key is None:
+            await self.close(code=CLOSE_NOT_TODAY)
+        else:
+            await self._tell_rolled(key)
 
     async def page_gone(self) -> None:
         await self.close(code=CLOSE_NOT_FOUND)
@@ -355,10 +453,34 @@ class PageConsumer(AsyncWebsocketConsumer):
     async def __call__(self, scope, receive, send) -> None:
         """연결 처리. 어떻게 끝나든(예상 못 한 오류 포함) 정리(disconnect)를 한 번은 한다.
         Channels는 처리 중 오류로 끝나면 disconnect를 부르지 않아, 하트비트·방·보낼 편집이 프로세스에 남아
-        메모리가 새고 떠난 사람이 접속 중으로 세어졌다."""
+        메모리가 새고 떠난 사람이 접속 중으로 세어졌다.
+
+        받은 시각은 프레임이 서버에서 올라온 때다(#347). Channels는 앞 메시지 처리가 끝나야 다음 프레임을 꺼내므로,
+        권한 재확인·앞 메시지·장부 잠금을 기다리는 동안 뒤 편집의 받은 시각이 늦춰져 봉인 직전 편집이 「늦음」으로 갈렸다.
+        프레임은 따로 읽어 시각을 붙여 두고, 처리는 지금처럼 Channels가 받은 차례대로(채널 레이어 알림과 섞여) 한다."""
+        inbox: asyncio.Queue = asyncio.Queue(INBOX_LIMIT)
+
+        async def pump() -> None:
+            try:
+                while True:
+                    message = await receive()
+                    if message.get("type") == "websocket.receive":
+                        message = {**message, ARRIVED: clock.now()}
+                    await inbox.put(message)
+            except Exception as e:  # 받는 쪽에서 다시 일으킨다(Channels가 직접 받았을 때와 같다)
+                await inbox.put(e)
+
+        async def stamped():
+            item = await inbox.get()
+            if isinstance(item, Exception):
+                raise item
+            return item
+
+        pumping = asyncio.create_task(pump())
         try:
-            await super().__call__(scope, receive, send)
+            await super().__call__(scope, stamped, send)
         finally:
+            pumping.cancel()
             if hasattr(self, "outbox") and not getattr(self, "cleaned_up", False):
                 try:
                     await asyncio.shield(self.disconnect(None))
@@ -376,6 +498,10 @@ class PageConsumer(AsyncWebsocketConsumer):
             await asyncio.gather(self.heartbeat, return_exceptions=True)
         if self.sender:
             self.sender.cancel()
+        if self.answering:
+            self.answering.cancel()
+        if self.roll_closer:
+            self.roll_closer.cancel()
         if self.waiting and not self.waiting.done():
             # 들어가는 도중이면 마저 들어간 뒤 평소처럼 나간다(방에 반쯤 들어간 채 남지 않게).
             if not self.entering:
@@ -398,9 +524,9 @@ class PageConsumer(AsyncWebsocketConsumer):
         room = self.room
         await self.channel_layer.group_discard(note_group(self.note_id), self.channel_name)
         await self.channel_layer.group_discard(moderation.user_group(self.member.user_id), self.channel_name)
-        # 이 연결이 보낸 커서를 다른 사람 화면에서 지운다.
-        if self.presence:
-            await room.local_awareness(self, [(cid, clk + 1, None) for cid, clk in self.presence.items()])
+        # 이 연결의 커서를 다른 사람 화면에서 지운다. 되돌려 보낸 남의 것은 건드리지 않는다.
+        if (gone := presence_rules.farewell(self._seat(), self.client_clock, room.slot(self.client_id))) is not None:
+            await room.local_awareness(self, [gone])
         closed = await hub.hub().leave(room, self)
         await registry.remove(self.note_id, self.conn)
         # 이 장에 아무도 남지 않았으면(다른 프로세스 포함) 스냅샷으로 합친다.
@@ -410,7 +536,11 @@ class PageConsumer(AsyncWebsocketConsumer):
 
     # ── 받기 ───────────────────────────────────────────────────
 
-    async def receive(self, text_data=None, bytes_data=None) -> None:
+    async def websocket_receive(self, message) -> None:
+        if message.get("bytes") is not None:
+            await self.receive(bytes_data=message["bytes"], arrived=message.get(ARRIVED))
+
+    async def receive(self, text_data=None, bytes_data=None, arrived: dt.datetime | None = None) -> None:
         if not bytes_data:
             return
         kind = bytes_data[0]
@@ -423,33 +553,67 @@ class PageConsumer(AsyncWebsocketConsumer):
             if (self.waiter or self.entering) and held and len(self.held) < HELD_LIMIT:
                 self.held.append(bytes_data)
             return
+        if not await self._still_allowed():
+            return  # 내보냄·정지·닫힘: 이 메시지는 저장하지도 퍼뜨리지도 않는다
         if kind == YMessageType.SYNC:
-            await self._receive_sync(bytes_data)
+            await self._receive_sync(bytes_data, arrived or clock.now())
         elif kind == YMessageType.AWARENESS:
             await self.receive_awareness(bytes_data)
 
-    async def _receive_sync(self, data: bytes) -> None:
+    async def _receive_sync(self, data: bytes, received_at: dt.datetime) -> None:
         sync_type = data[1]
         if sync_type == YSyncMessageType.SYNC_STEP1:
-            # 동기화를 요청받으면 쌓아 둔 편집부터 저장한다(저장된 상태와 보내는 상태를 맞춘다).
-            await self.room.flush()
-            reply = handle_sync_message(data[1:], self.room.ydoc)
-            if reply is not None:
-                await self.send(bytes_data=reply)
+            # 답(step2)은 방이 지금까지 받은 편집이 모두 커밋된 뒤에 나간다. 클라이언트는 이 답을 「앞서 보낸 내 편집이
+            # 저장됐다」로 읽는다(frontend/src/note/unsent.ts). 강제로 저장하지 않고 주기 저장을 기다리며, 기다리는 동안
+            # 이 연결의 다른 메시지는 막지 않는다.
+            self.answering = asyncio.create_task(self._answer(self.answering, self.room, self.room.received, data))
             return
         update = read_message(data[2:])
         if not update or update == EMPTY_UPDATE:
             return
-        # 봉인 경계는 받은 시각으로 바로 판정한다(DB를 기다리지 않는다).
-        received_at = clock.now()
-        if self.due_at is not None and received_at >= self.due_at:
-            await self.close(code=CLOSE_NOT_TODAY)
+        # 봉인 경계는 받은 시각(프레임이 올라온 때)으로 바로 판정한다(DB를 기다리지 않는다).
+        if self.room.sealed or boundary.past_due(received_at, self.due_at):
+            await self._carry_late(update, received_at)
             return
         await self.room.local_update(self, update, received_at)
         await self._note_input()
 
+    async def _carry_late(self, update: bytes, received_at: dt.datetime) -> None:
+        """봉인 예정 뒤 옛 장으로 온 편집(#266, #268). 옛 장에는 넣지 않고 boundary가 정한 대로 지금 장의 같은 자리로
+        옮긴 뒤 장이 바뀌었다고 알린다. 옛 장에 남은 것을 고친 편집은 버리고 그 수를 알린다(옛 장은 봉인 때 모습 그대로)."""
+        try:
+            carried = await self.room.carry_late(update, received_at, base=self.room.ydoc.get_update())
+        except (Note.DoesNotExist, Page.DoesNotExist):
+            return await self.close(code=CLOSE_NOT_FOUND)
+        if carried.page.id == self.page_id:
+            # 봉인 예정이 뒤로 미뤄졌는데 아직 못 들었다(또는 바로 봉인이 도는 중): 아직 이 장이다. 방이 봉인을 알아챈
+            # 뒤여도 저장 주기가 받은 시각대로 가른다(#334, 버리면 셈에도 들지 않았다)
+            self.due_at = carried.page.due_at
+            await self.room.local_update(self, update, received_at)
+            return
+        await self._tell_lost(carried.lost)
+        await self._tell_rolled(pages.page_key(carried.page.date, carried.page.seq))
+
+    async def _tell_lost(self, count: int) -> None:
+        if count > 0:
+            await self.send(bytes_data=daypage_message(MESSAGE_EDITS_LOST, {"type": "edits_lost", "count": count}))
+
+    async def _answer(self, before: asyncio.Task | None, room: hub.Room, through: int, data: bytes) -> None:
+        """sync step1에 답한다. 앞선 답이 먼저 나가고, 방이 받은 편집 through개가 커밋돼야 나간다.
+        봉인·삭제로 저장할 수 없으면 답하지 않는다(연결은 방이 닫는다)."""
+        if before is not None:
+            await asyncio.wait([before])
+        if not await room.saved_through(through) or self.closing:
+            return
+        reply = handle_sync_message(data[1:], room.ydoc)
+        if reply is not None:
+            await self.send(bytes_data=reply)
+
+    def _seat(self) -> presence_rules.Seat:
+        return presence_rules.Seat(self, self.member.user_id, self.client_id, self.clock_shift)
+
     async def receive_awareness(self, data: bytes) -> None:
-        """닉네임·색은 클라이언트가 보낸 값 대신 서버가 배정한 값으로 바꿔 퍼뜨린다."""
+        """자기 clientID의 커서만 받고, 닉네임·색은 클라이언트가 보낸 값 대신 서버가 배정한 값으로 바꿔 퍼뜨린다."""
         try:
             entries = awareness.decode_message(data)
         except Exception:
@@ -458,36 +622,59 @@ class PageConsumer(AsyncWebsocketConsumer):
         cleaned: list[awareness.Entry] = []
         moved = False
         for client_id, clk, state in entries:
+            # 받아들일지·쥘지·clock은 presence_rules가 정한다(#228·#230).
+            verdict = presence_rules.receive(self._seat(), client_id, clk, state, self.room.slot(client_id))
+            if verdict.claim:
+                self.room.hold(self, self.member.user_id, client_id)
+                self.client_id, self.clock_shift = client_id, verdict.shift
+            if not verdict.accept:
+                continue
+            clk = verdict.clock
             if state is None:
-                self.presence.pop(client_id, None)
-                self.cursor_states.pop(client_id, None)
+                self.client_clock = None
+                self.cursor_state = None
                 cleaned.append((client_id, clk, None))
                 continue
             # 클라이언트는 같은 상태를 15초마다 다시 보낸다. 바뀐 것만 입력으로 친다(자리 비움 판정).
             seen = (json.dumps(state.get("cursor")), state.get("editingBoxId"))
-            if self.cursor_states.get(client_id, seen) != seen:
+            if self.cursor_state is not None and self.cursor_state != seen:
                 moved = True
-            self.cursor_states[client_id] = seen
-            state = {
-                "cursor": state.get("cursor"),
-                "editingBoxId": state.get("editingBoxId"),
-                "nickname": self.member.nickname,
-                "color": self.member.color,
-            }
-            self.presence[client_id] = clk
+            self.cursor_state = seen
+            state = presence_rules.restate(state, self.member.nickname, self.member.color)
+            self.client_clock = clk
             cleaned.append((client_id, clk, state))
-        await self.room.local_awareness(self, cleaned)
+        if self.presence_later is not None and self.client_id is not None:
+            later, self.presence_later = self.presence_later, None
+            if rest := presence_rules.deferred(later, self.client_id, self.room.presence_entries()):
+                self.push(awareness.encode_message(rest), volatile=True)
+        if cleaned:
+            await self.room.local_awareness(self, cleaned)
         if moved:
             await self._note_input()
 
     # ── 노트 그룹 알림 ─────────────────────────────────────────
 
     async def page_rolled(self, event) -> None:
-        """페이지 교체: 새 장의 키를 알리고 이 방을 닫는다. 클라이언트는 새 장 방으로 옮겨 간다."""
+        """페이지 교체: 새 장의 키를 알린다. 클라이언트는 새 장 방으로 옮겨 간다."""
         if event["key"] == self.key:
             return
-        payload = json.dumps({"type": "page_rolled", "key": event["key"]}, separators=(",", ":")).encode()
+        await self._tell_rolled(event["key"])
+
+    async def _tell_rolled(self, key: str) -> None:
+        """새 장의 키를 한 번 알리고, settings.ROLL_CLOSE_AFTER 뒤에도 남아 있으면 닫는다. 바로 닫지 않는다: 알림이 가는 사이
+        클라이언트가 보낸 편집도 읽어 옛 장(봉인 예정 전에 받은 것)이나 새 장(뒤에 받은 획)에 남긴다."""
+        if self.rolled:
+            return
+        self.rolled = True
+        payload = json.dumps({"type": "page_rolled", "key": key}, separators=(",", ":")).encode()
         await self.send(bytes_data=bytes([MESSAGE_PAGE_ROLLED]) + write_message(payload))
+        if settings.ROLL_CLOSE_AFTER <= 0:
+            await self.close(code=CLOSE_NOT_TODAY)
+        else:
+            self.roll_closer = asyncio.create_task(self._close_after_roll())
+
+    async def _close_after_roll(self) -> None:
+        await asyncio.sleep(settings.ROLL_CLOSE_AFTER)
         await self.close(code=CLOSE_NOT_TODAY)
 
     async def note_page(self, event) -> None:
@@ -508,6 +695,10 @@ class PageConsumer(AsyncWebsocketConsumer):
     async def note_paper(self, event) -> None:
         """노트 종이가 바뀌었다. 모두의 화면 종이를 바로 바꾸도록 전한다."""
         self.push(daypage_message(MESSAGE_NOTE_PAPER, {"type": "note_paper", "paper": event["paper"]}))
+
+    async def note_info(self, event) -> None:
+        """노트 이름·참여 수·정원이 바뀌었다. 모두의 머리말을 바로 바꾸도록 전한다."""
+        self.push(note_info_message(event))
 
     async def note_deleted(self, event) -> None:
         """만든 사람이 노트를 지웠다. 장도 함께 사라졌으니 저장·합치기를 하지 않고 닫는다."""

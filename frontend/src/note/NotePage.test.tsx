@@ -1,9 +1,16 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { FakeProvider } from '../test/fakeProvider'
+import { CHECK_AFTER_MS } from './unsent'
+import { SILENT_AFTER_MS } from './useRealtime'
+import { ARRIVE_AT_TITLE, type ArrivalState } from '../components/useFocusOnArrival'
 import { NotePage } from './NotePage'
+import { LOST_TEXT as LOST } from './lostEdits'
+import type * as Y from 'yjs'
+import { addStroke, addTextBox, readTextBoxes, updateTextBox } from '../page/doc'
 import type { NoteDetail } from './types'
+import { addPhoto } from '../page/photos'
 import { DEFAULT_KEYMAP, resetKeymapStore, setKeymap } from '../page/shortcuts'
 
 vi.mock('y-websocket', async () => ({ WebsocketProvider: (await import('../test/fakeProvider')).FakeProvider }))
@@ -31,8 +38,13 @@ function renderNote() {
   render(
     <MemoryRouter>
       <NotePage initial={NOTE} />
+      <Where />
     </MemoryRouter>,
   )
+}
+
+function Where() {
+  return <span data-testid="where">{useLocation().pathname}</span>
 }
 
 beforeEach(() => {
@@ -48,6 +60,20 @@ beforeEach(() => {
 })
 
 afterEach(() => vi.unstubAllGlobals())
+
+test('노트를 만들고 오면 새 화면의 제목에 초점을 둔다', () => {
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/note/n1', ...ARRIVE_AT_TITLE }]}>
+      <NotePage initial={NOTE} />
+    </MemoryRouter>,
+  )
+  expect(screen.getByRole('heading', { level: 1, name: '우리 노트' })).toHaveFocus()
+})
+
+test('링크로 들어오면 제목이 초점을 가져가지 않는다', () => {
+  renderNote()
+  expect(screen.getByRole('heading', { level: 1, name: '우리 노트' })).not.toHaveFocus()
+})
 
 test('수용 인원이 차면 대기 화면에서 순번을 보고, 차례가 오면 노트가 열린다', async () => {
   renderNote()
@@ -80,6 +106,8 @@ test('자리를 비워 내보내지면 자동으로 다시 붙지 않고, 다시
   await userEvent.click(screen.getByRole('button', { name: '다시 들어가기' }))
   expect(latest()).not.toBe(first)
   expect(screen.queryByText(/자리를 비워 나갔어요/)).not.toBeInTheDocument()
+  expect(document.activeElement).not.toBe(document.body)
+  expect(screen.getByRole('heading', { level: 1, name: NOTE.name })).toHaveFocus()
 })
 
 test('노트 색이 바뀌었다는 알림(102)을 받으면 도구 막대가 바로 바뀐다', async () => {
@@ -87,6 +115,46 @@ test('노트 색이 바뀌었다는 알림(102)을 받으면 도구 막대가 �
   act(() => latest().receive(102, { type: 'note_colors', colors: ['#16794f'] }))
   await userEvent.click(screen.getByRole('button', { name: /^잉크:/ }))
   expect(screen.getByRole('button', { name: '노트 색 #16794f' })).toBeInTheDocument()
+})
+
+test('노트 머리말 알림(105)을 받으면 이름과 참여 수가 바로 바뀐다', async () => {
+  renderNote()
+  expect(screen.getByText('참여 2명')).toBeInTheDocument()
+  act(() => latest().receive(105, { type: 'note_info', name: '바뀐 이름', memberCount: 3, memberLimit: 4 }))
+  expect(screen.getByText('바뀐 이름')).toBeInTheDocument()
+  expect(screen.queryByText('우리 노트')).not.toBeInTheDocument()
+  expect(screen.getByText('참여 3 / 4명')).toBeInTheDocument()
+})
+
+// 동시에 들어오면 먼저 읽은 수가 늦게 도착할 수 있다. 판이 더 작은 알림은 버린다(#222).
+test('머리말 알림(105)이 거꾸로 와도 판이 큰 값이 남는다', () => {
+  renderNote()
+  act(() => latest().receive(105, { type: 'note_info', name: NOTE.name, memberCount: 4, memberLimit: 8, seq: 12 }))
+  act(() => latest().receive(105, { type: 'note_info', name: NOTE.name, memberCount: 3, memberLimit: 8, seq: 11 }))
+  expect(screen.getByText('참여 4 / 8명')).toBeInTheDocument()
+  act(() => latest().receive(105, { type: 'note_info', name: NOTE.name, memberCount: 5, memberLimit: 8, seq: 13 }))
+  expect(screen.getByText('참여 5 / 8명')).toBeInTheDocument()
+})
+
+// 다시 허용은 참여 수가 그대로라, 알림이 온 것만으로 다시 읽어야 한다(#197)
+test('참여자 창을 열어 둔 사이 알림(105)이 오면 참여 수가 같아도 목록을 다시 읽는다', async () => {
+  let kicked = [{ id: 9, nickname: '푸른 고래', at: '2026-10-20T03:00:00Z' }]
+  vi.stubGlobal('fetch', async (url: string) =>
+    new Response(JSON.stringify(url.endsWith('/members') ? { members: [], kicked } : {}), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  )
+  render(
+    <MemoryRouter>
+      <NotePage initial={{ ...NOTE, isOwner: true }} />
+    </MemoryRouter>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+  expect(await screen.findByRole('button', { name: '푸른 고래 다시 허용' })).toBeInTheDocument()
+  kicked = []
+  act(() => latest().receive(105, { type: 'note_info', name: NOTE.name, memberCount: 2, memberLimit: null }))
+  expect(await screen.findByText('내보낸 사람이 없어요.')).toBeInTheDocument()
 })
 
 test('고르고 있던 노트 색이 빠지면 기본 잉크로 돌아간다', async () => {
@@ -124,18 +192,166 @@ test('내보내지거나 정지되면 다시 붙지 않고 그 안내를 보인�
   expect(screen.getByRole('heading', { name: '이 노트에 들어갈 수 없어요' })).toBeInTheDocument()
 })
 
+test('끊긴 까닭을 물었는데 이유 없는 403이면 화면의 설명을 그대로 둔다', async () => {
+  const request = vi.fn(async () => new Response('<h1>Forbidden</h1>', { status: 403 }))
+  vi.stubGlobal('fetch', request)
+  renderNote()
+  await act(async () => latest().emit('connection-close', [{ code: 4411 }]))
+  expect(request).toHaveBeenCalled()
+  expect(screen.getByText('노트를 만든 사람이 이 노트에서 내보냈어요.')).toBeInTheDocument()
+  expect(screen.queryByText('요청을 처리하지 못했어요.')).not.toBeInTheDocument()
+})
+
 test('집중 모드를 켜면 머리글·아래 칩이 숨고 전체 화면을 시도하며, Esc로 나온다', async () => {
   const request = vi.fn(async () => {})
   Object.defineProperty(document.documentElement, 'requestFullscreen', { value: request, configurable: true })
   renderNote()
   expect(screen.getByRole('button', { name: '링크 공유' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '집중 모드' }))
+  await userEvent.click(screen.getByRole('button', { name: '집중 모드', pressed: false }))
   expect(request).toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '집중 모드', pressed: true })).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '링크 공유' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '새 소식' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '확대' })).toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   expect(screen.getByRole('button', { name: '링크 공유' })).toBeInTheDocument()
+})
+
+describe('남은 빈 글 상자 정리', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    vi.useFakeTimers()
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  const sync = (synced: boolean) => act(() => latest().emit('sync', [synced]))
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const boxIds = () => readTextBoxes(latest().awareness.doc as Y.Doc).map((b) => b.id)
+  const leftover = (id: string) =>
+    act(() => addTextBox(latest().awareness.doc as Y.Doc, { id, x: 0, y: 320, width: 200, color: '#000', font: 'gothic', fontSize: 18, author: NOTE.me.nickname }))
+
+  /** 글씨 도구로 지면을 눌러 빈 상자를 만들고 초점을 둔다. 새 상자의 id를 돌려준다. */
+  async function writeEmptyBox() {
+    const before = boxIds()
+    fireEvent.click(screen.getByRole('button', { name: '글씨' }))
+    const frame = document.querySelector('.page-frame') as HTMLElement
+    const at = { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 100, button: 0 }
+    fireEvent.pointerDown(frame, { ...at, buttons: 1 })
+    fireEvent.pointerUp(frame, at)
+    await wait(100)
+    expect(document.activeElement).toHaveAttribute('aria-label', '글 상자')
+    return boxIds().filter((id) => !before.includes(id))[0]
+  }
+
+  test('들어와 동기화가 끝나면 지난번에 비워 둔 내 빈 상자를 지운다', async () => {
+    renderNote()
+    leftover('old')
+    sync(true)
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+
+  test('들어와 정리하기 전에 만들어 고치고 있는 빈 상자는 남긴다', async () => {
+    renderNote()
+    leftover('old')
+    sync(true)
+    const mine = await writeEmptyBox()
+    await wait(1_600)
+    expect(boxIds()).toEqual([mine])
+  })
+
+  test('빈 상자를 고치는 중에 끊겼다 이어져도 상자가 남는다', async () => {
+    renderNote()
+    sync(true)
+    await wait(1_600)
+    const mine = await writeEmptyBox()
+    sync(false)
+    sync(true)
+    await wait(1_600)
+    expect(boxIds()).toEqual([mine])
+    expect(document.activeElement).toHaveAttribute('aria-label', '글 상자')
+  })
+
+  test('들어와 정리하기 전에 끊기면 다시 이어졌을 때 정리한다', async () => {
+    renderNote()
+    leftover('old')
+    sync(true)
+    await wait(500)
+    sync(false)
+    sync(true)
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+})
+
+describe('글씨 도구와 두 손가락(#365)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    vi.useFakeTimers()
+  })
+  afterEach(() => void vi.useRealTimers())
+
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  const boxIds = () => readTextBoxes(latest().awareness.doc as Y.Doc).map((b) => b.id)
+  const frame = () => document.querySelector('.page-frame') as HTMLElement
+  const finger = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', id: number, x: number) =>
+    fireEvent[type](frame(), { pointerId: id, pointerType: 'touch', clientX: x, clientY: 100, button: 0, buttons: type === 'pointerUp' ? 0 : 1 })
+
+  function openWithText() {
+    renderNote()
+    act(() => latest().emit('sync', [true]))
+    fireEvent.click(screen.getByRole('button', { name: '글씨' }))
+  }
+
+  /** 첫 손가락을 누르고 gap ms 뒤 둘째 손가락으로 벌려 확대한 뒤 둘 다 뗀다 */
+  async function pinchAfter(gap: number) {
+    finger('pointerDown', 1, 120)
+    await wait(gap)
+    finger('pointerDown', 2, 200)
+    finger('pointerMove', 1, 100)
+    finger('pointerMove', 2, 240)
+    finger('pointerUp', 1, 100)
+    finger('pointerUp', 2, 240)
+    await wait(100)
+  }
+
+  test('손가락 하나로 톡 치면 상자를 만들고 그 상자에 초점을 둔다', async () => {
+    openWithText()
+    finger('pointerDown', 1, 120)
+    finger('pointerUp', 1, 120)
+    await wait(100)
+    expect(boxIds()).toHaveLength(1)
+    expect(document.activeElement).toHaveAttribute('aria-label', '글 상자')
+  })
+
+  test.each([0, 50, 200])('첫 손가락 뒤 %ims에 둘째 손가락이 닿아 확대하면 상자를 만들지 않는다', async (gap) => {
+    openWithText()
+    await pinchAfter(gap)
+    expect(boxIds()).toEqual([])
+    expect(document.activeElement).not.toHaveClass('keyboard-proxy')
+    // 지난번에 남긴 빈 상자를 지우는 정리(들어온 뒤 1.5초)까지 지나도 그대로 없다
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
+
+  test('상자를 만들어 둔 채 확대한 뒤 편집을 마치면 빈 상자는 남지 않는다', async () => {
+    openWithText()
+    finger('pointerDown', 1, 120)
+    finger('pointerUp', 1, 120)
+    await wait(100)
+    expect(boxIds()).toHaveLength(1)
+    await pinchAfter(50)
+    // 다른 도구를 눌러 편집을 마친다
+    act(() => screen.getByRole('button', { name: '지우개' }).focus())
+    await wait(10)
+    expect(boxIds()).toEqual([])
+    await wait(1_600)
+    expect(boxIds()).toEqual([])
+  })
 })
 
 describe('손가락·화면 고정', () => {
@@ -234,6 +450,44 @@ test('만든 사람에게만 새 페이지 시각 버튼이 보이고, 봉인 �
   act(() => latest().receive(104, { type: 'note_page', key: '2026-10-15', dueAt: '2026-10-15T18:00:00+09:00', sealHour: 18 }))
   expect(screen.getByText(/새 페이지까지 0[23]:/)).toBeInTheDocument()
   expect(screen.getByRole('button', { name: '새 페이지 18:00' })).toBeInTheDocument()
+})
+
+const stroke = (doc: Y.Doc) =>
+  addStroke(doc, { id: 's1', tool: 'pen', color: '#000000', width: 2, points: [0, 0, 0.5, 10, 10, 0.5], author: '말랑한 고양이', createdAt: 0 })
+/** 만들고 아무것도 쓰지 않은 글 상자. 서버는 보관할 때 지운다 */
+const blankBox = (doc: Y.Doc) => addTextBox(doc, { id: 't1', x: 0, y: 0, width: 200, color: '#000000', fontSize: 20, author: '말랑한 고양이' })
+
+test.each([
+  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지를 기록으로 옮겼어요' },
+  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요' },
+  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요' },
+])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message }) => {
+  const page = moved ? { ...NOTE.page, key: '2026-10-15-2', seq: 2 } : { ...NOTE.page, dueAt: '2026-10-16T12:00:00+09:00' }
+  const patch = vi.fn()
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== '/api/notes/n1' || init?.method !== 'PATCH') return new Response('{}', { status: 404 })
+      patch(init.body)
+      return Response.json({ sealHour: 12, page })
+    }),
+  )
+  render(
+    <MemoryRouter>
+      <NotePage initial={{ ...NOTE, isOwner: true }} />
+    </MemoryRouter>,
+  )
+  act(() => latest().emit('sync', [true]))
+  act(() => draw(latest().awareness.doc))
+  await userEvent.click(screen.getByRole('button', { name: '새 페이지 00:00' }))
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각' }), '12')
+  expect(patch).not.toHaveBeenCalled()
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  expect(await screen.findByText(message)).toHaveAttribute('role', 'status')
+  // 낭독기가 두 번 읽지 않게, 이 저장을 말하는 live 영역은 하나다
+  expect(screen.getAllByRole('status').filter((el) => el.textContent?.includes('바꿨어요'))).toHaveLength(1)
+  expect(screen.getByRole('button', { name: '새 페이지 12:00' })).toHaveFocus()
+  expect(patch).toHaveBeenCalledExactlyOnceWith('{"sealHour":12}')
 })
 
 test('참여자에게는 새 페이지 시각 버튼이 없다', () => {
@@ -336,5 +590,718 @@ describe('단축키', () => {
     await userEvent.click(screen.getByRole('button', { name: '집중 모드 기본값으로' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('계정에 저장하지 못했어요')
     expect(puts).toEqual([{ focus: ['G'] }, {}])
+  })
+})
+
+describe('성공한 쓰기 알림', () => {
+  function respond(body: unknown, status = 200) {
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  }
+
+  test('참여자 창에서 노트를 지우면 홈에 지운 노트 이름을 넘긴다', async () => {
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'DELETE') return new Response(null, { status: 204 })
+      return respond(url.endsWith('/members') ? { members: [], kicked: [] } : {})
+    })
+    function Home() {
+      return <p>{(useLocation().state as ArrivalState)?.notice}</p>
+    }
+    render(
+      <MemoryRouter initialEntries={['/note/n1']}>
+        <Routes>
+          <Route path="/note/n1" element={<NotePage initial={{ ...NOTE, isOwner: true }} />} />
+          <Route path="/" element={<Home />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '이 노트 삭제' }))
+    await userEvent.click(screen.getByRole('button', { name: '삭제' }))
+    expect(await screen.findByText('‘우리 노트’ 노트를 지웠어요')).toBeInTheDocument()
+  })
+
+  test.each([
+    ['성공', 200, '노트 이름을 바꿨어요: 새 이름'],
+    ['실패', 500, '서버에 문제가 생겨 하지 못했어요. 잠시 뒤 다시 해 주세요.'],
+  ])('이름 바꾸기 %s를 알린다', async (_, status, text) => {
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) =>
+      init.method === 'PATCH' ? respond({ name: '새 이름' }, status) : respond({}),
+    )
+    render(
+      <MemoryRouter>
+        <NotePage initial={{ ...NOTE, isOwner: true }} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: '노트 이름 바꾸기: 우리 노트' }))
+    const input = screen.getByRole('textbox', { name: '노트 이름' })
+    await userEvent.clear(input)
+    await userEvent.type(input, '새 이름{Enter}')
+    expect(await screen.findByText(text)).toHaveAttribute('role', 'status')
+  })
+})
+
+// 새 장으로 바뀌면 빈 종이만 남지 않게 알린다(#208)
+describe('새 페이지 알림', () => {
+  const NOTICE = '새 페이지가 열렸어요'
+  const SAVED = '새 페이지가 열리는 시각을 02:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
+  const NEXT: NoteDetail = {
+    ...NOTE,
+    page: { key: '2026-10-15-2', date: '2026-10-15', seq: 2, openedAt: '2026-10-15T15:00:00+09:00', dueAt: '2026-10-16T02:00:00+09:00' },
+  }
+  const roll = () => act(() => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+  const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  const statuses = () => screen.queryAllByRole('status').map((el) => el.textContent ?? '')
+  const heard = (text: string) => statuses().filter((t) => t.includes(text))
+
+  beforeEach(() => sessionStorage.clear())
+
+  const connect = () =>
+    act(() => {
+      latest().emit('status', [{ status: 'connected' }])
+      latest().emit('sync', [true])
+    })
+  const pill = () => document.querySelector('.connection-pill .pill-long')?.textContent
+  const LIVE = '실시간 연결됨 · 자동 저장'
+  const DOWN = '연결이 끊겼어요 · 다시 연결하는 중…'
+  /** y-websocket이 닫을 때의 순서 */
+  const drop = (code: number, p = latest()) =>
+    act(() => {
+      p.emit('connection-close', [{ code }])
+      p.emit('sync', [false])
+      p.emit('status', [{ status: 'disconnected' }])
+    })
+
+  test('page_rolled로 장이 바뀌면 live 영역에는 새 페이지 알림 하나만 나간다(#212)', async () => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? { ...NEXT, sealHour: 2 } : {}))
+    renderNote()
+    connect()
+    const said: string[] = []
+    const last = new Map<Element, string>()
+    const regions = () => document.querySelectorAll('[role="status"], [aria-live]')
+    regions().forEach((el) => last.set(el, el.textContent ?? ''))
+    const watcher = new MutationObserver(() => {
+      for (const el of regions()) {
+        const text = el.textContent ?? ''
+        if (text !== (last.get(el) ?? '') && text) said.push(text)
+        last.set(el, text)
+      }
+    })
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
+    const before = latest()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    drop(4409, before)
+    await waitFor(() => expect(latest()).not.toBe(before))
+    await act(async () => latest().emit('status', [{ status: 'connecting' }]))
+    await act(async () => latest().emit('status', [{ status: 'connected' }]))
+    await act(async () => latest().emit('sync', [true]))
+    await waitFor(() => expect(said).toEqual([`${NOTICE}. 만든 사람이 새 페이지 시각을 바꿨어요`]))
+    expect(pill()).toBe(LIVE)
+    expect(screen.queryByRole('button', { name: '기록 보기' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: '기록' })).toHaveAttribute('href', '/note/n1/history')
+    watcher.disconnect()
+    // 새 장에서 진짜로 끊기면 지금처럼 알린다
+    drop(1006)
+    expect(pill()).toBe(DOWN)
+  })
+
+  test.each([
+    ['새 장에 붙다가 끊김', () => drop(1006), DOWN],
+    ['네트워크 끊김', () => act(() => void window.dispatchEvent(new Event('offline'))), '오프라인 · 이 탭에서 다시 연결되면 맞춰져요'],
+  ])('교체 중의 진짜 실패는 숨기지 않는다: %s', async (_, fail, text) => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    renderNote()
+    connect()
+    const before = latest()
+    roll()
+    drop(4409, before)
+    expect(pill()).toBe(LIVE)
+    await waitFor(() => expect(latest()).not.toBe(before))
+    fail()
+    expect(pill()).toBe(text)
+  })
+
+  test.each([
+    ['서버의 장이 그대로', async () => json(NOTE)],
+    ['새 장을 읽지 못함', async () => Promise.reject(new TypeError('offline'))],
+  ])('닫힌 뒤 새 장을 얻지 못하면 끊김을 보인다: %s', async (_, read) => {
+    vi.stubGlobal('fetch', (url: string) => (url === '/api/notes/n1' ? read() : Promise.resolve(json({}))))
+    renderNote()
+    connect()
+    drop(4409)
+    await waitFor(() => expect(pill()).toBe(DOWN))
+  })
+
+  test('장이 바뀌는 순간 서버가 버린 편집이 있으면 새 페이지 알림에 함께 말한다(#268)', async () => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    renderNote()
+    connect()
+    const before = latest()
+    await act(async () => before.receive(106, { type: 'edits_lost', count: 2 }))
+    expect(heard(LOST)).toHaveLength(1)
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    drop(4409, before)
+    await waitFor(() => expect(heard(`${NOTICE}. ${LOST}`)).toHaveLength(1))
+  })
+
+  const PHOTO = { id: 'ph1', x: 100, y: 100, width: 200, height: 150, src: 'a.jpg', author: '말랑한 고양이', createdAt: 1 }
+
+  /** 옛 장에 무언가 쓴 뒤 장을 넘긴다 */
+  async function rollWritten() {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    renderNote()
+    connect()
+    const before = latest()
+    act(() => void addPhoto(before.doc, PHOTO, { local: true }))
+    return before
+  }
+  const notice = () => document.querySelector('.toast')
+
+  test('새 페이지 알림은 다음 입력 전까지, 그 뒤로도 10초는 남는다(#280)', async () => {
+    vi.useFakeTimers()
+    try {
+      const before = await rollWritten()
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
+      expect(notice()).toHaveTextContent(NOTICE)
+      fireEvent.pointerDown(document.body)
+      await act(() => vi.advanceTimersByTimeAsync(9_900))
+      expect(notice()).toHaveTextContent(NOTICE)
+      await act(() => vi.advanceTimersByTimeAsync(200))
+      expect(notice()).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('「지난 페이지 보기」는 기록의 그 장을 연다(#280)', async () => {
+    const before = await rollWritten()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await userEvent.click(await screen.findByRole('button', { name: '지난 페이지 보기' }))
+    expect(screen.getByTestId('where')).toHaveTextContent(`/note/n1/history/${NOTE.page.key}`)
+  })
+
+  test('늦게 온 버린 수는 새 페이지 알림을 덮지 않고 붙는다(#280)', async () => {
+    const before = await rollWritten()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await screen.findByRole('button', { name: '지난 페이지 보기' })
+    await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
+    expect(notice()).toHaveTextContent(`${NOTICE}. ${LOST}`)
+    expect(screen.getByRole('button', { name: '지난 페이지 보기' })).toBeInTheDocument()
+  })
+
+  test('빈 장이 넘어가면 볼 지난 페이지가 없어 단추를 두지 않고, 만든 사람이 시각을 바꿨으면 까닭을 말한다(#280)', async () => {
+    const next = { ...NEXT, sealHour: 2 }
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? next : {}))
+    renderNote()
+    connect()
+    await act(async () => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(notice()?.textContent).toBe(`${NOTICE}. 만든 사람이 새 페이지 시각을 바꿨어요`))
+  })
+
+  test.each(['옮기기', '크기 조절'])('사진 %s 손잡이를 놓기 전에 장이 바뀌면 저장되지 않은 것으로 센다(#280)', async (kind) => {
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    const before = await rollWritten()
+    fireEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
+    const grip = await screen.findByRole('button', { name: `사진 1 ${kind}` })
+    const at = { pointerId: 1, pointerType: 'mouse', button: 0 }
+    fireEvent.pointerDown(grip, { ...at, clientX: 100, clientY: 100, buttons: 1 })
+    fireEvent.pointerMove(grip, { ...at, clientX: 180, clientY: 160, buttons: 1 })
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(notice()).toHaveTextContent(`${NOTICE}. ${LOST}`))
+  })
+
+  test.each([
+    ['separator', '글 상자 폭 조절'],
+    ['button', '글 상자 옮기기·서식 (끌어서 옮기기, 눌러서 서식)'],
+  ])('글 상자 손잡이(%s %s)를 놓기 전에 장이 바뀌면 저장되지 않은 것으로 센다(#280)', async (role, name) => {
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    const before = await rollWritten()
+    act(() => void addTextBox(before.doc, { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand', fontSize: 20, author: '말랑한 고양이' }, { local: true }))
+    fireEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
+    const handle = await screen.findByRole(role, { name })
+    // jsdom은 배치가 없어 손잡이가 0×0이다: 그대로면 누른 점이 넓힌 영역이 되어 마우스 누름이 지면으로 간다(#383, #389).
+    // 보이는 손잡이 몸을 누른 것으로 사각형을 준다
+    vi.spyOn(handle, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 90, y: 90, width: 20, height: 20 }))
+    const at = { pointerId: 1, pointerType: 'mouse', button: 0 }
+    fireEvent.pointerDown(handle, { ...at, clientX: 100, clientY: 100, buttons: 1 })
+    fireEvent.pointerMove(handle, { ...at, clientX: 180, clientY: 100, buttons: 1 })
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(notice()).toHaveTextContent(`${NOTICE}. ${LOST}`))
+  })
+
+  test('잡기만 하고 움직이지 않았으면 세지 않는다(#280)', async () => {
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    const before = await rollWritten()
+    fireEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
+    const grip = await screen.findByRole('button', { name: '사진 1 옮기기' })
+    fireEvent.pointerDown(grip, { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, buttons: 1 })
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await screen.findByRole('button', { name: '지난 페이지 보기' })
+    expect(notice()).not.toHaveTextContent(LOST)
+  })
+
+  // 교체 알림 뒤에도 옛 연결을 서버가 닫을 때까지 두어 늦게 온 「저장 안 됨」을 받는다(#278, rollover.ts)
+  test('화면이 새 장으로 바뀐 뒤 옛 연결로 온 버린 수도 알리고, 서버가 닫으면 그때 옛 연결을 닫는다(#278)', async () => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    renderNote()
+    connect()
+    const before = latest()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(latest()).not.toBe(before))
+    expect(before.destroyed).toBe(false)
+
+    await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
+    expect(heard(LOST)).toHaveLength(1)
+    drop(4409, before)
+    expect(before.destroyed).toBe(true)
+    expect(pill()).toBe(LIVE)
+  })
+
+  test('옛 연결이 닫힌 뒤 옛 문서에 놓은 편집은 그 사람에게 저장 안 됨으로 알린다(#278)', async () => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    renderNote()
+    connect()
+    const before = latest()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(latest()).not.toBe(before))
+    drop(4409, before)
+    // 새 장 문서의 편집은 세지 않는다
+    act(() => latest().doc.getMap('scratch').set('fresh', 1))
+    expect(heard(LOST)).toHaveLength(0)
+    // 끌던 사진을 늦게 놓았다: 옛 문서에 쓴다
+    act(() => before.doc.getMap('scratch').set('late', 1))
+    await waitFor(() => expect(heard(LOST)).toHaveLength(1))
+  })
+
+  // #312 끊긴 채 고친 것이 봉인을 넘기면, 다시 연결된 길이 어떻든 지난 페이지에 들어가지 않았다고 한 번 알린다
+  describe('끊긴 동안 고친 것이 봉인을 넘김(#312)', () => {
+    const BOX = { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand' as const, fontSize: 20, author: '말랑한 고양이' }
+    /** 글 상자 하나를 둔 채 맞춰진 연결에서 브라우저가 오프라인이 되고, 그 상자의 서식을 두 번 바꾼다 */
+    async function offlineFormat() {
+      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      renderNote()
+      connect()
+      const before = latest()
+      act(() => void addTextBox(before.doc, BOX))
+      act(() => void window.dispatchEvent(new Event('offline')))
+      act(() => void updateTextBox(before.doc, 't1', { color: '#A16207' }))
+      act(() => void updateTextBox(before.doc, 't1', { fontSize: 30 }))
+      return before
+    }
+    const online = () => act(() => void window.dispatchEvent(new Event('online')))
+    const lostSaid = () => statuses().filter((t) => t.includes(LOST))
+
+    test('online이 먼저 새 연결을 만들어도 살아 있던 옛 연결이 받은 100·106으로 센다', async () => {
+      const before = await offlineFormat()
+      online()
+      const fresh = latest()
+      expect(fresh).not.toBe(before)
+      expect(before.destroyed).toBe(false)
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      await act(async () => before.receive(106, { type: 'edits_lost', count: 1 }))
+      drop(4409, fresh)
+      await waitFor(() => expect(heard(`${NOTICE}. ${LOST}`)).toHaveLength(1))
+      drop(4409, before)
+      expect(before.destroyed).toBe(true)
+      // 거절된 새 연결이 같은 편집을 또 세지 않는다
+      expect(heard(LOST)).toHaveLength(1)
+    })
+
+    test('옛 연결이 말없이 닫혀 있고 새 연결이 맞추기 전에 4409로 거절되면 클라이언트가 센다', async () => {
+      const before = await offlineFormat()
+      before.wsconnected = false
+      drop(1006, before)
+      online()
+      const fresh = latest()
+      expect(fresh).not.toBe(before)
+      drop(4409, fresh)
+      await waitFor(() => expect(heard(LOST)).toHaveLength(1))
+    })
+
+    test('y-websocket이 먼저 다시 붙어 4409로 거절돼도 센다', async () => {
+      const before = await offlineFormat()
+      before.wsconnected = false
+      drop(1006, before)
+      act(() => before.emit('status', [{ status: 'connecting' }]))
+      drop(4409, before)
+      await waitFor(() => expect(heard(LOST)).toHaveLength(1))
+    })
+
+    test('다시 맞춘 뒤 장이 넘어가면 그 편집은 서버가 맡아 클라이언트는 세지 않는다', async () => {
+      const before = await offlineFormat()
+      online()
+      const fresh = latest()
+      act(() => {
+        fresh.emit('status', [{ status: 'connected' }])
+        fresh.emit('sync', [true])
+      })
+      expect(before.destroyed).toBe(true)
+      await act(async () => fresh.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      await waitFor(() => expect(heard(NOTICE)).toHaveLength(1))
+      drop(4409, fresh)
+      expect(lostSaid()).toEqual([])
+    })
+  })
+
+  // 장이 바뀌면 편집 칸이 사라져 초점이 body로 간다. 이어 친 글자가 단축키가 되면 안 된다(#272)
+  test.each([
+    ['포인터 입력', () => fireEvent.pointerDown(document.body)],
+    ['Tab', () => fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab' })],
+  ])('글 상자에 쓰던 중 장이 바뀌면 %s 전까지 글자 단축키를 받지 않는다(#272)', async (_, release) => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+    renderNote()
+    connect()
+    fireEvent.click(screen.getByRole('button', { name: '글씨' }))
+    const frame = document.querySelector('.page-frame') as HTMLElement
+    const at = { pointerId: 1, pointerType: 'mouse', clientX: 120, clientY: 100, button: 0 }
+    fireEvent.pointerDown(frame, { ...at, buttons: 1 })
+    fireEvent.pointerUp(frame, at)
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('aria-label', '글 상자'))
+
+    const before = latest()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(latest()).not.toBe(before))
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: '글 상자' })).not.toBeInTheDocument())
+
+    const press = (code: string, shiftKey = false) => fireEvent.keyDown(document.body, { code, shiftKey })
+    const pressed = (name: string | RegExp) => screen.getByRole('button', { name }).getAttribute('aria-pressed')
+    press('KeyM')
+    press('KeyR')
+    press('KeyR', true)
+    press('KeyS')
+    press('KeyV')
+    press('KeyF')
+    expect(pressed('좌우 뒤집기')).toBe('false')
+    expect(screen.getByRole('group', { name: '돌리기·뒤집기' })).not.toHaveAttribute('data-changed')
+    expect(pressed('집중 모드')).toBe('false')
+    expect(pressed('글씨')).toBe('true')
+
+    release()
+    press('KeyM')
+    expect(pressed('좌우 뒤집기')).toBe('true')
+  })
+
+  test('보기·배율을 바꾸면 낭독기에 짧게 알린다(#275)', () => {
+    renderNote()
+    connect()
+    const press = (code: string, shiftKey = false) => fireEvent.keyDown(document.body, { code, shiftKey })
+    const said = (text: string) => expect(screen.getAllByRole('status').map((n) => n.textContent?.trim())).toContain(text)
+    press('KeyR')
+    said('시계 방향으로 90도 돌렸어요')
+    press('KeyR', true)
+    said('반시계 방향으로 90도 돌렸어요')
+    press('KeyM')
+    said('좌우로 뒤집었어요')
+    press('KeyM')
+    said('뒤집기를 풀었어요')
+    press('Digit0', true)
+    said('원위치')
+    press('Digit0')
+    said('화면에 맞췄어요')
+    fireEvent.click(screen.getByRole('button', { name: '확대' }))
+    said(screen.getByRole('button', { name: '화면에 맞추기' }).textContent!)
+  })
+
+  test('글 상자 밖에 있을 때 장이 바뀌면 단축키는 그대로다(#272)', async () => {
+    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    renderNote()
+    connect()
+    const before = latest()
+    await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+    await waitFor(() => expect(latest()).not.toBe(before))
+    fireEvent.keyDown(document.body, { code: 'KeyM' })
+    expect(screen.getByRole('button', { name: '좌우 뒤집기' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('교체가 오래 걸리면 지금 연결 상태를 보인다', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      renderNote()
+      connect()
+      await act(async () => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      expect(pill()).toBe(LIVE)
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+      expect(pill()).toBe('연결하는 중…')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test('저장소를 막은 브라우저에서도 노트가 열린다', () => {
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('blocked', 'SecurityError')
+    })
+    try {
+      renderNote()
+      expect(screen.getByRole('heading', { level: 1, name: NOTE.name })).toBeInTheDocument()
+    } finally {
+      blocked.mockRestore()
+    }
+  })
+
+  test('제 시각이 되면 서버 알림이 없어도 알린다', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      render(
+        <MemoryRouter>
+          <NotePage initial={{ ...NOTE, page: { ...NOTE.page, dueAt: new Date(Date.now() + 1000).toISOString() }, serverNow: new Date().toISOString() }} />
+        </MemoryRouter>,
+      )
+      expect(heard(NOTICE)).toHaveLength(0)
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+      expect(heard(NOTICE)).toHaveLength(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  test.each([
+    ['새 장 읽기가 저장 응답보다 먼저', true],
+    ['저장 응답이 새 장 읽기보다 먼저', false],
+  ])('바로 보관한 주인은 저장 결과만 듣는다: %s', async (_, readFirst) => {
+    let answerPatch = () => {}
+    let answerRead = () => {}
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      if (init.method === 'PATCH')
+        return new Promise<Response>((r) => (answerPatch = () => r(json({ sealHour: 2, page: NEXT.page }))))
+      if (url === '/api/notes/n1') return new Promise<Response>((r) => (answerRead = () => r(json({ ...NEXT, isOwner: true, sealHour: 2 }))))
+      return Promise.resolve(json({}))
+    })
+    render(
+      <MemoryRouter>
+        <NotePage initial={{ ...NOTE, isOwner: true }} />
+      </MemoryRouter>,
+    )
+    const everHeard: string[] = []
+    const watcher = new MutationObserver(() => everHeard.push(...heard(NOTICE)))
+    watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
+    connect()
+    await userEvent.click(screen.getByRole('button', { name: /^새 페이지 \d/ }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각' }), '2')
+    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    const before = latest()
+    roll() // 서버는 저장 요청을 처리하는 동안 보낸다
+    for (const answer of readFirst ? [() => answerRead(), () => answerPatch()] : [() => answerPatch(), () => answerRead()]) {
+      await act(async () => answer())
+    }
+    await waitFor(() => expect(latest()).not.toBe(before))
+    expect(heard(SAVED)).toHaveLength(1)
+    expect(everHeard).toEqual([])
+    watcher.disconnect()
+  })
+
+  test('새 버전 때문에 새로고침해도 다시 연 화면에서 알린다', async () => {
+    sessionStorage.setItem('daypage:rolledFrom:n1', NOTE.page.key)
+    render(
+      <MemoryRouter>
+        <NotePage initial={NEXT} />
+      </MemoryRouter>,
+    )
+    await waitFor(() => expect(heard(NOTICE)).toHaveLength(1))
+    expect(sessionStorage.getItem('daypage:rolledFrom:n1')).toBeNull()
+  })
+
+  test('같은 장으로 다시 열면 알리지 않는다', () => {
+    sessionStorage.setItem('daypage:rolledFrom:n1', NOTE.page.key)
+    renderNote()
+    expect(heard(NOTICE)).toHaveLength(0)
+  })
+})
+
+// #250 끊긴 채 그린 것이 있으면 탭을 떠나기 전에 묻는다. 막힘 화면에서는 묻지 않는다.
+describe('떠나기 전 확인', () => {
+  const leaving = () => {
+    const e = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+  const live = () =>
+    act(() => {
+      latest().emit('status', [{ status: 'connected' }])
+      latest().emit('sync', [true])
+    })
+  const offline = () => act(() => void window.dispatchEvent(new Event('offline')))
+  const draw = () => act(() => void stroke(latest().doc))
+  /** 그리고 서버가 받았다고 답할 때까지(#258) */
+  const drawAndConfirm = () => {
+    vi.useFakeTimers()
+    draw()
+    act(() => void vi.advanceTimersByTime(CHECK_AFTER_MS))
+    act(() => latest().answerChecks())
+    vi.useRealTimers()
+  }
+
+  beforeEach(() => vi.stubGlobal('fetch', async () => new Response('{}', { status: 404 })))
+  afterEach(() => void vi.useRealTimers())
+
+  test('오프라인에서 그리면 묻고, 다시 맞추면 묻지 않는다', () => {
+    vi.useFakeTimers()
+    renderNote()
+    live()
+    draw()
+    // #258 서버가 받았다고 답하기 전에는 온라인에서 그린 것도 남은 것이다
+    expect(leaving()).toBe(true)
+    act(() => void vi.advanceTimersByTime(CHECK_AFTER_MS))
+    act(() => latest().answerChecks())
+    expect(leaving()).toBe(false)
+    vi.useRealTimers()
+    offline()
+    draw()
+    expect(leaving()).toBe(true)
+    live()
+    expect(leaving()).toBe(false)
+  })
+
+  // #258 소켓이 말없이 죽으면(오프라인 사건 없이) 곧 새로 붙고, 그동안 그린 것은 남는다
+  test('맞춘 연결에서 한동안 아무것도 받지 못하면 새로 붙고, 그 사이 그린 것을 묻는다', () => {
+    vi.useFakeTimers()
+    renderNote()
+    live()
+    const dead = latest()
+    dead.synced = true
+    dead.wsLastMessageReceived = Date.now()
+    draw()
+    act(() => void vi.advanceTimersByTime(SILENT_AFTER_MS - 1_000))
+    expect(latest()).toBe(dead)
+    act(() => void vi.advanceTimersByTime(2_000))
+    expect(latest()).not.toBe(dead)
+    expect(leaving()).toBe(true)
+    vi.useRealTimers()
+  })
+
+  test('맞춘 연결에서 무엇이든 계속 받으면 새로 붙지 않는다', () => {
+    vi.useFakeTimers()
+    renderNote()
+    live()
+    const p = latest()
+    p.synced = true
+    for (let i = 0; i < 3; i++) {
+      p.wsLastMessageReceived = Date.now()
+      act(() => void vi.advanceTimersByTime(SILENT_AFTER_MS - 1_000))
+    }
+    expect(latest()).toBe(p)
+    vi.useRealTimers()
+  })
+
+  test('남은 변경이 있어도 막힘 화면이 되면 묻지 않는다', () => {
+    renderNote()
+    live()
+    offline()
+    draw()
+    expect(leaving()).toBe(true)
+    act(() => latest().emit('connection-close', [{ code: 4410 }]))
+    expect(leaving()).toBe(false)
+  })
+
+  // #252 앱 안 링크(「기록」)로 노트를 떠날 때도 묻는다
+  function renderRoutes() {
+    render(
+      <MemoryRouter initialEntries={['/note/n1']}>
+        <Routes>
+          <Route path="/note/n1" element={<NotePage initial={NOTE} />} />
+          <Route path="/note/n1/history" element={<p>기록 화면</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+  }
+  const history = () => screen.getByRole('link', { name: '기록' })
+
+  test('오프라인에서 그리고 「기록」을 누르면 묻고, 머무르면 그대로 노트에 남는다', async () => {
+    renderRoutes()
+    live()
+    offline()
+    draw()
+    await userEvent.click(history())
+    const dialog = screen.getByRole('alertdialog', { name: '아직 보내지 못한 변경이 있어요' })
+    expect(screen.getByRole('button', { name: '머무르기' })).toHaveFocus()
+    await userEvent.keyboard('{Escape}')
+    expect(dialog).not.toBeInTheDocument()
+    expect(screen.queryByText('기록 화면')).not.toBeInTheDocument()
+    expect(history()).toHaveFocus()
+  })
+
+  test('묻는 창에서 떠나기를 누르면 기록으로 간다', async () => {
+    renderRoutes()
+    live()
+    offline()
+    draw()
+    await userEvent.click(history())
+    await userEvent.click(screen.getByRole('button', { name: '떠나기' }))
+    expect(screen.getByText('기록 화면')).toBeInTheDocument()
+  })
+
+  test('온라인에서 그리고 「기록」을 누르면 묻지 않고 바로 간다', async () => {
+    renderRoutes()
+    live()
+    drawAndConfirm()
+    await userEvent.click(history())
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByText('기록 화면')).toBeInTheDocument()
+  })
+})
+
+describe('고른 것 지우기 단추(#262)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    HTMLElement.prototype.setPointerCapture = () => {}
+    HTMLElement.prototype.releasePointerCapture = () => {}
+  })
+  const deleteButton = () => screen.queryByRole('button', { name: '고른 것 지우기' })
+  const strokes = () => latest().awareness.doc.getMap('strokes').size
+
+  /** 획 하나를 긋고 선택 도구로 눌러 고른다 */
+  async function drawAndPick() {
+    renderNote()
+    act(() => latest().emit('sync', [true]))
+    const frame = document.querySelector('.page-frame') as HTMLElement
+    const mouse = (type: 'pointerDown' | 'pointerMove' | 'pointerUp', at: number) =>
+      fireEvent[type](frame, { pointerId: 9, pointerType: 'mouse', clientX: at, clientY: at, button: 0, buttons: 1 })
+    mouse('pointerDown', 50)
+    mouse('pointerMove', 90)
+    mouse('pointerUp', 90)
+    await userEvent.click(screen.getByRole('button', { name: '선택·이동' }))
+    expect(deleteButton()).not.toBeInTheDocument()
+    mouse('pointerDown', 70)
+    mouse('pointerUp', 70)
+  }
+
+  test('고르기 전에는 없고, 고르면 보이며, 누르면 지워지고 단추가 사라진다. 되돌리기 한 번으로 되살아난다', async () => {
+    await drawAndPick()
+    await userEvent.click(deleteButton()!)
+    expect(strokes()).toBe(0)
+    expect(deleteButton()).not.toBeInTheDocument()
+    expect(screen.getByText('고른 것을 지웠어요.')).toBeInTheDocument()
+    // 단추가 사라져도 초점은 문서 처음으로 떨어지지 않는다
+    expect(screen.getByRole('button', { name: '선택·이동' })).toHaveFocus()
+    await userEvent.keyboard('{Control>}z{/Control}')
+    expect(strokes()).toBe(1)
+  })
+
+  test('키보드로도 누를 수 있다', async () => {
+    await drawAndPick()
+    deleteButton()!.focus()
+    await userEvent.keyboard('{Enter}')
+    expect(strokes()).toBe(0)
+  })
+
+  test('도구를 바꾸면 선택이 풀려 단추도 사라진다', async () => {
+    await drawAndPick()
+    await userEvent.click(screen.getByRole('button', { name: '글씨' }))
+    expect(deleteButton()).not.toBeInTheDocument()
+  })
+
+  test('고른 채로 쓸 수 없게 되면(정지) 단추가 보이지 않는다', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => new Promise(() => {})))
+    await drawAndPick()
+    expect(deleteButton()).toBeInTheDocument()
+    act(() => latest().emit('connection-close', [{ code: 4403 }]))
+    expect(deleteButton()).not.toBeInTheDocument()
   })
 })
