@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { PAGE_WIDTH } from './geometry'
-import { placeFormatBar, shiftIntoBounds, verticalBounds, type Rect } from './formatBarPlacement'
+import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
+import { GRIP, placeFormatBar, placeGrip, shiftIntoBounds, verticalBounds, type Rect } from './formatBarPlacement'
+import { pageToDisplay, viewBox, type ViewTransform } from './viewTransform'
 
 // 화면 폭 · 배율 · 상자 x(장 좌표)에서 상자 왼쪽에 맞춰 둔 막대를 밀어 보이는 범위에 넣는다(#294).
 // 지면은 화면 가운데(좌우 여백 12px), 배율이 커서 지면이 화면보다 넓으면 왼쪽 끝에서 시작한다.
@@ -116,5 +117,74 @@ describe('placeFormatBar 손잡이', () => {
     const grip = rect(262, 213, 292, 230)
     const p = placeFormatBar(rect(75, 232, 300, 262), BAR, rect(28, 145, 816, 382), { top: [rect(0, 0, 844, 203)], bottom: [rect(410, 280, 828, 330), rect(16, 330, 400, 374)] }, grip)
     expect(p.left).toBeGreaterThanOrEqual(grip.right)
+  })
+})
+
+// #306 전이표: 상자 자리(장 네 귀퉁이·네 변·가운데) × 배율 × 보기 회전 → 손잡이는 장 안, 막대는 장의 보이는 칸 안, 둘은 겹치지 않는다.
+describe('placeGrip · placeFormatBar 전이표', () => {
+  const PAGE = { width: PAGE_WIDTH, height: PAGE_HEIGHT }
+  const BOX = { width: 400, height: 64 }
+  const BAR = { width: 422, height: 46 }
+  const WINDOW = { width: 1280, height: 800 }
+  const XS = { 왼쪽: 0, 가운데: (PAGE_WIDTH - BOX.width) / 2, 오른쪽: PAGE_WIDTH - BOX.width }
+  const YS = { 위: 0, 가운데: 1184, 아래: PAGE_HEIGHT - BOX.height }
+  const cases = Object.entries(YS).flatMap(([yn, y]) =>
+    Object.entries(XS).flatMap(([xn, x]) =>
+      [0.35, 1, 2].flatMap((scale) => ([0, 90] as const).map((rotation) => ({ at: `${yn}${xn}`, x, y, scale, rotation }))),
+    ),
+  )
+
+  /** 장 좌표 사각형 → 화면 사각형(지면 왼쪽 위가 화면 0,0) */
+  const toScreen = (view: ViewTransform, r: { x: number; y: number; width: number; height: number }, scale: number): Rect => {
+    const pts = [
+      [r.x, r.y],
+      [r.x + r.width, r.y],
+      [r.x, r.y + r.height],
+      [r.x + r.width, r.y + r.height],
+    ].map(([x, y]) => pageToDisplay(view, { x, y }, scale))
+    const xs = pts.map((p) => p.x)
+    const ys = pts.map((p) => p.y)
+    return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+  }
+
+  test.each(cases)('$at · 배율 $scale · 보기 $rotation°', ({ x, y, scale, rotation }) => {
+    const view: ViewTransform = { rotation, mirror: false }
+    const box = { x, y, ...BOX }
+    const g = placeGrip(box, scale, PAGE)
+    const grip = { x: x + g.x, y: y + g.y, width: GRIP.width / scale, height: GRIP.height / scale }
+    // 손잡이는 장 안
+    expect(grip.x).toBeGreaterThanOrEqual(0)
+    expect(grip.y).toBeGreaterThanOrEqual(0)
+    expect(grip.x + grip.width).toBeLessThanOrEqual(PAGE_WIDTH + 1e-9)
+    expect(grip.y + grip.height).toBeLessThanOrEqual(PAGE_HEIGHT + 1e-9)
+
+    // 지면을 상자 쪽으로 스크롤한 창: 보이는 칸 = 창 ∩ 지면(안쪽 8px)
+    const shown = viewBox(view, PAGE_WIDTH * scale, PAGE_HEIGHT * scale)
+    const boxRect = toScreen(view, box, scale)
+    const gripRect = toScreen(view, grip, scale)
+    const span = (c: number, size: number, total: number) => Math.min(Math.max(0, c - size / 2), Math.max(0, total - size))
+    const winLeft = span((boxRect.left + boxRect.right) / 2, WINDOW.width, shown.width)
+    const winTop = span((boxRect.top + boxRect.bottom) / 2, WINDOW.height, shown.height)
+    const bounds = rect(winLeft + 8, winTop + 8, Math.min(shown.width, winLeft + WINDOW.width) - 8, Math.min(shown.height, winTop + WINDOW.height) - 8)
+    const p = placeFormatBar(boxRect, BAR, bounds, { top: [], bottom: [] }, gripRect)
+    const bar = rect(p.left, p.top, p.left + BAR.width, p.top + BAR.height)
+    // 막대는 지면의 보이는 칸 안
+    // (화면 px 소수 오차는 넘김)
+    expect(bar.left).toBeGreaterThanOrEqual(bounds.left - 1e-6)
+    expect(bar.right).toBeLessThanOrEqual(bounds.right + 1e-6)
+    expect(bar.top).toBeGreaterThanOrEqual(bounds.top - 1e-6)
+    expect(bar.bottom).toBeLessThanOrEqual(bounds.bottom + 1e-6)
+    // 막대와 손잡이가 겹치지 않는다
+    expect(bar.left < gripRect.right && gripRect.left < bar.right && bar.top < gripRect.bottom && gripRect.top < bar.bottom).toBe(false)
+  })
+
+  test.each([
+    { name: '왼쪽에 칸이 있으면 상자 왼쪽', box: { x: 400, y: 640, ...BOX }, side: 'left' },
+    { name: '왼쪽 끝이면 상자 아래', box: { x: 0, y: 640, ...BOX }, side: 'under' },
+    { name: '왼쪽 아래 구석이면 상자 위', box: { x: 0, y: PAGE_HEIGHT - 64, ...BOX }, side: 'above' },
+    { name: '왼쪽 끝 장 높이만 한 상자면 오른쪽', box: { x: 0, y: 0, width: 400, height: PAGE_HEIGHT }, side: 'right' },
+    { name: '장 전체를 덮은 상자면 상자 안', box: { x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT }, side: 'inside' },
+  ])('$name', ({ box, side }) => {
+    expect(placeGrip(box, 1, PAGE).side).toBe(side)
   })
 })

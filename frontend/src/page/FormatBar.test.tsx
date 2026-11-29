@@ -101,3 +101,32 @@ test('#301 글을 고르면 고른 범위에만 건다', async () => {
   await userEvent.click(screen.getByRole('button', { name: '굵게' }))
   expect(editor.getHTML()).toBe('<p><strong>안</strong>녕</p>')
 })
+
+// #306 크기·색이 섞인 상자: 막대는 값을 비워 「섞임」으로 보이고, −/+는 조각마다 저마다 2px씩 바꾼다
+test('#306 섞인 크기·색은 섞임으로 보이고 프리셋은 눌리지 않는다', () => {
+  collapsed('<p><span style="font-size: 40px; color: #2A47B0">안</span>녕</p>')
+  expect(screen.getByText('섞임')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '글자 색: 섞임' })).toBeInTheDocument()
+  for (const name of ['글자 크기 작게', '글자 크기 보통', '글자 크기 크게']) {
+    expect(screen.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'false')
+  }
+})
+
+test('#306 섞인 크기에서 +는 다른 조각 크기를 덮지 않고 저마다 2px 키운다', async () => {
+  const editor = new Editor({ extensions: textBoxExtensions(), content: '<p><span style="font-size: 40px">안</span>녕</p>' })
+  editor.commands.focus('end')
+  render(<FormatBar editor={editor} scale={1} baseSize={28} />)
+  await userEvent.click(screen.getByRole('button', { name: '글자 크기 2px 크게' }))
+  expect(editor.getHTML()).toBe('<p><span style="font-size: 42px;">안</span><span style="font-size: 30px;">녕</span></p>')
+  expect(screen.getByText('섞임')).toBeInTheDocument()
+})
+
+test.each([
+  { name: '모든 조각이 가장 크면 +를 막는다', html: '<p><span style="font-size: 72px">안녕</span></p>', plus: false },
+  { name: '하나라도 작으면 +를 누를 수 있다', html: '<p><span style="font-size: 72px">안</span><span style="font-size: 60px">녕</span></p>', plus: true },
+])('#306 $name', ({ html, plus }) => {
+  collapsed(html)
+  const button = screen.getByRole('button', { name: '글자 크기 2px 크게' })
+  if (plus) expect(button).toBeEnabled()
+  else expect(button).toBeDisabled()
+})

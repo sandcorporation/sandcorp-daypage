@@ -1,9 +1,9 @@
-import { getMarkAttributes, isMarkActive, type ChainedCommands } from '@tiptap/core'
+import type { ChainedCommands } from '@tiptap/core'
 import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
 import { placeFormatBar, shiftIntoBounds, type Covers, type Rect } from './formatBarPlacement'
-import { formatScope, scopedState } from './formatScope'
+import { formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
 import { resolveFontSize } from './textStyle'
 import { usePageViewTransform } from './viewContext'
 import { displayDeltaToPage, invertMatrix, isIdentityView, viewMatrix, type ViewTransform } from './viewTransform'
@@ -162,22 +162,9 @@ export function FormatBar({
     const dx = shiftIntoBounds(r, b)
     if (dx) el.style.translate = `${dx}px 0`
   }, [colorsOpen, noteColors.length])
-  const state = useEditorState({
-    editor,
-    // 눌림 표시는 서식이 걸릴 범위(커서가 접혀 있으면 상자 글 전체)의 실제 서식이다(#301)
-    selector: ({ editor: e }) => {
-      const s = scopedState(e.state)
-      const style = getMarkAttributes(s, 'textStyle')
-      return {
-        bold: isMarkActive(s, 'bold'),
-        italic: isMarkActive(s, 'italic'),
-        underline: isMarkActive(s, 'underline'),
-        strike: isMarkActive(s, 'strike'),
-        color: (style.color as string | undefined) ?? null,
-        fontSize: (style.fontSize as string | undefined) ?? null,
-      }
-    },
-  })
+  // 눌림 표시는 서식이 걸릴 범위(커서가 접혀 있으면 상자 글 전체)의 실제 서식이다(#301).
+  // 범위의 크기·색이 섞여 있으면 값을 비워 보인다(#306)
+  const state = useEditorState({ editor, selector: ({ editor: e }) => formatSummary(e.state) })
 
   // 서식 명령을 서식이 걸릴 범위에 건다: 커서가 접혀 있으면 상자 글 전체를 잠깐 골라 걸고 커서를 제자리로 돌린다(#301).
   const apply = (cmd: (c: ChainedCommands) => ChainedCommands) => {
@@ -188,11 +175,15 @@ export function FormatBar({
     else cmd(chain).run()
   }
   const run = (fn: () => void) => () => fn()
-  // 지금 글자 크기(px). 마크가 없으면 상자 기본 크기
-  const px = resolveFontSize(baseSize, state.fontSize)
-  const setPx = (next: number) => () => {
-    const v = Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, next))
-    apply((c) => c.setFontSize(`${v}px`))
+  // 범위 글자 크기(px). 마크가 없으면 상자 기본 크기. 섞였으면 하나로 보이지 않는다
+  const pxs = state.fontSizes.map((f) => resolveFontSize(baseSize, f))
+  const px = state.fontSize === MIXED ? null : pxs[0]
+  // −/+는 조각마다 저마다 2px씩 바꾼다: 섞인 크기를 한 값으로 덮지 않는다(#306). 빈 상자면 다음에 칠 글의 크기.
+  const stepPx = (delta: number) => () => {
+    const scope = formatScope(editor.state)
+    const limits = { min: TEXT_PX_MIN, max: TEXT_PX_MAX }
+    if (scope) editor.chain().focus().command(({ tr }) => stepFontSizes(tr, scope, baseSize, delta, limits)).run()
+    else apply((c) => c.setFontSize(`${Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, pxs[0] + delta))}px`))
   }
   // 색을 고르면 펼친 색 줄을 닫는다. null이면 상자 기본색으로 되돌린다.
   const pickColor = (color: string | null) => () => {
@@ -238,7 +229,7 @@ export function FormatBar({
         <button
           type="button"
           className="format-btn"
-          aria-label={`글자 색: ${colorName(state.color)}`}
+          aria-label={`글자 색: ${state.color === MIXED ? '섞임' : colorName(state.color)}`}
           title="글자 색"
           aria-expanded={colorsOpen}
           data-stays-on-escape=""
@@ -246,8 +237,8 @@ export function FormatBar({
           onClick={() => setColorsOpen((v) => !v)}
         >
           <span
-            className={`format-swatch${state.color ? '' : ' default'}`}
-            style={state.color ? { background: state.color } : undefined}
+            className={`format-swatch${state.color === MIXED ? ' mixed' : state.color ? '' : ' default'}`}
+            style={state.color && state.color !== MIXED ? { background: state.color } : undefined}
           />
         </button>
         {colorsOpen && (
@@ -271,7 +262,7 @@ export function FormatBar({
                   className="format-btn"
                   aria-label={`글자 색 ${c.label}`}
                   title={`글자 색 ${c.label}`}
-                  aria-pressed={state.color?.toLowerCase() === c.color.toLowerCase()}
+                  aria-pressed={state.color !== MIXED && state.color?.toLowerCase() === c.color.toLowerCase()}
                   onPointerDown={keep}
                   onClick={pickColor(c.color)}
                 >
@@ -299,30 +290,30 @@ export function FormatBar({
           <span style={{ fontSize: s.id === 'small' ? 11 : s.id === 'large' ? 17 : 14 }}>가</span>
         </button>
       ))}
-      {/* px로 직접: 지금 크기에서 2px씩 */}
+      {/* px로 직접: 조각마다 지금 크기에서 2px씩 */}
       <span className="format-px">
         <button
           type="button"
           className="format-btn"
           aria-label="글자 크기 2px 작게"
           title="글자 크기 2px 작게"
-          disabled={px <= TEXT_PX_MIN}
+          disabled={Math.max(...pxs) <= TEXT_PX_MIN}
           onPointerDown={keep}
-          onClick={setPx(px - TEXT_PX_STEP)}
+          onClick={stepPx(-TEXT_PX_STEP)}
         >
           −
         </button>
-        <span className="format-px-value" title="글자 크기(px)">
-          {px}px
+        <span className="format-px-value" title={px === null ? '글자 크기가 섞여 있다' : '글자 크기(px)'}>
+          {px === null ? '섞임' : `${px}px`}
         </span>
         <button
           type="button"
           className="format-btn"
           aria-label="글자 크기 2px 크게"
           title="글자 크기 2px 크게"
-          disabled={px >= TEXT_PX_MAX}
+          disabled={Math.min(...pxs) >= TEXT_PX_MAX}
           onPointerDown={keep}
-          onClick={setPx(px + TEXT_PX_STEP)}
+          onClick={stepPx(TEXT_PX_STEP)}
         >
           +
         </button>

@@ -3,7 +3,8 @@ import { EditorContent, useEditor, useEditorState } from '@tiptap/react'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent } from 'react'
 import * as Y from 'yjs'
 import { readTextBox, textBoxContent, textboxesMap, updateTextBox, type TextBox } from './doc'
-import { LINE_GAP, PAGE_WIDTH } from './geometry'
+import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
+import { placeGrip } from './formatBarPlacement'
 import { usePageViewTransform } from './viewContext'
 import { pageDeltaOf } from './viewTransform'
 import { textBoxExtensions } from './editorExtensions'
@@ -112,6 +113,18 @@ function TextBoxView({
   const latest = useRef({ me, othersEditing: false })
   latest.current = { me, othersEditing: (editors.get(box.id) ?? []).length > 0 }
   const rootRef = useRef<HTMLDivElement>(null)
+  // 상자 높이(장 px): 손잡이를 상자 아래·위 어디에 둘지 정한다(#306)
+  const [boxHeight, setBoxHeight] = useState<number>(LINE_GAP)
+  useEffect(() => {
+    const el = rootRef.current
+    if (!el) return
+    const measure = () => setBoxHeight(el.offsetHeight || LINE_GAP)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
   type DragStart = {
     kind: 'move' | 'resize'
     client: { x: number; y: number }
@@ -214,6 +227,8 @@ function TextBoxView({
   const y = (drag?.y ?? box.y) + offset.dy
   const width = drag?.width ?? box.width
   const others = editors.get(box.id) ?? []
+  // 손잡이는 장 네 귀퉁이·네 변 어디의 상자에서도 장 안에 둔다(장 밖은 잘린다, #301·#306)
+  const grip = placeGrip({ x, y, width, height: boxHeight }, scale, { width: PAGE_WIDTH, height: PAGE_HEIGHT })
   // 아무도 쓰지 않는 빈 상자는 보이지 않게 둔다(나갔다 들어와 남은 상자 등).
   // 포커스는 받을 수 있어야 하므로 visibility 대신 투명도로 숨긴다.
   const empty = useEditorState({ editor, selector: ({ editor: e }) => e?.isEmpty ?? false })
@@ -355,12 +370,12 @@ function TextBoxView({
       {interactive && (
         <button
           type="button"
-          // 왼쪽에 손잡이 자리가 없으면 상자 아래 왼쪽 바깥에 둔다(안쪽에 두면 글을 가린다, #301)
-          className={`textbox-grip${x * scale < 36 ? ' under' : ''}`}
+          className="textbox-grip"
           data-page-ui=""
+          data-side={grip.side}
           aria-label="글 상자 옮기기·서식 (끌어서 옮기기, 눌러서 서식)"
           title="끌어서 옮기기 · 눌러서 서식 · 화살표 키로 한 칸씩"
-          style={{ transform: `scale(${1 / scale})` }}
+          style={{ left: grip.x, top: grip.y, transform: `scale(${1 / scale})` }}
           aria-expanded={!!formatOpen}
           onPointerDown={(e) => startDrag('move', e)}
           onPointerMove={moveDrag}

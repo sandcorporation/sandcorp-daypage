@@ -945,11 +945,9 @@
   position: absolute;
   /* 다른 글 상자보다 위층에 그려 가려지지 않게 한다(.textbox는 쌓임 맥락을 만들지 않는다) */
   z-index: 20;
-  right: 100%;
-  top: -2px;
-  /* 상자에 딱 붙여, 손잡이로 가는 사이 다른 상자를 지나며 마우스 올림이 풀리지 않게 */
-  margin-right: 0;
-  transform-origin: 100% 0;
+  /* 자리(left·top)는 placeGrip이 장 안으로 정한다(#306). 상자에 딱 붙여, 손잡이로 가는 사이 다른 상자를 지나며 마우스 올림이 풀리지 않게 */
+  margin: 0;
+  transform-origin: 0 0;
   width: 24px;
   height: 36px;
   padding: 0;
@@ -973,14 +971,6 @@
 }
 .textbox-grip:active {
   cursor: grabbing;
-}
-/* 지면 왼쪽 끝 상자: 왼쪽 바깥은 잘리므로 상자 아래 왼쪽 바깥에 둔다(안쪽에 두면 글을 가린다, #301) */
-.textbox-grip.under {
-  right: auto;
-  left: -2px;
-  top: calc(100% + 2px);
-  margin: 0;
-  transform-origin: 0 0;
 }
 .textbox.is-focused .textbox-grip,
 .textbox.is-interactive:hover .textbox-grip,
@@ -1585,6 +1575,11 @@
 }
 .format-swatch.default {
   background: conic-gradient(var(--ink) 0 25%, var(--white) 0 50%, var(--ink) 0 75%, var(--white) 0);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+/* 범위의 글자 색이 섞였다 */
+.format-swatch.mixed {
+  background: conic-gradient(#2a47b0 0 33%, #c2410c 0 66%, var(--ink) 0);
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .format-btn[aria-pressed='true'] .format-swatch.default {

@@ -192,6 +192,53 @@ test.describe('#301 폰 터치 390', () => {
   })
 })
 
+// #306 폰 터치 390: 장 왼쪽 아래 구석 상자의 ⠿ 손잡이가 장 안에서 눌리고, 크기가 섞인 상자의 −/+는 다른 조각 크기를 덮지 않는다.
+test.describe('#306 폰 터치 390', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  test('#306 390 왼쪽 아래 구석 상자: 손잡이 → 막대가 열리고, 섞인 크기의 +는 조각마다 2px', async ({ page }) => {
+    const saved = await openNote(page)
+    await page.locator('.page-viewport').evaluate((el) => (el.scrollTop = el.scrollHeight))
+    // 장 아래 끝(바닥 칩에 가리면 그 바로 위)의 왼쪽 끝
+    const at = await page.evaluate(() => {
+      const f = document.querySelector('.page-frame')!.getBoundingClientRect()
+      const floor = Math.min(innerHeight, ...[...document.querySelectorAll('.bottom-area > *')].map((e) => e.getBoundingClientRect().top))
+      return { x: f.left + 4, y: Math.min(f.bottom, floor) - 4 }
+    })
+    await page.getByRole('button', { name: /^글씨/ }).first().tap()
+    await page.touchscreen.tap(at.x, at.y)
+    await page.keyboard.insertText('hello')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+
+    // 손잡이는 장 안에 있고 다른 것에 가리지 않는다
+    const grip = page.getByRole('button', { name: /글 상자 옮기기/ })
+    const clear = await grip.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      const f = el.closest('.page-frame')!.getBoundingClientRect()
+      const inside = r.left >= f.left && r.top >= f.top && r.right <= f.right && r.bottom <= f.bottom
+      return inside && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    })
+    expect(clear).toBe(true)
+
+    // 'llo'만 골라 +로 30px → 상자 안에 28·30px이 섞인다
+    for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft')
+    await grip.tap()
+    const bar = page.getByRole('toolbar', { name: '글자 서식' })
+    await bar.waitFor()
+    const g = (await grip.boundingBox())!
+    const b = (await bar.boundingBox())!
+    expect(overlaps({ left: g.x, top: g.y, right: g.x + g.width, bottom: g.y + g.height }, { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height })).toBe(false)
+    const plus = page.getByRole('button', { name: '글자 크기 2px 크게' })
+    await plus.tap()
+    await page.keyboard.press('End')
+    await expect(bar.getByText('섞임')).toBeVisible()
+    await plus.tap()
+    const sizes = () => page.locator('.textbox-editor p span').evaluateAll((els) => els.map((e) => `${e.textContent}:${(e as HTMLElement).style.fontSize}`))
+    await expect.poll(sizes).toEqual(['he:30px', 'llo:32px'])
+    await page.screenshot({ path: 'test-results/shots-306/390-corner-mixed.png' })
+  })
+})
+
 // #299 폰 가로(844×390 터치)·낮은 화면: 도구 막대의 단추에 모두 닿고, 보기를 돌려도·도구 막대를 위에 붙여도 서식 막대 단추가 화면 안에서 눌린다.
 /** 서식 막대 단추 가운데 화면 밖(창·지면 보이는 칸)이거나 다른 것(머리글·칩·보기 칸·도구 막대)에 가린 수 */
 function barButtonsBlocked(page: Page) {
