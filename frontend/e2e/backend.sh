@@ -27,6 +27,11 @@ with psycopg.connect(
 PY
 # 서버 멈춤 스택(stack.mjs)이 백엔드를 다시 띄울 때는 마이그레이션을 건너뛴다(E2E_SKIP_MIGRATE=1)
 [ "${E2E_SKIP_MIGRATE:-}" = 1 ] || uv run python manage.py migrate --noinput >/dev/null
+# 운영 조치(노트 닫기·정지)를 거는 칸이 쓰는 운영자: 개발 로그인 kakao_id 8999(helpers.ts의 STAFF_KAKAO_ID)
+[ "${E2E_SKIP_MIGRATE:-}" = 1 ] || uv run python manage.py shell -c '
+from daypage.models import User
+User.objects.filter(pk=User.objects.get_or_create_kakao(8999).pk).update(is_staff=True)
+' >/dev/null
 # 사진 저장소는 프로세스 안의 메모리 저장소로 둔다(사진을 올리는 시험이 실제 Photo 행을 만든다, #295).
 # client-config의 photos는 그대로 꺼져 있어 사진을 쓰는 시험만 client-config를 바꿔 켠다.
 exec uv run python -c '
