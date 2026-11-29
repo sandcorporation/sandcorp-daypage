@@ -1,4 +1,4 @@
-import { expect, type CDPSession, type Page, type WebSocketRoute } from '@playwright/test'
+import { expect, type BrowserContext, type CDPSession, type Page, type WebSocketRoute } from '@playwright/test'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import * as syncProtocol from 'y-protocols/sync'
@@ -256,4 +256,35 @@ export async function newBoxFocused(page: Page) {
   const writing = page.locator('.textbox.is-focused .textbox-editor')
   await expect(writing).toBeFocused()
   await expect(writing).toHaveText('')
+}
+
+/** e2e 백엔드(backend.sh)가 운영자로 둔 개발 로그인 계정 */
+export const STAFF_KAKAO_ID = 8999
+
+/** 칸마다 겹치지 않는 개발 로그인 계정(홈 목록이 다른 칸·지난 실행의 노트로 붐비지 않게). */
+export const freshKakaoId = () => 100_000 + Math.floor(Math.random() * 1_000_000_000)
+
+/** 이 컨텍스트로 개발 로그인하고, CSRF 머리를 실어 API를 부르는 함수를 돌려준다. */
+export async function apiAs(context: BrowserContext, kakaoId: number) {
+  await context.request.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
+  const csrf = (await context.cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
+  return async (method: 'GET' | 'POST', url: string, data?: object) => {
+    const res = await context.request.fetch(url, { method, data, headers: { 'X-CSRFToken': csrf } })
+    expect(res.ok(), `${method} ${url} → ${res.status()}`).toBe(true)
+    return res.json() as Promise<Record<string, unknown>>
+  }
+}
+
+/** 받은 Yjs 동기화 메시지를 모아 둔 문서(길을 가로챈 웹소켓에서 서버→화면 메시지를 넣는다). */
+export function syncedDoc() {
+  const doc = new Y.Doc()
+  return {
+    feed(payload: string | Buffer) {
+      if (typeof payload === 'string') return
+      const decoder = decoding.createDecoder(new Uint8Array(payload))
+      if (decoding.readVarUint(decoder) !== MESSAGE_SYNC) return
+      syncProtocol.readSyncMessage(decoder, encoding.createEncoder(), doc, 'server')
+    },
+    strokes: () => doc.getMap('strokes').size,
+  }
 }
