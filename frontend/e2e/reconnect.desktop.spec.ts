@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
-import { createNote, newBoxFocused, openNote, watchNote, type Watcher } from './helpers'
+import { createNote, freshKakaoId, newBoxFocused, openNote, watchNote, type Watcher } from './helpers'
 
 /** 짧은 간격으로 폴링한다(기본 간격 100·250·500ms는 한 번에 수백 ms를 먹는다) */
 const FAST = { intervals: [20, 50, 100] }
@@ -342,4 +342,19 @@ test('#344 열어 둔 참여자 창은 끊겼다 이어져도 열린 채다', as
   await expect(popover).toBeVisible()
   await blink(page)
   await expect(popover).toBeVisible()
+})
+
+// 리뷰 회귀 tq9 Q1: 다른 탭에서 로그아웃하면 열린 소켓은 그대로지만, 다시 이을 때 서버가 4401로 닫아 더 쓰지 못하게 막는다.
+test('#344 다른 탭에서 로그아웃한 뒤 다시 이으면 노트를 막고 안내 화면을 띄운다', async ({ page }) => {
+  // 로그아웃은 이 칸만의 세션을 닫는다(다른 칸과 겹치지 않는 계정)
+  await openNote(page, { kakaoId: freshKakaoId() })
+  const api = page.context().request
+  const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
+  expect((await api.post('/auth/logout', { headers: { 'X-CSRFToken': csrf } })).status()).toBe(204)
+  await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨')
+  await page.context().setOffline(true)
+  await expect(page.getByText('오프라인 · 이 탭에서 다시 연결되면 맞춰져요')).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(page.getByRole('alert')).toContainText('문제가 생겼어요')
+  await expect(page.locator('.page-frame')).toHaveCount(0)
 })

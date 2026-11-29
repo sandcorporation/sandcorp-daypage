@@ -161,6 +161,15 @@ def test_suspended_user_cannot_open_or_create_notes_and_sees_why():
     assert guest.get("/api/me").json()["suspension"] is None
 
 
+def test_suspended_user_can_still_send_a_suggestion():
+    """정지는 노트에 들어가기·만들기만 막는다(홈의 정지 안내 문구). 건의는 그대로 받는다(리뷰 회귀 tq9 Q6, #344)."""
+    _, guest, _ = note_with_guest()
+    admin = staff()
+    assert admin.post(f"/api/admin/users/{user_id(2)}/suspend", {"days": 1, "reason": "욕설"}, content_type="application/json").status_code == 200
+    res = guest.post("/api/suggestions", {"text": "정지 중에 보냄"}, content_type="application/json")
+    assert res.status_code == 201
+
+
 def test_permanent_suspension_and_expired_suspension():
     owner, guest, note_id = note_with_guest()
     admin = staff()
