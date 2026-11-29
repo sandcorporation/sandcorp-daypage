@@ -2206,6 +2206,16 @@
     position: static;
   }
 }
+/* 폰 가로처럼 두 줄로 접어도 막대가 머리글 아래~바닥 칩 위에 다 들어가지 않는 높이(#299): 막대 안에서 스크롤한다.
+   글꼴 목록은 이 높이에서 body에 띄운다(FontPicker의 SHORT_QUERY와 같은 값). */
+@media (min-width: 721px) and (max-height: 640px) {
+  .toolbar:not([data-dock='top']):not([data-dock='bottom']) {
+    max-height: calc(100dvh - var(--note-header-h, 72px) - 12px - var(--note-floor) - 8px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
 .width-panel {
   min-width: 220px;
 }
