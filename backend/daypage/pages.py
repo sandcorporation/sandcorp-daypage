@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from django.conf import settings
 from django.db import models, transaction
-from pycrdt import Doc, Map, XmlFragment
+from pycrdt import Doc, Map, XmlFragment, merge_updates
 
 from . import boundary, clock
 from .models import Note, Page, PageUpdate, Photo
@@ -150,23 +150,40 @@ def load_doc(page_id: int) -> Doc:
 
 
 def append_update(page_id: int, update: bytes, received_at: dt.datetime) -> int:
-    """증분 하나를 저장한다. 받은 시각에 장이 이미 닫혔으면(boundary.is_open) 거부한다.
+    """증분 하나를 저장한다(append_held). 받은 시각에 장이 이미 닫혔으면 거부한다. 돌려주는 값은 아직 합쳐지지 않은 증분 수."""
+    count, late = append_held(page_id, [update], [received_at])
+    if late:
+        raise PageSealed
+    return count
+
+
+class Appended(NamedTuple):
+    """모은 편집을 저장한 결과: 아직 합쳐지지 않은 증분 수, 장이 닫힌 뒤 받아 넣지 않은 편집의 차례."""
+
+    count: int
+    late: list[int]
+
+
+def append_held(page_id: int, updates: list[bytes], received: list[dt.datetime]) -> Appended:
+    """모아 둔 편집들(received는 편집마다 받은 시각)을 저장한다. 받은 시각에 장이 열려 있던 것만 넣고, 닫힌 뒤 받은 것은
+    차례만 돌려준다(boundary.split_held, #328). 부르는 쪽이 boundary가 정한 대로 지금 장으로 옮긴다.
 
     봉인 작업과 같은 Page 행 잠금을 잡아 봉인 직전·직후의 경합을 막는다. 닫히기 전에 받았는데 서버가 모아 두던
     사이 봉인이 먼저 돌았으면 봉인된 장에 마저 합친다(#266, sealing.absorb_late). 그 장의 기간에 그린 것이다.
-    돌려주는 값은 아직 합쳐지지 않은 증분 수.
     """
     from . import sealing
 
     with transaction.atomic():
         page = Page.objects.select_for_update().get(pk=page_id)
-        if not boundary.is_open(received_at, page.opened_at, page.due_at, page.sealed_at):
-            raise PageSealed
+        kept, late = boundary.split_held(received, page.opened_at, page.due_at, page.sealed_at)
+        if not kept:
+            return Appended(0, late)
+        update = updates[kept[0]] if len(kept) == 1 else merge_updates(*[updates[i] for i in kept])
         if page.sealed_at is not None:
             sealing.absorb_late(page, update)
-            return 0
+            return Appended(0, late)
         PageUpdate.objects.create(page=page, update=update)
-        return PageUpdate.objects.filter(page=page).count()
+        return Appended(PageUpdate.objects.filter(page=page).count(), late)
 
 
 class Carried(NamedTuple):

@@ -14,6 +14,7 @@
 """
 
 import asyncio
+import datetime as dt
 import logging
 import time
 from typing import Awaitable, Callable, Protocol
@@ -67,18 +68,22 @@ async def send_carried(layer, page_id: int, update: bytes) -> None:
     await layer.group_send(page_group(page_id), {"type": "hub.update", "page": page_id, "from": "carry", "update": update})
 
 
+# 모아 둔 편집 하나: 보낸 연결, 갱신, 받은 시각
+Held = tuple[Member, bytes, dt.datetime]
+
+
 def _merge(updates: list[bytes]) -> bytes:
     return updates[0] if len(updates) == 1 else merge_updates(*updates)
 
 
-def _runs(held: list[tuple[Member, bytes]]) -> list[tuple[Member, list[bytes]]]:
-    """받은 차례대로, 같은 연결이 잇달아 보낸 편집끼리 묶는다."""
-    runs: list[tuple[Member, list[bytes]]] = []
-    for sender, update in held:
+def _runs(held: list[Held]) -> list[tuple[Member, list[bytes], dt.datetime]]:
+    """받은 차례대로, 같은 연결이 잇달아 보낸 편집끼리 묶는다. 셋째 값은 묶음의 첫 받은 시각."""
+    runs: list[tuple[Member, list[bytes], dt.datetime]] = []
+    for sender, update, received_at in held:
         if runs and runs[-1][0] is sender:
             runs[-1][1].append(update)
         else:
-            runs.append((sender, [update]))
+            runs.append((sender, [update], received_at))
     return runs
 
 
@@ -101,9 +106,8 @@ class Room:
         self.clocks: dict[int, int] = {}
         # 노트가 지워졌으면 저장·합치기를 하지 않는다
         self.gone = False
-        # 아직 저장하지 않은 편집과 보낸 연결(장이 닫혀 버리면 버린 수를 그 연결에만 알린다, #278)
-        self.pending: list[tuple[Member, bytes]] = []
-        self.pending_at = None
+        # 아직 저장하지 않은 편집과 보낸 연결(장이 닫혀 버리면 버린 수를 그 연결에만 알린다, #278), 편집마다 받은 시각(#328)
+        self.pending: list[Held] = []
         self.flusher: asyncio.Task | None = None
         # 저장은 방마다 하나씩만 돈다(#260). received는 이 방이 받은 편집 수, saved는 그중 앞에서부터 커밋된 수.
         self.saving = asyncio.Lock()
@@ -162,8 +166,7 @@ class Room:
             if m is not sender:
                 m.push(message)
         await self.to_peers({"type": "hub.update", "update": update})
-        self.pending.append((sender, update))
-        self.pending_at = self.pending_at or received_at
+        self.pending.append((sender, update, received_at))
         self.received += 1
         self._schedule_flush()
 
@@ -263,20 +266,10 @@ class Room:
     async def _save(self) -> None:
         if not self.pending or self.gone or self.sealed:
             return
-        held, received_at, through = self.pending, self.pending_at, self.received
-        self.pending, self.pending_at = [], None
-        merged = _merge([u for _, u in held])
+        held, through = self.pending, self.received
+        self.pending = []
         try:
-            count = await db(pages.append_update)(self.page_id, merged, received_at)
-        except pages.PageSealed:
-            # 받은 시각에 장이 이미 닫혔다(#266, #268): 앞 장에는 넣지 않고 boundary가 정한 대로 지금 장으로 옮긴다.
-            self.sealed = True
-            await self._saved_changed()
-            key, lost = await self._carry(held, received_at)
-            # 버린 수는 그 편집을 보낸 연결에만 알린다(#278). 교체는 모두에게.
-            for m in list(self.members):
-                await m.page_sealed(key, lost.get(m, 0))
-            return
+            count, late = await db(pages.append_held)(self.page_id, [u for _, u, _ in held], [t for _, _, t in held])
         except Page.DoesNotExist:  # 그사이 노트가 지워졌다
             self.gone = True
             await self._saved_changed()
@@ -286,11 +279,21 @@ class Room:
         except Exception:
             # 저장하지 못한 편집을 앞에 되돌려 놓는다. saved가 넘어가지 않으니 기다리던 확인도 나가지 않는다.
             self.pending = held + self.pending
-            self.pending_at = received_at
             if self.closed:
                 raise
             logger.exception("장 %s 편집 저장 실패, 다음 주기에 다시 저장한다", self.page_id)
             self._schedule_flush()
+            return
+        if late:
+            # 받은 시각에 장이 이미 닫힌 편집(#266, #268, #328): 앞 장에는 넣지 않고 boundary가 정한 대로 지금 장으로 옮긴다.
+            # 그 앞에 받은 편집은 위에서 앞 장에 들어갔다(받은 차례로 앞에서부터 커밋된 데까지 saved를 넘긴다).
+            self.saved = through - len(held) + late[0]
+            self.sealed = True
+            await self._saved_changed()
+            key, lost = await self._carry([held[i] for i in late])
+            # 버린 수는 그 편집을 보낸 연결에만 알린다(#278). 교체는 모두에게.
+            for m in list(self.members):
+                await m.page_sealed(key, lost.get(m, 0))
             return
         self.saved = through
         await self._saved_changed()
@@ -300,12 +303,12 @@ class Room:
             except Exception:  # 편집은 이미 저장됐다. 합치기는 다음 기회에 한다.
                 logger.exception("장 %s 합치기 실패", self.page_id)
 
-    async def _carry(self, held: list[tuple[Member, bytes]], received_at) -> tuple[str | None, dict[Member, int]]:
+    async def _carry(self, held: list[Held]) -> tuple[str | None, dict[Member, int]]:
         """저장을 거절당한 편집을 지금 장으로 옮기고 (그 장의 키, 연결마다 버린 편집 수)를 돌려준다. 실패하면 키가 None
         (편집은 버린다). 받은 차례를 지키며 같은 연결이 잇달아 보낸 것끼리 묶어 옮긴다(앞 편집에 기대는 편집이 있다)."""
         key: str | None = None
         lost: dict[Member, int] = {}
-        for sender, updates in _runs(held):
+        for sender, updates, received_at in _runs(held):
             try:
                 carried = await self.carry_late(_merge(updates), received_at)
             except Exception:

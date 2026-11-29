@@ -54,8 +54,8 @@ async def test_checks_from_many_people_do_not_add_saves(monkeypatch):
     """(가) 여러 연결이 주기보다 잦게 확인을 보내도 저장은 주기 저장으로만 돈다."""
     monkeypatch.setattr(hub, "FLUSH_EVERY", 3600)  # 주기 저장은 시험이 직접 부른다
     calls = []
-    real = pages.append_update
-    monkeypatch.setattr(pages, "append_update", lambda *a: calls.append(a) or real(*a))
+    real = pages.append_held
+    monkeypatch.setattr(pages, "append_held", lambda *a: calls.append(a) or real(*a))
     note_id, owner, guests = await setup_note(2, 3)
     people = [await join(c, note_id, DATE) for c in (owner, *guests)]
     room = room_of()
@@ -85,7 +85,7 @@ async def test_check_during_a_save_is_answered_after_that_save_commits(monkeypat
     monkeypatch.setattr(hub, "FLUSH_EVERY", 0)
     entered, release = threading.Event(), threading.Event()
     committed = []
-    real = pages.append_update
+    real = pages.append_held
 
     def held_append(*args):
         entered.set()
@@ -94,7 +94,7 @@ async def test_check_during_a_save_is_answered_after_that_save_commits(monkeypat
         committed.append(args)
         return count
 
-    monkeypatch.setattr(pages, "append_update", held_append)
+    monkeypatch.setattr(pages, "append_held", held_append)
     note_id, owner, _ = await setup_note()
     a = await join(owner, note_id, DATE)
     room = room_of()
@@ -119,7 +119,7 @@ async def test_failed_save_sends_no_check_answer_until_saved(monkeypatch):
     monkeypatch.setattr(hub, "FLUSH_EVERY", 0.01)
     attempts = []
     fixed = threading.Event()
-    real = pages.append_update
+    real = pages.append_held
 
     def flaky_append(*args):
         attempts.append(args)
@@ -127,7 +127,7 @@ async def test_failed_save_sends_no_check_answer_until_saved(monkeypatch):
             raise RuntimeError("DB 끊김")
         return real(*args)
 
-    monkeypatch.setattr(pages, "append_update", flaky_append)
+    monkeypatch.setattr(pages, "append_held", flaky_append)
     note_id, owner, _ = await setup_note()
     a = await join(owner, note_id, DATE)
     await a.add_stroke("kept")
