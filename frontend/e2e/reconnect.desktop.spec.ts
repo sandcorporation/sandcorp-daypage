@@ -1,55 +1,23 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
-import { newBoxFocused, openNote, syncedDoc } from './helpers'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { createNote, newBoxFocused, openNote, watchNote, type Watcher } from './helpers'
 
 /** 짧은 간격으로 폴링한다(기본 간격 100·250·500ms는 한 번에 수백 ms를 먹는다) */
 const FAST = { intervals: [20, 50, 100] }
 
-/** 서버가 한가할 때 보내는 빈 커서(consumers.KEEPALIVE: awareness, 길이 1, 0명) */
-const KEEPALIVE = Buffer.from([1, 1, 0])
 
 // #230 연결이 끊겼다 이어진 사람이 다른 사람의 「함께 있는 사람」에 몇 초 안에 돌아온다.
-// 옛 연결은 서버가 끊긴 줄 모른 채 남는다(반쯤 열림). 20초 오프라인은 남의 화면 시계를 30초 넘겨 흉내 낸다
-// (y-protocols는 30초 동안 소식이 없는 사람을 뺀다).
+// 옛 연결은 서버가 끊긴 줄 모른 채 남는다(반쯤 열림). 지켜보는 사람(A)은 화면 없이 Node Yjs 연결로 둔다(helpers.watchNote):
+// 브라우저 둘을 열면 한가할 때도 2초가 넘어 붐비면 3초 한도를 넘었다(#344). A가 30초 소식이 없는 사람을 빼는 것
+// (y-protocols outdatedTimeout)은 `forget`으로 흉내 낸다. 본 clock은 남으므로, 다시 이은 사람의 clock이 처음부터
+// 시작하면 A가 버리는 것(#230)도 그대로 드러난다. A의 화면이 접속 상태를 그리는 것은 vitest(usePresence·PresenceBar)가 본다.
 
-/** A(`page`)가 보는 노트에 B(`other`)가 들어온다. `cut`은 B의 망을 끊고 `restore`는 다시 잇는다. */
-async function withDroppable(page: Page, browser: Browser, baseURL: string | undefined) {
+/** A(Node, 노트 주인)가 지켜보는 노트에 B(`page`)가 들어온다. `cut`은 B의 망을 끊고 `restore`는 다시 잇는다. */
+async function withDroppable(page: Page, request: APIRequestContext, baseURL: string | undefined) {
   await page.clock.install()
-  // A의 시계만 앞당기면 서버가 10초마다 보내는 빈 커서가 그 사이에 오지 못해, A의 연결도 말없이 죽은 것으로 보인다(#258).
-  // 시계를 나눠 앞당기며 그 사이에 서버처럼 빈 커서를 넣는다.
-  let toA: ((m: Buffer) => void) | undefined
-  // A가 서버에서 받은 문서(B가 보낸 것이 서버를 거쳐 A에 왔는지 본다)
-  const toADoc = syncedDoc()
-  await page.routeWebSocket(/\/ws\/notes\//, (ws) => {
-    const server = ws.connectToServer()
-    ws.onMessage((m) => server.send(m))
-    server.onMessage((m) => {
-      toADoc.feed(m)
-      ws.send(m)
-    })
-    toA = (m) => ws.send(m)
-  })
-  const passOnA = async (ms: number) => {
-    for (let left = ms; left > 0; left -= 10_000) {
-      await page.clock.runFor(Math.min(left, 10_000))
-      toA?.(KEEPALIVE)
-      await page.evaluate(() => 0)
-    }
-  }
-  // B의 컨텍스트·로그인은 A가 노트를 여는 동안 함께 준비한다(시험 시간 한도)
-  const [, context] = await Promise.all([
-    openNote(page),
-    browser.newContext({ baseURL }).then(async (c) => {
-      await c.request.get('/auth/dev-login?kakao_id=9002&next=/api/me')
-      return c
-    }),
-  ])
-  const noteId = new URL(page.url()).pathname.split('/')[2]
-  const other = await context.newPage()
-  await other.clock.install()
   // 오프라인 동안 오가는 것을 끊고, 화면이 닫은 옛 연결은 서버에 알리지 않는다(서버 쪽은 열린 채 남는다).
   let offline = false
   let connections = 0
-  await other.routeWebSocket(/\/ws\/notes\//, (ws) => {
+  await page.routeWebSocket(/\/ws\/notes\//, (ws) => {
     const server = ws.connectToServer()
     ws.onMessage((m) => !offline && server.send(m))
     server.onMessage((m) => !offline && ws.send(m))
@@ -57,60 +25,64 @@ async function withDroppable(page: Page, browser: Browser, baseURL: string | und
     server.onClose(() => {})
     connections++
   })
-  await other.goto(`/note/${noteId}`)
-  await other.locator('.page-frame').waitFor()
-  const people = (n: number) => page.getByRole('group', { name: `함께 있는 사람 ${n}명` })
-  await expect(people(2)).toBeVisible()
+  // A의 노트·연결과 B의 로그인을 함께 준비한다(시험 시간 한도)
+  const [{ noteId, seen }] = await Promise.all([
+    createNote(request).then(async (noteId) => ({ noteId, seen: await watchNote(request, noteId, baseURL!) })),
+    page.context().request.get('/auth/dev-login?kakao_id=9002&next=/api/me'),
+  ])
+  await page.goto(`/note/${noteId}`)
+  await page.locator('.page-frame').waitFor()
+  await expect.poll(() => seen.others().length, FAST).toBe(1)
 
-  /** B가 끊기고, A의 시계로 30초 넘게 지나 A의 목록에서 빠질 때까지 */
+  /** B가 끊기고, A가 B를 목록에서 뺄 때까지(30초 소식 없음) */
   const cut = async () => {
-    await context.setOffline(true)
-    offline = true
-    await expect(other.getByText('오프라인 · 이 탭에서 다시 연결되면 맞춰져요')).toBeVisible()
-    await passOnA(33_000)
-    await expect(people(1)).toBeVisible()
+    await drop()
+    seen.forget()
+    expect(seen.others()).toHaveLength(0)
   }
   const restore = async () => {
     offline = false
-    await context.setOffline(false)
-    await expect.poll(() => connections).toBe(2)
+    await page.context().setOffline(false)
+    await expect.poll(() => connections, FAST).toBe(2)
   }
-  /** B의 망만 끊는다(A의 목록에서 빠지기를 기다리지 않는다). 멈춘 탭은 그리지 못하므로 shown=false로 화면 확인을 건너뛴다. */
+  /** B의 망만 끊는다(A의 목록에서 빼지 않는다). 멈춘 탭은 그리지 못하므로 shown=false로 화면 확인을 건너뛴다. */
   const drop = async ({ shown = true } = {}) => {
-    await context.setOffline(true)
+    await page.context().setOffline(true)
     offline = true
-    if (shown) await expect(other.getByText('오프라인 · 이 탭에서 다시 연결되면 맞춰져요')).toBeVisible()
+    if (shown) await expect(page.getByText('오프라인 · 이 탭에서 다시 연결되면 맞춰져요')).toBeVisible()
   }
-  return { context, other, people, cut, drop, restore, seen: toADoc }
+  watchers.push(seen)
+  return { other: page, cut, drop, restore, seen }
 }
 
-test('#230 오프라인이었다 다시 연결되면, 옛 연결이 남아 있어도 다른 사람 목록에 곧 돌아온다', async ({ page, browser, baseURL }) => {
-  const { context, people, cut, restore } = await withDroppable(page, browser, baseURL)
+const watchers: Watcher[] = []
+test.afterEach(() => watchers.splice(0).forEach((w) => w.close()))
+
+test('#230 오프라인이었다 다시 연결되면, 옛 연결이 남아 있어도 다른 사람 목록에 곧 돌아온다', async ({ page, request, baseURL }) => {
+  const { cut, restore, seen } = await withDroppable(page, request, baseURL)
   await cut()
   await restore()
-  await expect(people(2)).toBeVisible({ timeout: 1_500 })
-  await context.close()
+  await expect.poll(() => seen.others().length, { ...FAST, timeout: 1_500 }).toBe(1)
 })
 
-test('#240 글 상자를 고치는 중에 끊겼다 이어지면, 다른 사람 화면에 「이어 쓰는 중」이 다시 뜬다', async ({ page, browser, baseURL }) => {
-  const { context, other, cut, restore } = await withDroppable(page, browser, baseURL)
+test('#240 글 상자를 고치는 중에 끊겼다 이어지면, 다른 사람 화면에 「이어 쓰는 중」이 다시 뜬다', async ({ page, request, baseURL }) => {
+  const { other, cut, restore, seen } = await withDroppable(page, request, baseURL)
   await other.getByRole('button', { name: '글씨' }).click()
   const viewport = (await other.locator('.page-viewport').boundingBox())!
   await other.mouse.click(viewport.x + 200, viewport.y + 200)
   await other.keyboard.insertText('이어')
-  const editing = page.getByText(/이어 쓰는 중$/)
-  await expect(editing).toBeVisible()
+  // A의 화면은 고치는 상자(editingBoxId)가 있는 사람을 그 상자에 「이어 쓰는 중」으로 붙인다(TextLayer)
+  const editing = () => seen.others().filter((s) => typeof s.editingBoxId === 'string').length
+  await expect.poll(editing, FAST).toBe(1)
 
   await cut()
-  await expect(editing).toBeHidden()
   await restore()
   // 초점은 상자에 그대로라 B는 아무것도 누르지 않는다
-  await expect(editing).toBeVisible({ timeout: 1_500 })
-  await context.close()
+  await expect.poll(editing, { ...FAST, timeout: 1_500 }).toBe(1)
 })
 
-test('#242 빈 글 상자를 만든 채 끊겼다 이어져도 상자가 남고, 이어 친 글이 들어간다', async ({ page, browser, baseURL }) => {
-  const { context, other, restore } = await withDroppable(page, browser, baseURL)
+test('#242 빈 글 상자를 만든 채 끊겼다 이어져도 상자가 남고, 이어 친 글이 들어간다', async ({ page, request, baseURL }) => {
+  const { other, restore, seen } = await withDroppable(page, request, baseURL)
   // 들어올 때의 남은 빈 상자 정리(동기화 1.5초 뒤)를 먼저 지나 보낸다
   await other.clock.runFor(2_000)
   await other.getByRole('button', { name: '글씨' }).click()
@@ -119,7 +91,7 @@ test('#242 빈 글 상자를 만든 채 끊겼다 이어져도 상자가 남고,
   const box = other.getByRole('textbox', { name: '글 상자' })
   await expect(box).toBeFocused()
 
-  await context.setOffline(true)
+  await other.context().setOffline(true)
   await expect(other.getByText('오프라인 · 이 탭에서 다시 연결되면 맞춰져요')).toBeVisible()
   await other.clock.runFor(5_000)
   await restore()
@@ -129,8 +101,7 @@ test('#242 빈 글 상자를 만든 채 끊겼다 이어져도 상자가 남고,
   await expect(box).toBeFocused()
   await other.keyboard.type('rv')
   await expect(box).toHaveText('rv')
-  await expect(page.locator('.page-frame')).toContainText('rv')
-  await context.close()
+  await expect.poll(() => seen.text(), FAST).toContain('rv')
 })
 
 // #258 소켓이 말없이 죽으면(브라우저 offline 사건 없이) 곧 끊김을 보이고, 그동안 그린 것은 떠나기 전에 묻는다.
@@ -284,14 +255,14 @@ const penAt = async (other: Page) => {
 }
 
 for (const how of ['off', 'bgoff'] as const) {
-  test(`#344 끊김(${how}) 펜을 누른 채 끊겼다 이어진 뒤 떼면 다른 사람 화면에 그 획 하나가 온다`, async ({ page, browser, baseURL }) => {
-    const { context, other, drop, restore, seen } = await withDroppable(page, browser, baseURL)
+  test(`#344 끊김(${how}) 펜을 누른 채 끊겼다 이어진 뒤 떼면 다른 사람 화면에 그 획 하나가 온다`, async ({ page, request, baseURL }) => {
+    const { other, drop, restore, seen } = await withDroppable(page, request, baseURL)
     // 처음 도구가 펜이다(눌린 펜을 다시 누르면 도구 창이 열려 긋기를 가로챈다)
     const at = await penAt(other)
     await other.mouse.move(at(0).x, at(0).y)
     await other.mouse.down()
     for (let i = 1; i <= 4; i++) await other.mouse.move(at(i).x, at(i).y)
-    const cdp = how === 'bgoff' ? await context.newCDPSession(other) : undefined
+    const cdp = how === 'bgoff' ? await other.context().newCDPSession(other) : undefined
     if (cdp) {
       // 뒤로 간 탭: 멈춘 채 망이 끊긴다
       await cdp.send('Page.setWebLifecycleState', { state: 'frozen' })
@@ -305,30 +276,28 @@ for (const how of ['off', 'bgoff'] as const) {
     for (let i = 9; i <= 10; i++) await other.mouse.move(at(i).x, at(i).y)
     await other.mouse.up()
     await expect.poll(() => seen.strokes(), FAST).toBe(1)
-    await context.close()
   })
 }
 
-test('#344 끊김 동안 글 상자에 쓰고 편집을 마친 뒤 이으면 다른 사람 화면에 그 글이 온다', async ({ page, browser, baseURL }) => {
-  const { context, other, drop, restore } = await withDroppable(page, browser, baseURL)
+test('#344 끊김 동안 글 상자에 쓰고 편집을 마친 뒤 이으면 다른 사람 화면에 그 글이 온다', async ({ page, request, baseURL }) => {
+  const { other, drop, restore, seen } = await withDroppable(page, request, baseURL)
   await other.getByRole('button', { name: '글씨' }).click()
   const vp = (await other.locator('.page-viewport').boundingBox())!
   await other.mouse.click(vp.x + 200, vp.y + 200)
   await expect(other.getByRole('textbox', { name: '글 상자' })).toBeFocused()
   await other.keyboard.insertText('끌 상자')
-  await expect(page.locator('.textbox', { hasText: '끌 상자' })).toBeVisible()
+  await expect.poll(() => seen.text(), FAST).toContain('끌 상자')
   await drop()
   await other.keyboard.insertText(' 더')
   // 도구를 바꾸면 편집을 마친다
   await other.getByRole('button', { name: /^펜/ }).first().click()
   await expect(other.locator('.textbox.is-focused')).toHaveCount(0)
   await restore()
-  await expect(page.locator('.textbox', { hasText: '끌 상자 더' })).toBeVisible()
-  await context.close()
+  await expect.poll(() => seen.text(), FAST).toContain('끌 상자 더')
 })
 
-test('#344 끊긴 동안 그은 획을 이은 뒤 되돌리면 다른 사람 화면에서도 사라진다', async ({ page, browser, baseURL }) => {
-  const { context, other, drop, restore, seen } = await withDroppable(page, browser, baseURL)
+test('#344 끊긴 동안 그은 획을 이은 뒤 되돌리면 다른 사람 화면에서도 사라진다', async ({ page, request, baseURL }) => {
+  const { other, drop, restore, seen } = await withDroppable(page, request, baseURL)
   const at = await penAt(other)
   await drop()
   await other.mouse.move(at(0).x, at(0).y)
@@ -339,7 +308,6 @@ test('#344 끊긴 동안 그은 획을 이은 뒤 되돌리면 다른 사람 화
   await expect.poll(() => seen.strokes(), FAST).toBe(1)
   await other.keyboard.press('Control+z')
   await expect.poll(() => seen.strokes(), FAST).toBe(0)
-  await context.close()
 })
 
 /** 혼자 있는 화면의 망을 끊었다 잇는다(화면이 끊김을 알아채고, 다시 붙을 때까지) */
