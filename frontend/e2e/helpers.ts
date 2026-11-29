@@ -163,6 +163,19 @@ export class Hands {
     for (let i = 1; i <= steps; i++) await this.touch('touchMove', two(from + ((to - from) * i) / steps))
     await this.touch('touchEnd', [])
   }
+
+  /** 첫 손가락을 먼저 누르고(그 누름이 처리된 뒤) 둘째 손가락을 더해 가운데 c 주위로 벌린다(간격 from→to). */
+  async pinchAfterFirst(c: Pt, from: number, to: number, steps = 8) {
+    const one = { x: c.x - from / 2, y: c.y, id: 1 }
+    const two = (d: number) => [
+      { x: c.x - d / 2, y: c.y, id: 1 },
+      { x: c.x + d / 2, y: c.y, id: 2 },
+    ]
+    await this.touch('touchStart', [one])
+    await this.touch('touchStart', two(from))
+    for (let i = 1; i <= steps; i++) await this.touch('touchMove', two(from + ((to - from) * i) / steps))
+    await this.touch('touchEnd', [])
+  }
 }
 
 /** 다음 두 프레임까지 기다린다(렌더·rAF에 맡긴 일이 끝나게). 시간이 아니라 프레임 사건이다. */
@@ -246,7 +259,7 @@ export function serverDoc(page: Page) {
       if (type === syncProtocol.messageYjsSyncStep2) synced = true
     })
   })
-  return { synced: () => synced, strokes: () => doc.getMap('strokes').size }
+  return { synced: () => synced, strokes: () => doc.getMap('strokes').size, boxes: () => doc.getMap('textboxes').size }
 }
 
 /**
