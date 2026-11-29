@@ -143,6 +143,55 @@ for (const viewport of PHONES) {
   })
 }
 
+// #301 폰 터치 390: 글을 쓴 뒤 ⠿로 연 막대의 굵게가 이미 쓴 글에 걸리고(다른 사람 화면에도), 왼쪽 끝 상자의 손잡이가 글을 가리지 않는다.
+test.describe('#301 폰 터치 390', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  test('#301 390 왼쪽 끝 상자: ⠿ → 굵게면 쓴 글이 굵어지고 다른 사람에게도 굵게 보이며, 손잡이는 글과 겹치지 않는다', async ({ page, browser, baseURL }) => {
+    const saved = await openNote(page)
+    const noteId = new URL(page.url()).pathname.split('/')[2]
+    const frame = (await page.locator('.page-frame').boundingBox())!
+    await page.getByRole('button', { name: /^글씨/ }).first().tap()
+    await page.touchscreen.tap(frame.x + 4, frame.y + frame.height / 3)
+    await page.keyboard.insertText('hello')
+    await expect.poll(() => saved.boxes().length).toBe(1)
+
+    const grip = page.getByRole('button', { name: /글 상자 옮기기/ })
+    // 손잡이와 글 상자 첫 글자가 겹치지 않는다
+    const firstChar = await page.locator('.textbox-editor p').evaluate((p) => {
+      const range = document.createRange()
+      range.setStart(p.firstChild!.firstChild ?? p.firstChild!, 0)
+      range.setEnd(p.firstChild!.firstChild ?? p.firstChild!, 1)
+      const r = range.getBoundingClientRect()
+      return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    })
+    const g = (await grip.boundingBox())!
+    expect(overlaps({ left: g.x, top: g.y, right: g.x + g.width, bottom: g.y + g.height }, firstChar)).toBe(false)
+    // 누름 영역은 그대로이고 손잡이가 다른 것에 가리지 않는다
+    expect(g.width).toBeGreaterThanOrEqual(24)
+    expect(await grip.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))
+    })).toBe(true)
+
+    await grip.tap()
+    const bold = page.getByRole('button', { name: '굵게' })
+    await expect(bold).toHaveAttribute('aria-pressed', 'false')
+    await bold.tap()
+    await expect(page.locator('.textbox-editor strong')).toHaveText('hello')
+    await expect(bold).toHaveAttribute('aria-pressed', 'true')
+    await page.screenshot({ path: 'test-results/shots-301/390-bold.png' })
+
+    const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
+    const other = await context.newPage()
+    await context.request.get('/auth/dev-login?kakao_id=9002&next=/api/me')
+    await other.goto(`/note/${noteId}`)
+    await expect(other.locator('.textbox-editor strong')).toHaveText('hello')
+    await other.screenshot({ path: 'test-results/shots-301/390-other.png' })
+    await context.close()
+  })
+})
+
 // #299 폰 가로(844×390 터치)·낮은 화면: 도구 막대의 단추에 모두 닿고, 보기를 돌려도·도구 막대를 위에 붙여도 서식 막대 단추가 화면 안에서 눌린다.
 /** 서식 막대 단추 가운데 화면 밖(창·지면 보이는 칸)이거나 다른 것(머리글·칩·보기 칸·도구 막대)에 가린 수 */
 function barButtonsBlocked(page: Page) {

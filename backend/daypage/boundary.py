@@ -13,7 +13,7 @@ import datetime as dt
 import enum
 from dataclasses import dataclass, field
 
-from pycrdt import Doc, Map, XmlElement, XmlFragment, XmlText
+from pycrdt import Doc, Map, MapEvent, XmlElement, XmlFragment, XmlText
 
 # 봉인이 예정보다 이만큼 안에서 늦은 것은 제때 봉인으로 본다(봉인 작업이 몇 초 늦게 돈다)
 SEAL_DELAY_GRACE = dt.timedelta(minutes=1)
@@ -119,8 +119,9 @@ WHOLE = "*"  # 항목째(만들기·지우기) 또는 그 안 깊은 곳(글 상
 
 def lost_group(kind: Kind, map_name: str, key: str, fields: frozenset[str] = frozenset({WHOLE})) -> tuple[str, str]:
     """버린 편집을 셀 단위. 한 획을 지우개로 자른 조각들과 원래 획 지우기는 하나로, 레이어 하나의 필드들도 하나로,
-    한 갱신 안에서 사진 order만 바꾼 것들(순서 바꾸기 한 번)도 하나로 센다. fields는 그 항목에서 바꾼 필드."""
-    if kind is Kind.PHOTO and fields == {PHOTO_ORDER}:
+    한 갱신 안에서 사진 order만 바꾼 것들(순서 바꾸기 한 번)도 하나로 센다. fields는 그 항목에서 바꾼 필드.
+    필드가 비었으면(같은 필드를 동시에 쓴 다른 편집에 져서 보이게 바뀐 것이 없다, #300) 순서 바꾸기와 함께 센다."""
+    if kind is Kind.PHOTO and fields <= {PHOTO_ORDER}:
         return map_name, PHOTO_ORDER
     if kind is Kind.STROKE:
         return map_name, piece_prefix(key)
@@ -177,7 +178,8 @@ class LateEdits:
 
 def touched(doc: Doc, update: bytes) -> dict[tuple[str, str], frozenset[str]]:
     """update를 doc에 더하고, 그 편집이 건드린 (맵 이름, 맵 키)와 그 항목에서 바꾼 필드를 돌려준다(새로 만든 것·고친 것·
-    지운 것). 항목째 바꾸었거나 필드보다 깊은 곳을 바꾸었으면 필드에 WHOLE이 든다."""
+    지운 것). 항목째 바꾸었거나 필드보다 깊은 곳을 바꾸었으면 필드에 WHOLE이 든다. 쓴 필드가 모두 동시 편집에 졌으면
+    필드가 빈다."""
     # 늘 쓰는 맵은 처음 쓰는 갱신이어도 지켜본다. 그 밖의 맵(레이어 등)은 문서에 이미 있으면 지켜보고, 이 갱신이 처음
     # 만든 것이면 더한 뒤 그 안의 키를 모두 건드린 것으로 본다.
     names = list(dict.fromkeys([*CARRYABLE, *(n for n in doc.keys() if n not in IGNORED)]))
@@ -189,9 +191,10 @@ def touched(doc: Doc, update: bytes) -> dict[tuple[str, str], frozenset[str]]:
                 path = list(getattr(event, "path", []))
                 if path:
                     fields = seen.setdefault((name, str(path[0])), set())
-                    keys = getattr(event, "keys", None) if len(path) == 1 else None
-                    if keys:
-                        fields.update(str(k) for k in keys)
+                    if len(path) == 1 and isinstance(event, MapEvent):
+                        # 항목의 필드를 쓴 편집. 같은 필드를 동시에 쓴 편집에 졌으면 keys가 비어 온다(#300): 항목째
+                        # 바꾼 것이 아니니 WHOLE을 넣지 않고 건드린 것으로만 남긴다
+                        fields.update(str(k) for k in event.keys)
                     else:
                         fields.add(WHOLE)
                 else:

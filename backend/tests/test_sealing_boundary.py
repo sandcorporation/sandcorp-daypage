@@ -228,6 +228,36 @@ def test_one_photo_reorder_after_the_page_closed_counts_once():
     assert routed.lost == 2
 
 
+@pytest.mark.parametrize("winner_first", [True, False])
+def test_two_people_reordering_photos_at_once_each_count_once(winner_first):
+    """(#300) 두 사람이 같은 사진들의 order를 동시에 다시 매기면 한쪽 갱신은 충돌에서 져 바뀐 키 없이 온다:
+    그 갱신도 항목째 바꾼 것이 아니라 순서 바꾸기 한 번이다(사진마다 따로 세지 않는다)."""
+    base = Client()
+    for i in range(3):
+        base.edit(lambda i=i: base.photos.update({f"p{i}": photo(i, i)}))
+    ledger = boundary.LateEdits()
+    ledger.start(base.doc.get_update())
+
+    def reorder(client_id: int, orders) -> bytes:
+        c = Client()
+        c.doc = Doc(client_id=client_id)
+        c.photos = c.doc.get("photos", type=Map)
+        c.doc.apply_update(ledger.base)
+
+        def move():
+            for key, order in orders:
+                c.photos[key]["order"] = order
+
+        return c.edit(move)
+
+    # client id가 큰 쪽이 같은 키의 동시 쓰기에서 이긴다
+    big = reorder(200, (("p2", 0), ("p0", 1), ("p1", 2)))
+    small = reorder(100, (("p1", 0), ("p2", 1), ("p0", 2)))
+    for update in (big, small) if winner_first else (small, big):
+        routed, _ = take(ledger, update)
+        assert routed.lost == 1
+
+
 def test_ledger_follows_later_edits_to_a_carried_stroke():
     """(2) 옮긴 획을 바로 자르거나 옮기면 새 장에서도 그대로 된다(원래 획과 조각이 겹치지 않는다)."""
     c = Client()
