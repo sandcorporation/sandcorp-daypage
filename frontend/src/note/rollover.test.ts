@@ -8,6 +8,9 @@ const SWITCHED_DRAGGING: RollEvent = { type: 'switched', pending: 1 }
 const EDIT: RollEvent = { type: 'edit' }
 const LOST2: RollEvent = { type: 'lost', count: 2 }
 const CLOSED: RollEvent = { type: 'closed' }
+const REPLACED_OPEN: RollEvent = { type: 'replaced', open: true }
+const REPLACED_SHUT: RollEvent = { type: 'replaced', open: false }
+const RETIRED: RollEvent = { type: 'retired' }
 
 const step = (phase: RollPhase, lost = 0, destroy = false): RollStep => ({ phase, lost, destroy })
 
@@ -44,6 +47,20 @@ const TABLE: [RollPhase, RollEvent, RollStep][] = [
   ['closed', SWITCHED_DRAGGING, step('closed', 1, true)],
   ['draining', SWITCHED_DRAGGING, step('draining')],
   ['done', SWITCHED_DRAGGING, step('done')],
+  // 같은 장에 다시 붙기(#312): 소켓이 열린 옛 연결은 바로 닫지 않고 물러나 100·106을 기다린다
+  ['live', REPLACED_OPEN, step('retiring')],
+  ['live', REPLACED_SHUT, step('done', 0, true)],
+  ['rolled', REPLACED_OPEN, step('draining')],
+  ['draining', REPLACED_OPEN, step('draining')],
+  ['closed', REPLACED_OPEN, step('closed', 0, true)],
+  ['retiring', EDIT, step('retiring')], // 열린 소켓으로 간다
+  ['retiring', LOST2, step('retiring', 2)],
+  ['retiring', ROLLED, step('draining')], // 화면은 이미 이 연결을 놓았다: 서버가 닫을 때까지 둔다
+  ['retiring', CLOSED, step('done', 0, true)],
+  ['retiring', RETIRED, step('done', 0, true)],
+  ['retiring', SWITCHED, step('retiring')],
+  ['live', RETIRED, step('live')],
+  ['draining', RETIRED, step('draining')],
 ]
 
 describe('장 교체 때 옛 장 연결의 전이표', () => {

@@ -174,3 +174,82 @@ test('#258 온라인에서 그리고 서버가 받은 뒤에는 떠날 때 묻�
   await expect.poll(() => link.answers).toBeGreaterThan(before)
   expect(await asksOnClose(page)).toBe(false)
 })
+
+/**
+ * 이 장 소켓을 거쳐 가는 틀을 잡아 둘 수 있게 한다. 잡는 동안 오가는 틀을 쌓아 두었다가 놓으면 차례대로 보낸다:
+ * 끊긴 줄 모르고 열려 있던 소켓이 다시 통하는 꼴(그 사이 한 내 편집이 봉인 뒤에야 서버에 닿는다). 닫힘은 그대로 전한다.
+ */
+async function withHeldSocket(page: Page) {
+  const queued: (() => void)[] = []
+  // 마지막 편집 뒤에 보낸 확인(sync step1)과 그 답(step2): 답이 오면 서버가 그 편집까지 저장했다(src/note/unsent.ts)
+  const link = { held: false, asked: false, saved: false }
+  await page.routeWebSocket(/\/ws\/notes\//, (ws) => {
+    const server = ws.connectToServer()
+    const pass = (send: () => void) => (link.held ? queued.push(send) : send())
+    ws.onMessage((m) => {
+      if (typeof m !== 'string' && m[0] === 0 && m[1] === 2) link.asked = link.saved = false
+      if (typeof m !== 'string' && m[0] === 0 && m[1] === 0) link.asked = true
+      pass(() => server.send(m))
+    })
+    server.onMessage((m) => {
+      if (typeof m !== 'string' && m[0] === 0 && m[1] === 1 && link.asked) link.saved = true
+      pass(() => ws.send(m))
+    })
+  })
+  return {
+    /** 지금까지 보낸 편집을 서버가 모두 저장했다 */
+    saved: () => link.saved,
+    hold: () => void (link.held = true),
+    release: () => {
+      link.held = false
+      for (const send of queued.splice(0)) send()
+    },
+  }
+}
+
+// #312 끊긴 채 바꾼 서식이 봉인을 넘기면, 다시 연결된 길(옛 소켓이 살아 있어 100·106이 오든, 새 연결이 4409로 거절되든)과
+// 관계없이 매번 「1개는 저장되지 않았어요」로 센다. 소켓은 열린 채 틀만 묶여 있다가 온라인이 되는 순간 풀려, 옛 연결의
+// 100·106과 online 사건의 새 연결(4409로 거절)이 경주한다(고치기 전에는 옛 연결을 바로 닫아 알림 없이 사라졌다).
+for (const size of [
+  { name: '1280', viewport: { width: 1280, height: 800 } },
+  { name: '390', viewport: { width: 390, height: 844 } },
+]) {
+  test.describe(`#312 오프라인 서식 → 봉인 → 온라인 (${size.name})`, () => {
+    test.use({ viewport: size.viewport })
+    for (let round = 1; round <= 5; round++) {
+      test(`${round}번째: 「1개는 저장되지 않았어요」`, async ({ page }) => {
+        const hour = (new Date().getUTCHours() + 9) % 24
+        test.skip(hour === 0, 'KST 0시대에는 지난 봉인 시각을 고를 수 없다')
+        const link = await withHeldSocket(page)
+        await openNote(page)
+        // 맞춰진 뒤의 편집이라야 저장 확인(sync step1)이 따라간다
+        await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨 · 자동 저장')
+        const vp = (await page.locator('.page-viewport').boundingBox())!
+        await page.keyboard.press('t')
+        await page.mouse.click(vp.x + vp.width / 2, vp.y + vp.height / 3)
+        await expect(page.locator('.page-frame [contenteditable="true"]')).toBeFocused()
+        await page.keyboard.insertText('hello')
+        await expect(page.locator('.page-frame')).toContainText('hello')
+        await page.keyboard.press('Escape')
+        await page.getByRole('button', { name: /글 상자 옮기기/ }).click()
+        const italic = page.getByRole('button', { name: '기울임' })
+        await expect(italic).toHaveAttribute('aria-pressed', 'false')
+        const noteId = new URL(page.url()).pathname.split('/')[2]
+        const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
+        // 봉인 전에 받아 두고 아직 저장하지 않은 편집이 있으면 서버는 늦은 편집과 함께 봉인 전 것으로 저장한다(잃지 않는다)
+        await expect.poll(link.saved, { intervals: [20] }).toBe(true)
+        link.hold()
+        await page.context().setOffline(true)
+        await expect(page.locator('.connection-pill')).toContainText('오프라인')
+        await italic.click()
+        await expect(italic).toHaveAttribute('aria-pressed', 'true')
+        // 이 탭이 오프라인인 동안 만든 사람의 다른 창에서 봉인한 것처럼 API로(브라우저 밖이라 오프라인과 무관하다)
+        const sealed = await page.context().request.patch(`/api/notes/${noteId}`, { data: { sealHour: hour }, headers: { 'X-CSRFToken': csrf, Referer: page.url() } })
+        expect(sealed.ok()).toBe(true)
+        link.release()
+        await page.context().setOffline(false)
+        await expect(page.locator('.toast')).toHaveText(/새 페이지가 열렸어요.*장이 바뀌는 순간 1개는 저장되지 않았어요/)
+      })
+    }
+  })
+}

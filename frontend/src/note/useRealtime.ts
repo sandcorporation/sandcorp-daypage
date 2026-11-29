@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 import { takePendingEdits } from '../page/pendingEdits'
-import { DRAIN_MAX_MS, rollAfter, type RollEvent, type RollPhase } from './rollover'
+import { CARRY_START, carryAfter, editGroups, type Carry, type CarryEvent } from './carry'
+import { DRAIN_MAX_MS, RETIRE_MAX_MS, rollAfter, type RollEvent, type RollPhase } from './rollover'
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline'
 
@@ -102,6 +103,16 @@ const SWITCH_GRACE_MS = 10_000
  */
 export const SILENT_AFTER_MS = 15_000
 
+/** 한 장 문서의 다시 연결 장부(#312, carry.ts). 장(문서)이 바뀌면 새로 연다. 물러나는 옛 연결도 같은 장부를 쓴다. */
+type Ledger = {
+  doc: Y.Doc
+  state: Carry
+  /** 지금 provider가 서버와 맞춰져 있고 브라우저가 온라인이다(이때 한 편집은 그 연결이 바로 보낸다) */
+  live: boolean
+  /** 물러나는 옛 연결을 놓는 함수들. 새 연결이 맞춰지면 모두 부른다. */
+  retirees: Set<() => void>
+}
+
 export function wsBaseUrl(noteId: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   return `${proto}//${window.location.host}/ws/notes/${noteId}/pages`
@@ -142,6 +153,13 @@ export function useRealtime({
   }
   /** 마지막으로 받아 쓴 머리말의 판. 판은 서버 전체에서 커지므로 다시 연결해도 이어 쓴다. */
   const infoSeq = useRef(0)
+  const ledger = useRef<Ledger>({ doc, state: CARRY_START, live: false, retirees: new Set() })
+  if (ledger.current.doc !== doc) ledger.current = { doc, state: CARRY_START, live: false, retirees: new Set() }
+  // 정리(cleanup) 때 그 까닭을 가린다: 같은 장·같은 문서에서 세대만 바뀌었으면 다시 붙기다
+  const latest = useRef({ noteId, pageKey, doc, generation })
+  latest.current = { noteId, pageKey, doc, generation }
+  const onEditsLostRef = useRef(onEditsLost)
+  onEditsLostRef.current = onEditsLost
 
   const startSwitch = useCallback(() => {
     if (!healthy.current) return
@@ -167,19 +185,55 @@ export function useRealtime({
   }, [loseConnection])
   useEffect(() => () => window.clearTimeout(switchTimer.current), [])
 
+  // 맞춰진 연결 없이 한 내 편집을 묶음으로 적는다(carry.ts). 남이 보낸 것(provider가 적용)은 local이 아니다.
+  useEffect(() => {
+    const book = ledger.current
+    const onTransaction = (tr: Y.Transaction) => {
+      if (!tr.local) return
+      const groups = editGroups(tr)
+      if (groups.length === 0) return
+      const next = carryAfter(book.state, { type: 'edit', groups, live: book.live && navigator.onLine })
+      book.state = next.state
+      if (next.lost > 0) onEditsLostRef.current?.(next.lost)
+    }
+    doc.on('afterTransaction', onTransaction)
+    return () => doc.off('afterTransaction', onTransaction)
+  }, [doc])
+
   useEffect(() => {
     // 같은 브라우저의 다른 탭과 직접 주고받지 않고 항상 서버를 거친다(서버가 봉인·권한을 판단).
     const p = new WebsocketProvider(wsBaseUrl(noteId), pageKey, doc, { disableBc: true, maxBackoffTime: 5000 })
     let everConnected = false
+    const book = ledger.current
+    book.live = false
+    const tell = (event: CarryEvent) => {
+      const next = carryAfter(book.state, event)
+      book.state = next.state
+      if (next.lost > 0) onEditsLost?.(next.lost)
+    }
+    // 지금 소켓이 서버와 맞춰졌는지. 맞춘 뒤의 4409는 서버가 그 연결로 받은 것을 센 뒤 닫은 것이고, 맞추기 전의 4409는
+    // 다시 붙자마자 거절된 것이라 끊긴 동안의 편집이 서버에 닿지 못했다(#312).
+    let syncedHere = false
     // 장 교체 때 이 연결이 할 일(rollover.ts). live가 아니면 서버가 이 장을 닫겠다고 했다: 뒤따르는 끊김은 장애가 아니다.
     let phase: RollPhase = 'live'
     let drainTimer: number | undefined
     const step = (event: RollEvent) => {
+      const was = phase
       const next = rollAfter(phase, event)
       phase = next.phase
       if (next.lost > 0) onEditsLost?.(next.lost)
+      if (was === 'retiring' && phase !== 'retiring') {
+        window.clearTimeout(drainTimer)
+        book.retirees.delete(retired)
+        tell({ type: 'retired' })
+      }
+      if (phase === 'draining' && was !== 'draining') {
+        window.clearTimeout(drainTimer)
+        drainTimer = window.setTimeout(() => step({ type: 'closed' }), DRAIN_MAX_MS)
+      }
       if (next.destroy) finish()
     }
+    const retired = () => step({ type: 'retired' })
     // 옛 연결이 닫힌 뒤 옛 문서에 한 편집은 보낼 길이 없어 센다. 남이 보낸 것(provider가 적용)은 세지 않는다.
     const onDocUpdate = (_update: Uint8Array, origin: unknown) => {
       if (origin !== p) step({ type: 'edit' })
@@ -204,7 +258,10 @@ export function useRealtime({
     // 자정 교체 알림: 새 날짜의 빈 장으로 옮겨 간다.
     p.messageHandlers[MESSAGE_PAGE_ROLLED] = (_encoder, decoder) => {
       const msg = JSON.parse(decoding.readVarString(decoder)) as { type: string; key: string }
-      if (msg.type === 'page_rolled' && phase === 'live') roll()
+      if (msg.type !== 'page_rolled') return
+      // 서버는 이 연결로 받은 편집을 옛 장에 넣거나 옮기거나 106으로 센다
+      tell({ type: 'rolled' })
+      if (phase === 'live' || phase === 'retiring') roll()
     }
     // 대기열 순번. 차례가 오면 서버가 같은 연결로 sync를 보내고, sync를 받으면 대기를 거둔다.
     p.messageHandlers[MESSAGE_QUEUED] = (_encoder, decoder) => {
@@ -245,24 +302,34 @@ export function useRealtime({
         everConnected = true
         setStatus('connected')
       } else if (s === 'connecting') {
+        syncedHere = false
+        book.live = false
         setStatus(everConnected ? 'reconnecting' : 'connecting')
       } else {
+        syncedHere = false
+        book.live = false
         if (phase === 'live') loseConnection()
         setStatus(navigator.onLine ? 'reconnecting' : 'offline')
       }
     }
     const onSync = (isSynced: boolean) => {
       setSynced(isSynced)
+      syncedHere = isSynced
+      book.live = isSynced && navigator.onLine
       if (!isSynced) return
       healthy.current = true
       endSwitch()
       setQueuePosition(null)
+      // 끊긴 동안의 편집은 이 연결이 sync로 보냈다. 물러나던 옛 연결은 더 기다릴 것이 없다.
+      tell({ type: 'synced' })
+      for (const retire of [...book.retirees]) retire()
     }
     function onClose(event: CloseEvent | null) {
       const code = event?.code
+      if (code === CLOSE.notToday) tell({ type: syncedHere ? 'rolled' : 'refused' })
       if (phase !== 'live') {
-        // 교체 뒤 옛 연결이 닫혔다. 화면이 아직 옛 장이면 새 장을 다시 찾는다.
-        if (phase === 'rolled' && code === CLOSE.notToday) onNotToday()
+        // 교체 뒤(또는 물러나던) 옛 연결이 닫혔다. 화면이 아직 옛 장이면 새 장을 다시 찾는다.
+        if ((phase === 'rolled' || phase === 'retiring') && code === CLOSE.notToday) onNotToday()
         step({ type: 'closed' })
       } else if (code === CLOSE.notToday) {
         roll()
@@ -275,6 +342,7 @@ export function useRealtime({
       }
     }
     const onOffline = () => {
+      book.live = false
       loseConnection()
       setStatus('offline')
     }
@@ -302,11 +370,24 @@ export function useRealtime({
       window.removeEventListener('offline', onOffline)
       window.removeEventListener('online', onOnline)
       setProvider(null)
+      book.live = false
+      const now = latest.current
+      if (now.noteId === noteId && now.pageKey === pageKey && now.doc === doc && now.generation !== generation) {
+        // 같은 장에 다시 붙는다(#312). 소켓이 열려 있으면 끊긴 동안의 편집이 이 연결로 서버에 닿고 100·106이 올 수 있어
+        // 바로 닫지 않고 물러나게 둔다. 새 연결이 맞춰지거나, 서버가 닫거나, RETIRE_MAX_MS가 지나면 놓는다.
+        step({ type: 'replaced', open: p.wsconnected })
+        if (phase === 'retiring') {
+          p.shouldConnect = false
+          book.retirees.add(retired)
+          tell({ type: 'retire' })
+          drainTimer = window.setTimeout(retired, RETIRE_MAX_MS)
+        }
+        return
+      }
       // 교체 알림을 받은 연결은 서버가 닫을 때까지 두어 늦은 편집을 보내고 버린 수를 받는다(#278). 그 밖에는 바로 닫는다.
       const pending = dropped.current
       dropped.current = 0
       step({ type: 'switched', pending })
-      if (phase === 'draining') drainTimer = window.setTimeout(() => step({ type: 'closed' }), DRAIN_MAX_MS)
     }
     // 콜백은 바뀌어도 다시 연결하지 않는다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
