@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import type { openNote } from './helpers'
+import { newBoxFocused, type openNote } from './helpers'
 
 type Pt = { x: number; y: number }
 /** 누르기·끌기: 손가락(Hands) 또는 마우스 */
@@ -193,11 +193,11 @@ export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<R
   const line = 32 * scale
   const top = Math.max(frame.y, view.y)
   const y = top + (Math.min(frame.y + frame.height, view.y + view.height) - top) / 2
-  const writing = page.locator('.textbox.is-focused .textbox-editor')
   const make = async (p: Pt, text: string) => {
     const n = saved.boxes().length
     await press.tap(p)
-    await expect(writing).toBeFocused()
+    // 새 상자 편집기가 초점을 받기 전에 치면 글이 앞 상자(위 상자)에 들어간다(#375)
+    await newBoxFocused(page)
     await page.keyboard.insertText(text)
     await expect.poll(() => saved.boxes().length).toBe(n + 1)
     const id = await page.locator('.textbox.is-focused').getAttribute('data-box-id')
@@ -208,6 +208,10 @@ export async function expectStackedRowHandleResizes(page: Page, saved: Awaited<R
   const x = sb.x - sb.width
   const upb = (await (await make({ x, y: y - line }, 'up')).boundingBox())!
   const a = await make({ x, y }, 'mid')
+  // 쓰는 상자의 ⠿는 상자 아래 바깥 왼쪽에 설 수 있다: 누른 y가 줄 칸 아래쪽이면(머리 높이에 따라 판마다 다르다) 한 줄 아래 같은 왼쪽 누름이
+  // 그 ⠿에 맞아 새 상자를 만들지 않는다(#375). 쓰는 곳을 옆 상자로 옮겨 가운데 상자 손잡이를 거둔다(옆 상자의 손잡이는 가운데 상자 쪽에 서지 않는다)
+  await press.tap({ x: sb.x + sb.width / 2, y: sb.y + sb.height / 2 })
+  await expect(side.locator('.textbox-editor')).toBeFocused()
   const dnb = (await (await make({ x, y: y + line }, 'down')).boundingBox())!
   const ab = (await a.boundingBox())!
   // 정말 줄마다 섰다: 위·아래 상자가 가운데 상자와 같은 왼쪽에서 세로로 몇 px 겹치고, 옆 상자는 가운데 상자 오른쪽에 맞붙었다
