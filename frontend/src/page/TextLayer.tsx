@@ -8,7 +8,8 @@ import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { hiddenGripSides, type GripSide } from './formatBarPlacement'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
-import { boxHandleLayout, boxHandles, type HitArea } from './boxHandles'
+import { boxHandleLayout, boxHandles, TEXT_INSET, type HitArea } from './boxHandles'
+import { caretPoint, focusOnPress, type BoxPressInput, type BoxPressPlace } from './boxPress'
 import { useMediaQuery } from '../components/useIsPhone'
 import { pageDeltaOf } from './viewTransform'
 import { floatingCovers, visibleBounds } from './visibleArea'
@@ -278,6 +279,52 @@ function TextBoxView({
     return pressOnOutside(target)
   }
 
+  /** 이 상자 안을 누른 곳(#377). 서식 막대는 막대가 맡는다(null) */
+  function placeOf(target: Element): BoxPressPlace | null {
+    if (inFormatBar(target)) return null
+    if (target.closest('.textbox-grip')) return 'grip'
+    if (target.closest('.textbox-handle')) return 'width-handle'
+    if (rootRef.current?.querySelector('.textbox-editor')?.contains(target)) return 'editor'
+    return 'frame'
+  }
+
+  /** 편집기에 초점을 주고 누른 자리(화면 px)에서 가장 가까운 글자 자리에 커서를 둔다(#377). */
+  function focusNearest(clientX: number, clientY: number) {
+    if (!editor) return
+    const { view: ev } = editor
+    // 편집기 좌우 글 여백 안으로 1px 들인다(보기를 돌려도 같은 거리)
+    const at = caretPoint({ x: clientX, y: clientY }, ev.dom.getBoundingClientRect(), (TEXT_INSET - 1) * scale)
+    const hit = ev.posAtCoords({ left: at.x, top: at.y })
+    const content = ev.state.doc
+    const sel = hit ? TextSelection.near(content.resolve(hit.pos)) : Selection.atEnd(content)
+    ev.dispatch(ev.state.tr.setSelection(sel))
+    ev.focus()
+  }
+
+  // 손가락으로 테두리를 톡 누른 것(뗄 때 초점을 준다: 둘째 손가락이 닿거나 끌면 화면 옮기기다)
+  const frameTap = useRef<{ id: number; x: number; y: number } | null>(null)
+
+  /** 편집기 밖 상자 테두리·여백을 누르면 이 상자 편집기로 초점을 준다: 초점이 body로 가 친 글이 사라지지 않는다(#377). */
+  function pressFrame(e: ReactPointerEvent<HTMLDivElement>) {
+    frameTap.current = null
+    if (!ownsPointer || !(e.target instanceof Element) || e.button > 0) return
+    const place = placeOf(e.target)
+    if (!place) return
+    const input: BoxPressInput = e.pointerType === 'mouse' ? 'mouse' : e.pointerType === 'pen' ? 'pen' : 'touch'
+    if (focusOnPress(place, input, fingerScrolls) !== 'nearest') return
+    // 마우스 누름의 기본 동작(초점을 누른 곳 = 초점 받을 수 없는 상자 → body로)을 막는다
+    e.preventDefault()
+    if (input === 'touch') frameTap.current = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    else focusNearest(e.clientX, e.clientY)
+  }
+
+  function releaseFrame(e: ReactPointerEvent<HTMLDivElement>) {
+    const tap = frameTap.current
+    frameTap.current = null
+    if (!tap || tap.id !== e.pointerId || e.type === 'pointercancel') return
+    if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < TEXT_DRAG_SLOP) focusNearest(e.clientX, e.clientY)
+  }
+
   function focusTo(target: EventTarget | null): FocusTo {
     if (target instanceof Node && target === gripRef.current) return 'grip'
     const content = rootRef.current?.querySelector('.textbox-editor')
@@ -494,6 +541,16 @@ function TextBoxView({
     }
   })
 
+  // 테두리를 누른 손가락에 둘째 손가락이 닿아 화면 옮기기·확대가 되면 그 톡은 거둔다(#377)
+  useEffect(() => {
+    const frame = rootRef.current?.closest('.page-frame')
+    const drop = () => {
+      frameTap.current = null
+    }
+    frame?.addEventListener(PAN_START_EVENT, drop)
+    return () => frame?.removeEventListener(PAN_START_EVENT, drop)
+  }, [])
+
   usePendingEdit(() => {
     const s = dragStart.current
     dragStart.current = null
@@ -571,9 +628,16 @@ function TextBoxView({
         lineHeight: `${LINE_GAP}px`,
         borderColor: others[0]?.color,
       }}
+      onPointerDown={pressFrame}
       onPointerMove={moveDrag}
-      onPointerUp={(e) => void endDrag(e)}
-      onPointerCancel={cancelDrag}
+      onPointerUp={(e) => {
+        endDrag(e)
+        releaseFrame(e)
+      }}
+      onPointerCancel={(e) => {
+        cancelDrag()
+        releaseFrame(e)
+      }}
     >
       {others.length > 0 && (
         <span
