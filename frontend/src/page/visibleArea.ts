@@ -1,0 +1,43 @@
+import type { Covers, Rect } from './formatBarPlacement'
+
+/**
+ * 지면 위에 떠 있는 것(서식 막대·⠿ 손잡이)이 보이고 눌리는 칸을 화면에서 읽는 한 곳(#308).
+ * 자리 계산은 formatBarPlacement의 순수 함수가 하고, 여기서는 화면의 사각형만 모은다.
+ */
+
+/**
+ * 요소가 보일 수 있는 범위: 화면과, 넘침을 잘라 내는 조상들이 겹친 영역(안쪽 edge px).
+ * 지면 보이는 칸에서는 요소의 scroll-margin(떠 있는 도구 막대 몫)만큼 더 비켜선다.
+ */
+export function visibleBounds(el: HTMLElement, edge = 8): Rect {
+  let left = edge
+  let right = window.innerWidth - edge
+  let top = edge
+  let bottom = window.innerHeight - edge
+  const style = getComputedStyle(el)
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const ps = getComputedStyle(p)
+    const r = p.getBoundingClientRect()
+    const viewport = p.classList.contains('page-viewport')
+    if (ps.overflowX !== 'visible') {
+      // 세로 스크롤 막대 자리는 뺀다
+      const innerRight = p.clientWidth ? r.left + p.clientLeft + p.clientWidth : r.right
+      left = Math.max(left, r.left + ((viewport && parseFloat(style.scrollMarginLeft)) || edge))
+      right = Math.min(right, innerRight - ((viewport && parseFloat(style.scrollMarginRight)) || edge))
+    }
+    if (ps.overflowY !== 'visible') {
+      top = Math.max(top, r.top + edge)
+      bottom = Math.min(bottom, r.bottom - edge)
+    }
+  }
+  return { left, right, top, bottom }
+}
+
+/** 화면 위·아래 가장자리에 떠 있는 것(보이는 칸의 세로 끝을 깎는다): 머리글·위 도구 막대 / 바닥 칩·보기 칸·아래 도구 막대·곡선 막대 */
+export function floatingCovers(): Covers {
+  const rects = (sel: string) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect())
+  return {
+    top: rects('.note-header, .toolbar[data-dock="top"]'),
+    bottom: rects('.bottom-area > *, .toolbar[data-dock="bottom"], .curve-bar'),
+  }
+}

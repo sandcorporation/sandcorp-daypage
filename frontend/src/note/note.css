@@ -194,6 +194,30 @@
   align-items: flex-start;
 }
 
+/* 막대가 넘쳐 스크롤되면 넘친 쪽 끝을 흐리게 해 단추가 더 있다는 것을 보인다(Toolbar가 data-more를 단다, #308) */
+.toolbar[data-more] {
+  --more-fade: 28px;
+  --more-dim: rgba(0, 0, 0, 0.2);
+}
+.toolbar[data-more-axis='y'][data-more='end'] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--more-fade)), var(--more-dim));
+}
+.toolbar[data-more-axis='y'][data-more='start'] {
+  mask-image: linear-gradient(to top, #000 calc(100% - var(--more-fade)), var(--more-dim));
+}
+.toolbar[data-more-axis='y'][data-more='start end'] {
+  mask-image: linear-gradient(to bottom, var(--more-dim), #000 var(--more-fade), #000 calc(100% - var(--more-fade)), var(--more-dim));
+}
+.toolbar[data-more-axis='x'][data-more='end'] {
+  mask-image: linear-gradient(to right, #000 calc(100% - var(--more-fade)), var(--more-dim));
+}
+.toolbar[data-more-axis='x'][data-more='start'] {
+  mask-image: linear-gradient(to left, #000 calc(100% - var(--more-fade)), var(--more-dim));
+}
+.toolbar[data-more-axis='x'][data-more='start end'] {
+  mask-image: linear-gradient(to right, var(--more-dim), #000 var(--more-fade), #000 calc(100% - var(--more-fade)), var(--more-dim));
+}
+
 /* 도구 막대 */
 .toolbar {
   flex: 0 0 auto;
@@ -920,7 +944,9 @@
   --note-curve-h: 48px;
 }
 .note-screen .page-viewport {
-  padding-bottom: calc(var(--note-floor) + var(--cover-bottom, 0px) + var(--cover-curve, 0px));
+  /* 지면 칸 바닥에 떠 있는 칩·보기 칸 몫. 지면 칸이 이미 그 위에서 끝나면(아래 도구 막대) 0이다 */
+  --viewport-floor: var(--note-floor);
+  padding-bottom: calc(var(--viewport-floor) + var(--cover-bottom, 0px) + var(--cover-curve, 0px));
 }
 .note-screen .page-viewport:has(.curve-bar) {
   --cover-curve: calc(var(--note-curve-h) + 8px);
@@ -928,7 +954,7 @@
 /* 서식 막대를 열면 떠 있는 것(바닥 칩·보기 칸·막대) 밖으로 스크롤해 보인다(#291). 비켜설 몫은 위 여백과 같다. */
 .note-screen .format-bar {
   scroll-margin: calc(8px + var(--cover-top, 0px)) calc(8px + var(--cover-right, 0px))
-    calc(var(--note-floor) + var(--cover-bottom, 0px) + var(--cover-curve, 0px) + 8px) calc(8px + var(--cover-left, 0px));
+    calc(var(--viewport-floor, var(--note-floor)) + var(--cover-bottom, 0px) + var(--cover-curve, 0px) + 8px) calc(8px + var(--cover-left, 0px));
 }
 
 /* 알림은 바닥에 떠 있는 것을 가리지 않는다(#282): 아래 칩·보기 칸 위, 곡선 막대나 아래 도구 막대가 있으면 그 위.
@@ -1663,7 +1689,8 @@
   background: var(--accent-soft);
 }
 
-@media (max-width: 720px) {
+/* 낮은 화면(가로로 든 휴대폰 등)도 머리글을 작게 해 지면 칸을 남긴다(#308) */
+@media (max-width: 720px), (max-height: 500px) {
 
   /* 머리글을 작게: 로고와 날짜를 빼고(늘 오늘이다) 이름·남은 시간·버튼만. 이름 자리가 모자라면 버튼 묶음이 둘째 줄로 간다 */
   .note-header {
@@ -1846,8 +1873,9 @@
   color: var(--muted);
   background: var(--paper-dark);
 }
-@media (max-width: 720px) {
-  /* 휴대폰: 아래 오른쪽 확대·축소와 겹치지 않게 아이콘만 */
+/* 휴대폰·낮은 화면: 아래 오른쪽 보기 칸과 한 줄에 들도록 아이콘만. 낮은 화면에서 보기 칸이 칩 위 줄로 올라가면
+   서식 막대·글 상자가 들어갈 지면 칸이 남지 않는다(#308) */
+@media (max-width: 720px), (max-height: 500px) {
   .news-btn {
     min-height: 32px;
     width: 32px;
@@ -1916,7 +1944,7 @@
 .pill-short {
   display: none;
 }
-@media (max-width: 720px) {
+@media (max-width: 720px), (max-height: 500px) {
   .pill-long {
     display: none;
   }
@@ -2137,6 +2165,11 @@
   /* 아래 툴바는 아래 칩(연결·새 소식·건의·배율) 위에 둔다 */
   .note-body[data-dock='bottom'] {
     padding-bottom: var(--note-floor);
+  }
+  /* 지면 칸은 막대 위에서 끝나 칩·보기 칸이 지면 위에 뜨지 않는다. 바닥 몫을 또 비우면 낮은 화면에서
+     지면 칸이 줄지 못해 막대를 보기 칸 아래로 밀어낸다(#308) */
+  .note-screen:not([data-focus]) .note-body[data-dock='bottom'] .page-viewport {
+    --viewport-floor: 0px;
   }
   .note-screen:has(.note-body[data-dock='bottom']) .toast {
     --toast-over-toolbar: calc(var(--note-toolbar-h, 67px) + 8px);

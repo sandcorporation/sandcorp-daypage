@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Po
 import * as Y from 'yjs'
 import { readTextBox, textBoxContent, textboxesMap, updateTextBox, type TextBox } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { placeGrip } from './formatBarPlacement'
+import { hiddenGripSides, placeGrip, type GripSide } from './formatBarPlacement'
 import { usePageViewTransform } from './viewContext'
 import { pageDeltaOf } from './viewTransform'
+import { floatingCovers, visibleBounds } from './visibleArea'
 import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
 import { CharCounter } from './CharCounter'
@@ -19,6 +20,8 @@ import { TEXT_DRAG_SLOP, usePendingEdit } from './pendingEdits'
 
 /** '○○ 이어 쓰는 중'이 상자 오른쪽에 들어갈 화면 폭(px, 대략) */
 const EDITING_LABEL_ROOM = 170
+const PAGE = { width: PAGE_WIDTH, height: PAGE_HEIGHT }
+const NO_SIDES: GripSide[] = []
 
 type Props = {
   doc: Y.Doc
@@ -227,14 +230,41 @@ function TextBoxView({
   const y = (drag?.y ?? box.y) + offset.dy
   const width = drag?.width ?? box.width
   const others = editors.get(box.id) ?? []
-  // 손잡이는 장 네 귀퉁이·네 변 어디의 상자에서도 장 안에 둔다(장 밖은 잘린다, #301·#306)
-  const grip = placeGrip({ x, y, width, height: boxHeight }, scale, { width: PAGE_WIDTH, height: PAGE_HEIGHT })
+  const view = usePageViewTransform()
+  // 손잡이는 장 네 귀퉁이·네 변 어디의 상자에서도 장 안에 둔다(장 밖은 잘린다, #301·#306).
+  // 쪽은 화면 방향으로 고르고(보기를 돌려도 화면 왼쪽부터), 쓰는 상자는 화면에서 가리는 쪽(머리글·도구 막대·칩·보기 칸, 지면 칸 밖)을 건너뛴다(#308).
+  const [gripHidden, setGripHidden] = useState<GripSide[]>([])
+  const grip = placeGrip({ x, y, width, height: boxHeight }, scale, PAGE, view, focused ? gripHidden : NO_SIDES)
+  const measureGrip = focused && interactive
+  useEffect(() => {
+    if (!measureGrip) return
+    let raf = 0
+    const measure = () => {
+      raf = 0
+      const el = rootRef.current
+      const frame = el?.closest('.page-frame')
+      if (!el || !frame) return
+      const f = frame.getBoundingClientRect()
+      const area = { frame: { left: f.left, top: f.top }, bounds: visibleBounds(el, 0), covers: floatingCovers() }
+      const hidden = hiddenGripSides({ x, y, width, height: boxHeight }, scale, PAGE, view, area)
+      setGripHidden((prev) => (prev.join() === hidden.join() ? prev : hidden))
+    }
+    const onMove = () => {
+      if (!raf) raf = requestAnimationFrame(measure)
+    }
+    measure()
+    window.addEventListener('scroll', onMove, { capture: true, passive: true })
+    window.addEventListener('resize', onMove)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('scroll', onMove, { capture: true })
+      window.removeEventListener('resize', onMove)
+    }
+  }, [measureGrip, x, y, width, boxHeight, scale, view])
   // 아무도 쓰지 않는 빈 상자는 보이지 않게 둔다(나갔다 들어와 남은 상자 등).
   // 포커스는 받을 수 있어야 하므로 visibility 대신 투명도로 숨긴다.
   const empty = useEditorState({ editor, selector: ({ editor: e }) => e?.isEmpty ?? false })
   const idleEmpty = empty && !focused && focusId !== box.id && others.length === 0 && !drag
-
-  const view = usePageViewTransform()
 
   function frameRect(): { left: number; top: number } {
     const frame = rootRef.current?.closest('.page-frame')

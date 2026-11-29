@@ -1,3 +1,5 @@
+import { pageToDisplay, viewMatrix, VIEW_IDENTITY, type ViewTransform } from './viewTransform'
+
 /** 서식 막대와 가림 사이 여유(px) */
 const BAR_GAP = 8
 /** 막대를 상자 위에 띄울 때 상자 윗변과의 틈(화면 px) */
@@ -28,34 +30,88 @@ export function verticalBounds(bar: Span, bounds: Rect, covers: Covers, edge = B
   return { left: top, right: bottom }
 }
 
-const overlaps = (a: Rect, b: Rect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+const union = (a: Rect, b: Rect): Rect => ({
+  left: Math.min(a.left, b.left),
+  top: Math.min(a.top, b.top),
+  right: Math.max(a.right, b.right),
+  bottom: Math.max(a.bottom, b.bottom),
+})
 
-/** 가로 자리 left에서 세로 자리를 정한다: 상자 위(칸이 없으면 아래), 보이는 세로 칸 안으로 */
-function placeAt(left: number, box: Rect, bar: { width: number; height: number }, bounds: Rect, covers: Covers) {
-  const v = verticalBounds({ left, right: left + bar.width }, bounds, covers)
-  const below = box.top - v.left < bar.height + ABOVE_GAP
-  const wantTop = below ? box.bottom + ABOVE_GAP : box.top - ABOVE_GAP - bar.height
-  const top = wantTop + shiftIntoBounds({ left: wantTop, right: wantTop + bar.height }, v)
-  return { left, top, below }
-}
+/** 서식 막대 자리. scroll은 막대가 들어갈 칸을 만들려고 지면을 화면 아래로 옮길 거리(px, 음수면 위로) */
+export type BarPlace = { left: number; top: number; below: boolean; scroll?: number }
 
 /**
- * 서식 막대를 화면 어디에 둘지(#299). 막대는 보기를 돌려도 화면에 바로 선다.
- * 상자(화면에 보이는 상자와 옮기기 손잡이를 합친 칸) 왼쪽 위에 맞춰 두고, 위에 막대가 들어갈 칸이 없으면 아래에 둔다.
- * 가로는 bounds 안으로, 세로는 그 가로 자리에서 가림을 뺀 보이는 칸 안으로 민다. 칸보다 크면 왼쪽·위 끝을 맞춘다.
- * 칸이 좁아 밀린 막대가 손잡이(grip)를 덮으면 손잡이 오른쪽(안 되면 왼쪽)으로 비켜선다: 손잡이를 뗀 손가락의 누르기가 막대 단추에 떨어지지 않게.
+ * 서식 막대를 화면 어디에 둘지(#299·#308). 막대는 보기를 돌려도 화면에 바로 선다.
+ * 상자(화면에 보이는 상자와 ⠿ 손잡이를 합친 칸)를 덮지 않는 자리를 이 차례로 찾는다:
+ * 1. 상자 위(칸이 없으면 아래) — 가로는 상자 왼쪽에 맞추고, 가림(보기 칸 등)에 걸려 칸이 없으면 보이는 칸 왼쪽·오른쪽 끝으로
+ * 2. 상자 옆(오른쪽, 안 되면 왼쪽) — 낮은 화면에서 위·아래 칸이 막대보다 낮을 때
+ * 3. 지면을 옮기면(scroll, scrollRoom 안에서 가장 적게) 상자 위나 아래에 칸이 생기는 자리 — 상자와 막대가 함께 들어가는 칸이면
+ * 어디도 안 되면 상자 왼쪽 위에서 보이는 칸 안으로 민다(상자를 덮을 수 있다).
+ * 보이는 칸은 bounds(창·잘라 내는 조상)에서 막대와 가로로 겹치는 위·아래 가림을 뺀 칸이다(verticalBounds).
  */
-export function placeFormatBar(box: Rect, bar: { width: number; height: number }, bounds: Rect, covers: Covers, grip?: Rect) {
-  const span = grip ? { ...box, top: Math.min(box.top, grip.top), bottom: Math.max(box.bottom, grip.bottom) } : box
-  const at = (want: number) => placeAt(want + shiftIntoBounds({ left: want, right: want + bar.width }, bounds), span, bar, bounds, covers)
-  const p = at(box.left - 2)
-  const hits = (q: { left: number; top: number }) => !!grip && overlaps(grip, { left: q.left, top: q.top, right: q.left + bar.width, bottom: q.top + bar.height })
-  if (!hits(p)) return p
-  for (const want of [grip!.right + ABOVE_GAP, grip!.left - ABOVE_GAP - bar.width]) {
-    const q = at(want)
-    if (!hits(q)) return q
+export function placeFormatBar(
+  box: Rect,
+  bar: { width: number; height: number },
+  bounds: Rect,
+  covers: Covers,
+  grip?: Rect,
+  /** 지면을 화면 아래(down)·위(up)로 옮길 수 있는 거리(px). 스크롤 상자의 남은 스크롤 */
+  scrollRoom: { down: number; up: number } = { down: Infinity, up: Infinity },
+): BarPlace {
+  const span = grip ? union(box, grip) : box
+  const xIn = (want: number) => want + shiftIntoBounds({ left: want, right: want + bar.width }, bounds)
+  const band = (left: number) => verticalBounds({ left, right: left + bar.width }, bounds, covers)
+  const fits = (top: number, v: Span) => top >= v.left && top + bar.height <= v.right
+  const xs = [...new Set([box.left - 2, bounds.left, bounds.right - bar.width].map(xIn))]
+  for (const left of xs) {
+    const v = band(left)
+    const above = span.top - ABOVE_GAP - bar.height
+    if (fits(above, v)) return { left, top: above, below: false }
+    const below = span.bottom + ABOVE_GAP
+    if (fits(below, v)) return { left, top: below, below: true }
   }
-  return p
+  for (const left of [span.right + ABOVE_GAP, span.left - ABOVE_GAP - bar.width]) {
+    if (left < bounds.left || left + bar.width > bounds.right) continue
+    const v = band(left)
+    if (v.right - v.left < bar.height) continue
+    return { left, top: Math.min(Math.max(box.top, v.left), v.right - bar.height), below: false }
+  }
+  let best: BarPlace | undefined
+  for (const left of xs) {
+    const v = band(left)
+    // 옮길 거리 s의 범위: 막대가 위면 [칸 위 + 막대 − 상자 위, 칸 아래 − 상자 아래], 아래면 [칸 위 − 상자 위, 칸 아래 − 막대 − 상자 아래]
+    const options = [
+      { below: false, lo: v.left + bar.height + ABOVE_GAP - span.top, hi: v.right - span.bottom },
+      { below: true, lo: v.left - span.top, hi: v.right - bar.height - ABOVE_GAP - span.bottom },
+    ]
+    for (const o of options) {
+      const lo = Math.max(o.lo, -scrollRoom.up)
+      const hi = Math.min(o.hi, scrollRoom.down)
+      if (lo > hi) continue
+      const scroll = Math.min(Math.max(0, lo), hi)
+      if (best && Math.abs(best.scroll ?? 0) <= Math.abs(scroll)) continue
+      const top = o.below ? span.bottom + scroll + ABOVE_GAP : span.top + scroll - ABOVE_GAP - bar.height
+      best = { left, top, below: o.below, scroll }
+    }
+  }
+  if (best) return best
+  // 칸이 막대·상자·손잡이를 함께 담지 못한다(낮은 화면에서 지면 칸이 아주 낮다): 칸 안에서 손잡이를 가장 덜, 다음으로 글을 가장 덜 가리는 자리
+  let fallback: { place: BarPlace; cost: [number, number] } | undefined
+  for (const left of xs) {
+    const v = band(left)
+    for (const top of [v.left, v.right - bar.height, box.top - ABOVE_GAP - bar.height, box.bottom + ABOVE_GAP]) {
+      const t = Math.max(Math.min(top, v.right - bar.height), v.left)
+      const r = { left, top: t, right: left + bar.width, bottom: t + bar.height }
+      const cost: [number, number] = [grip ? overlapArea(r, grip) : 0, overlapArea(r, box)]
+      if (fallback && (fallback.cost[0] < cost[0] || (fallback.cost[0] === cost[0] && fallback.cost[1] <= cost[1]))) continue
+      fallback = { place: { left, top: t, below: t + bar.height / 2 > (box.top + box.bottom) / 2 }, cost }
+    }
+  }
+  return fallback!.place
+}
+
+function overlapArea(a: Rect, b: Rect): number {
+  return Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top))
 }
 
 /** ⠿ 손잡이의 화면 크기(px). 장 배율을 거꾸로 적용해 늘 이 크기로 보인다 */
@@ -66,18 +122,21 @@ const GRIP_GAP = 2
 const GRIP_LEFT_ROOM = 36
 
 export type GripSide = 'left' | 'under' | 'above' | 'right' | 'inside'
+type PageBox = { x: number; y: number; width: number; height: number }
+type Placed = { side: GripSide; x: number; y: number }
 
-/**
- * ⠿ 손잡이 자리(#306). 상자(장 좌표 x·y·폭·높이)에 대한 손잡이 왼쪽 위의 상대 위치(장 px)를 돌려준다.
- * 손잡이는 장(page, 장 좌표) 안에만 둔다: 장 밖은 `.page-frame`이 잘라 누를 수 없다.
- * 차례: 상자 왼쪽 → 왼쪽 칸이 없으면 상자 아래 왼쪽 바깥(#301) → 아래도 장 끝이면 상자 위 왼쪽 바깥 →
- * 상자 오른쪽 → 어디도 안 되면 상자 안 왼쪽 위. 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
- */
-export function placeGrip(
-  box: { x: number; y: number; width: number; height: number },
-  scale: number,
-  page: { width: number; height: number },
-): { side: GripSide; x: number; y: number } {
+/** 장 쪽(상자 왼쪽·아래·위·오른쪽)의 장 좌표 방향 */
+const PAGE_DIR: Record<Exclude<GripSide, 'inside'>, [number, number]> = { left: [-1, 0], under: [0, 1], above: [0, -1], right: [1, 0] }
+/** 화면에서 손잡이를 둘 차례: 왼쪽 → 아래 → 위 → 오른쪽 */
+const SCREEN_ORDER: [number, number][] = [
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [1, 0],
+]
+
+/** 상자 네 쪽의 손잡이 자리(장 px, 상자 왼쪽 위 기준)와 그 쪽에 장 칸이 있는지. 화면 방향 차례로 늘어놓는다 */
+function gripCandidates(box: PageBox, scale: number, page: { width: number; height: number }, view: ViewTransform) {
   const w = GRIP.width / scale
   const h = GRIP.height / scale
   const gap = GRIP_GAP / scale
@@ -85,11 +144,69 @@ export function placeGrip(
   // 장 안으로 민 상대 위치
   const dx = (want: number) => clamp(want, -box.x, page.width - w - box.x)
   const dy = (want: number) => clamp(want, -box.y, page.height - h - box.y)
-  if (box.x * scale >= GRIP_LEFT_ROOM) return { side: 'left', x: -w, y: dy(-gap) }
-  const under = box.height + gap
-  if (box.y + under + h <= page.height) return { side: 'under', x: dx(-gap), y: under }
-  const above = -gap - h
-  if (box.y + above >= 0) return { side: 'above', x: dx(-gap), y: above }
-  if (box.x + box.width + w <= page.width) return { side: 'right', x: box.width, y: dy(-gap) }
-  return { side: 'inside', x: dx(0), y: dy(0) }
+  const sides: Record<Exclude<GripSide, 'inside'>, { room: boolean; x: number; y: number }> = {
+    left: { room: box.x * scale >= GRIP_LEFT_ROOM, x: -w, y: dy(-gap) },
+    under: { room: box.y + box.height + gap + h <= page.height, x: dx(-gap), y: box.height + gap },
+    above: { room: box.y - gap - h >= 0, x: dx(-gap), y: -gap - h },
+    right: { room: box.x + box.width + w <= page.width, x: box.width, y: dy(-gap) },
+  }
+  // 장 방향 → 화면 방향(보기 회전·거울의 선형 부분)
+  const [a, b, c, d] = viewMatrix(view, 1, 1)
+  const onScreen = (side: keyof typeof PAGE_DIR) => {
+    const [px, py] = PAGE_DIR[side]
+    return [Math.round(a * px + c * py), Math.round(b * px + d * py)]
+  }
+  const keys = Object.keys(PAGE_DIR) as (keyof typeof PAGE_DIR)[]
+  const ordered = SCREEN_ORDER.map(([sx, sy]) => keys.find((k) => onScreen(k)[0] === sx && onScreen(k)[1] === sy)!)
+  return { ordered: ordered.map((side) => ({ side, ...sides[side] })), inside: { side: 'inside' as const, x: dx(0), y: dy(0) }, w, h }
+}
+
+/**
+ * ⠿ 손잡이 자리(#306·#308). 상자(장 좌표 x·y·폭·높이)에 대한 손잡이 왼쪽 위의 상대 위치(장 px)를 돌려준다.
+ * 손잡이는 장(page, 장 좌표) 안에만 둔다: 장 밖은 `.page-frame`이 잘라 누를 수 없다.
+ * 쪽은 화면 방향으로 고른다(보기를 돌리거나 뒤집어도): 상자 왼쪽 → 왼쪽 칸이 없으면 상자 아래 바깥(#301) →
+ * 아래도 장 끝이면 상자 위 바깥 → 상자 오른쪽 → 어디도 안 되면 상자 안. 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
+ * hidden에 든 쪽(화면에서 가리거나 잘리는 쪽, hiddenGripSides)은 다른 쪽에 칸이 있으면 건너뛴다.
+ */
+export function placeGrip(
+  box: PageBox,
+  scale: number,
+  page: { width: number; height: number },
+  view: ViewTransform = VIEW_IDENTITY,
+  hidden: readonly GripSide[] = [],
+): Placed {
+  const { ordered, inside } = gripCandidates(box, scale, page, view)
+  const roomy = ordered.filter((s) => s.room)
+  const pick = roomy.find((s) => !hidden.includes(s.side)) ?? roomy[0] ?? inside
+  return { side: pick.side, x: pick.x, y: pick.y }
+}
+
+/** 손잡이를 고를 때 본 화면: 장(.page-frame)의 화면 왼쪽 위와 보이는 칸(bounds에서 위·아래 가림을 뺀 칸) */
+export type GripArea = { frame: { left: number; top: number }; bounds: Rect; covers: Covers }
+
+/** 장 좌표 사각형 → 화면 사각형 */
+export function pageRectOnScreen(view: ViewTransform, r: PageBox, scale: number, frame: { left: number; top: number }): Rect {
+  const pts = [
+    [r.x, r.y],
+    [r.x + r.width, r.y],
+    [r.x, r.y + r.height],
+    [r.x + r.width, r.y + r.height],
+  ].map(([x, y]) => pageToDisplay(view, { x, y }, scale))
+  const xs = pts.map((p) => p.x + frame.left)
+  const ys = pts.map((p) => p.y + frame.top)
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }
+}
+
+/** 화면 사각형이 보이는 칸 안에 다 들어 있는지(머리글·도구 막대·칩·보기 칸에 가리거나 지면 칸 밖으로 잘리지 않는지) */
+export function insideArea(r: Rect, area: Pick<GripArea, 'bounds' | 'covers'>, slack = 0.5): boolean {
+  const v = verticalBounds({ left: r.left, right: r.right }, area.bounds, area.covers, 0)
+  return r.left >= area.bounds.left - slack && r.right <= area.bounds.right + slack && r.top >= v.left - slack && r.bottom <= v.right + slack
+}
+
+/** 손잡이를 두면 화면에서 가리거나 잘리는 쪽 */
+export function hiddenGripSides(box: PageBox, scale: number, page: { width: number; height: number }, view: ViewTransform, area: GripArea): GripSide[] {
+  const { ordered, w, h } = gripCandidates(box, scale, page, view)
+  return ordered
+    .filter((s) => !insideArea(pageRectOnScreen(view, { x: box.x + s.x, y: box.y + s.y, width: w, height: h }, scale, area.frame), area))
+    .map((s) => s.side)
 }

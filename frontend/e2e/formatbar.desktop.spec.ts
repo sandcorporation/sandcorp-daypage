@@ -337,3 +337,129 @@ for (const size of LANDSCAPE) {
     }
   })
 }
+
+// #308 낮은 화면·돌린 보기: 보기 칸·서식 막대·손잡이·도구 막대가 서로 가리지 않는다.
+
+/** 보이는 지면 칸(지면·지면 칸·바닥 칩/보기 칸 위)의 (fx, fy) 자리에 글 상자를 만든다 */
+async function boxAt(page: Page, saved: Saved, fx: number, fy: number) {
+  const at = await page.evaluate(
+    ([fx, fy]) => {
+      const f = document.querySelector('.page-frame')!.getBoundingClientRect()
+      const v = document.querySelector('.page-viewport')!.getBoundingClientRect()
+      const floor = Math.min(innerHeight, ...[...document.querySelectorAll('.bottom-area > *')].map((e) => e.getBoundingClientRect().top))
+      const left = Math.max(f.left, v.left, 0) + 4
+      const right = Math.min(f.right, v.right, innerWidth) - 4
+      const top = Math.max(f.top, v.top) + 4
+      const bottom = Math.min(f.bottom, v.bottom, floor) - 4
+      return { x: left + (right - left) * fx, y: top + (bottom - top) * fy }
+    },
+    [fx, fy],
+  )
+  await page.getByRole('button', { name: /^글씨/ }).first().tap()
+  await page.touchscreen.tap(at.x, at.y)
+  await page.keyboard.insertText('hello')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+}
+
+/** 화면의 사각형 하나: 그 가운데를 누르면 그 요소가 눌리는지 */
+async function hits(page: Page, selector: string) {
+  return page.locator(selector).first().evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false
+    const hit = document.elementFromPoint(x, y)
+    return !!hit && el.contains(hit)
+  })
+}
+
+async function rectOf(page: Page, selector: string): Promise<Rect> {
+  return page.locator(selector).first().evaluate((el) => {
+    const r = el.getBoundingClientRect()
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+  })
+}
+
+const turnRight = (page: Page) => page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).tap()
+
+test.describe('#308 낮은 화면 터치 844x390', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  test('#308 아래 도구 막대: 단추가 모두 눌리고 보기 칸·칩과 겹치지 않는다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
+    await openNote(page)
+    await page.screenshot({ path: 'test-results/shots-308/toolbar-bottom-844x390.png' })
+    const r = await page.evaluate(() => {
+      const box = (e: Element) => e.getBoundingClientRect()
+      const toolbar = box(document.querySelector('.toolbar')!)
+      const floating = [...document.querySelectorAll('.bottom-area > *')].map(box)
+      const blocked = [...document.querySelectorAll<HTMLElement>('.toolbar button')]
+        .filter((b) => b.getClientRects().length > 0)
+        .filter((b) => {
+          const q = b.getBoundingClientRect()
+          const hit = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2)
+          return !hit || !b.contains(hit)
+        })
+        .map((b) => b.getAttribute('aria-label'))
+      return { toolbar: { left: toolbar.left, top: toolbar.top, right: toolbar.right, bottom: toolbar.bottom }, floating, blocked }
+    })
+    expect(r.blocked).toEqual([])
+    for (const f of r.floating) expect(overlaps(r.toolbar, f)).toBe(false)
+  })
+
+  test('#308 위 도구 막대, 가운데 상자: 서식 막대가 글·손잡이·보기 칸을 가리지 않는다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'top'))
+    const saved = await openNote(page)
+    await boxAt(page, saved, 0.5, 0.5)
+    await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
+    await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
+    await page.screenshot({ path: 'test-results/shots-308/bar-top-center-844x390.png' })
+    const bar = await rectOf(page, '.format-bar')
+    for (const s of ['.textbox', '.textbox-grip', '.bottom-area > :last-child', '.toolbar']) expect(overlaps(bar, await rectOf(page, s)), s).toBe(false)
+    expect(await barButtonsBlocked(page)).toBe(0)
+  })
+
+  test('#308 위 도구 막대, 보기 270°: 막대를 연 뒤 손잡이를 다시 누르면 손잡이가 눌려 막대가 닫힌다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'top'))
+    const saved = await openNote(page)
+    for (let i = 0; i < 3; i++) await turnRight(page)
+    await boxAt(page, saved, 0.5, 0.5)
+    const grip = page.getByRole('button', { name: /글 상자 옮기기/ })
+    await grip.tap()
+    await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
+    await page.screenshot({ path: 'test-results/shots-308/bar-top-270-844x390.png' })
+    expect(await hits(page, '.textbox-grip')).toBe(true)
+    await grip.tap()
+    await expect(page.getByRole('toolbar', { name: '글자 서식' })).toHaveCount(0)
+  })
+
+  test('#308 왼쪽 도구 막대가 넘쳐 스크롤되면 넘친 끝을 흐리게 보인다', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'left'))
+    await openNote(page)
+    const toolbar = page.locator('.toolbar')
+    await expect(toolbar).toHaveAttribute('data-more', 'end')
+    await page.screenshot({ path: 'test-results/shots-308/toolbar-left-more-844x390.png' })
+    await toolbar.evaluate((el) => (el.scrollTop = el.scrollHeight))
+    await expect(toolbar).toHaveAttribute('data-more', 'start')
+  })
+})
+
+test.describe('#308 폰 터치 390', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
+
+  for (const fy of [0.02, 0.5, 0.98]) {
+    test(`#308 보기 90°, 왼쪽 끝 상자(${fy}): 손잡이가 화면 안에서 눌리고 막대가 열린다`, async ({ page }) => {
+      const saved = await openNote(page)
+      await turnRight(page)
+      await boxAt(page, saved, 0, fy)
+      const grip = await rectOf(page, '.textbox-grip')
+      expect(grip.left).toBeGreaterThanOrEqual(0)
+      expect(grip.right).toBeLessThanOrEqual(390)
+      expect(await hits(page, '.textbox-grip')).toBe(true)
+      await page.getByRole('button', { name: /글 상자 옮기기/ }).tap()
+      await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
+      await page.screenshot({ path: `test-results/shots-308/grip-390-90-left-${fy}.png` })
+      expect(await barButtonsBlocked(page)).toBe(0)
+    })
+  }
+})

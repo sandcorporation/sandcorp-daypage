@@ -172,6 +172,25 @@ const TOOLS: { kind: ToolKind; label: string; icon: string }[] = [
   { kind: 'select', label: '선택·이동', icon: 'M5 4l12 6-5 1.5L10 17z' },
 ]
 
+/**
+ * 막대가 넘쳐 스크롤되면 넘친 쪽을 data-more(start·end, 축은 data-more-axis)로 알린다(#308).
+ * CSS가 그쪽 끝을 흐리게 해 단추가 더 있다는 것을 보인다.
+ */
+function markOverflow(el: HTMLElement) {
+  const vertical = el.scrollHeight - el.clientHeight > 1
+  const horizontal = !vertical && el.scrollWidth - el.clientWidth > 1
+  const pos = vertical ? el.scrollTop : el.scrollLeft
+  const max = vertical ? el.scrollHeight - el.clientHeight : el.scrollWidth - el.clientWidth
+  const more = vertical || horizontal ? [pos > 1 && 'start', pos < max - 1 && 'end'].filter(Boolean).join(' ') : ''
+  if (more) {
+    el.dataset.more = more
+    el.dataset.moreAxis = vertical ? 'y' : 'x'
+  } else {
+    delete el.dataset.more
+    delete el.dataset.moreAxis
+  }
+}
+
 export function Toolbar(props: Props) {
   const { tool, ink, widthLevel, canUndo, canRedo, onTool, onInk, onWidth, onUndo, onRedo, font, onFont, showFont } = props
   const { brush, onBrush, pressure, onPressure, noteColors, onAddColor, onRemoveColor, layerPanel, shape, onShape } = props
@@ -242,12 +261,20 @@ export function Toolbar(props: Props) {
     const update = () => {
       root.style.setProperty('--note-toolbar-w', `${el.offsetWidth}px`)
       root.style.setProperty('--note-toolbar-h', `${el.offsetHeight}px`)
+      markOverflow(el)
     }
     update()
     const observer = new ResizeObserver(update)
     observer.observe(el)
+    const onScroll = () => markOverflow(el)
+    el.addEventListener('scroll', onScroll, { passive: true })
+    // 단추가 늘거나 줄어도(사진 단추 등) 막대 크기는 그대로일 수 있다
+    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onScroll)
+    children?.observe(el, { childList: true })
     return () => {
       observer.disconnect()
+      children?.disconnect()
+      el.removeEventListener('scroll', onScroll)
       root.style.removeProperty('--note-toolbar-w')
       root.style.removeProperty('--note-toolbar-h')
     }
