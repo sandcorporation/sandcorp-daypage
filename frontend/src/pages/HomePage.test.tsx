@@ -79,6 +79,13 @@ test('로그인 사용자는 참여한 노트 목록을 보고 내가 만든 노
   expect(screen.getByText('참여 2 / 4명')).toBeInTheDocument()
 })
 
+test('노트가 하나도 없으면 만들거나 받은 링크로 들어가라고 알린다(리뷰 회귀 tscen S2)', async () => {
+  mockApi(() => ({ authenticated: true, notes: [] }))
+  renderHome()
+  expect(await screen.findByText('아직 노트가 없어요. 새 노트를 만들거나 받은 링크로 들어가 보세요.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '노트 만들기' })).toBeInTheDocument()
+})
+
 test('새 노트를 만들면 그 노트로 이동한다', async () => {
   const fetchMock = mockApi((url) =>
     url === '/api/notes' ? { id: 'new123', url: 'x' } : { authenticated: true, notes: [] },

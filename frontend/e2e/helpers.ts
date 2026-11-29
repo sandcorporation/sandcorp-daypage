@@ -1,6 +1,7 @@
-import { expect, type BrowserContext, type CDPSession, type Page, type WebSocketRoute } from '@playwright/test'
+import { expect, type APIRequestContext, type BrowserContext, type CDPSession, type Page, type WebSocketRoute } from '@playwright/test'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
+import * as awarenessProtocol from 'y-protocols/awareness'
 import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 import { decodePoints } from '../src/page/pointCodec'
@@ -286,5 +287,100 @@ export function syncedDoc() {
       syncProtocol.readSyncMessage(decoder, encoding.createEncoder(), doc, 'server')
     },
     strokes: () => doc.getMap('strokes').size,
+  }
+}
+
+/** API로 노트를 만든다(만든 사람이 들어가 있다). */
+export async function createNote(request: APIRequestContext, { kakaoId = 9001, memberLimit = 2 } = {}): Promise<string> {
+  await request.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
+  const csrf = (await request.storageState()).cookies.find((c) => c.name === 'csrftoken')?.value ?? ''
+  const res = await request.post('/api/notes', { data: { name: 'e2e', memberLimit }, headers: { 'X-CSRFToken': csrf } })
+  expect(res.ok(), `POST /api/notes → ${res.status()} ${await res.text()}`).toBe(true)
+  return ((await res.json()) as { id: string }).id
+}
+
+/** 화면 없이 노트를 지켜보는 사람(Node Yjs 연결). 브라우저 하나를 띄우는 대신 쓴다(두 사람 칸의 시험 시간 한도, #344). */
+export type Watcher = {
+  /** 서버와 맞춘 문서. 여기에 바꾼 것은 서버로 나간다(남의 화면에서 그린 것처럼) */
+  doc: Y.Doc
+  strokes(): number
+  /** 글 상자들의 글을 이어 붙인 것 */
+  text(): string
+  /** 지켜보는 사람이 보는 다른 사람들의 접속 상태 */
+  others(): Record<string, unknown>[]
+  /** 지금 보이는 다른 사람을 목록에서 뺀다. 30초 소식이 없어 빼는 것(y-protocols outdatedTimeout)과 같다: 본 clock은 남는다. */
+  forget(): void
+  close(): void
+}
+
+export async function watchNote(request: APIRequestContext, noteId: string, baseURL: string): Promise<Watcher> {
+  // 노트에 들어가며 지금 장의 key를 받는다
+  const res = await request.get(`/api/notes/${noteId}`)
+  expect(res.ok(), `GET /api/notes/${noteId} → ${res.status()}`).toBe(true)
+  const { page } = (await res.json()) as { page: { key: string } }
+  const cookie = (await request.storageState()).cookies.map((c) => `${c.name}=${c.value}`).join('; ')
+  const origin = new URL(baseURL).origin
+  const doc = new Y.Doc()
+  const aw = new awarenessProtocol.Awareness(doc)
+  const ws = new WebSocket(`${origin.replace(/^http/, 'ws')}/ws/notes/${noteId}/pages/${page.key}`, { headers: { cookie, origin } } as never)
+  ws.binaryType = 'arraybuffer'
+  const send = (enc: encoding.Encoder) => ws.readyState === WebSocket.OPEN && ws.send(encoding.toUint8Array(enc))
+  doc.on('update', (update: Uint8Array, by: unknown) => {
+    if (by === 'server') return
+    const enc = encoding.createEncoder()
+    encoding.writeVarUint(enc, MESSAGE_SYNC)
+    syncProtocol.writeUpdate(enc, update)
+    send(enc)
+  })
+  let onSynced = () => {}
+  const synced = new Promise<void>((resolve) => (onSynced = resolve))
+  ws.onmessage = ({ data }) => {
+    const decoder = decoding.createDecoder(new Uint8Array(data as ArrayBuffer))
+    const kind = decoding.readVarUint(decoder)
+    if (kind === MESSAGE_SYNC) {
+      const reply = encoding.createEncoder()
+      encoding.writeVarUint(reply, MESSAGE_SYNC)
+      if (syncProtocol.readSyncMessage(decoder, reply, doc, 'server') === syncProtocol.messageYjsSyncStep2) onSynced()
+      if (encoding.length(reply) > 1) send(reply)
+    } else if (kind === 1) {
+      awarenessProtocol.applyAwarenessUpdate(aw, decoding.readVarUint8Array(decoder), 'server')
+    }
+  }
+  const opened = new Promise<void>((resolve, reject) => {
+    ws.onerror = () => reject(new Error(`지켜보는 연결 실패: /ws/notes/${noteId}`))
+    ws.onopen = () => {
+      const step1 = encoding.createEncoder()
+      encoding.writeVarUint(step1, MESSAGE_SYNC)
+      syncProtocol.writeSyncStep1(step1, doc)
+      send(step1)
+      // 서버는 이쪽 접속 상태를 받은 뒤에 다른 사람들의 상태를 보낸다
+      aw.setLocalState({ cursor: null })
+      const me = encoding.createEncoder()
+      encoding.writeVarUint(me, 1)
+      encoding.writeVarUint8Array(me, awarenessProtocol.encodeAwarenessUpdate(aw, [doc.clientID]))
+      send(me)
+      resolve()
+    }
+  })
+  await opened
+  await synced
+  const others = () => [...aw.getStates().entries()].filter(([id]) => id !== doc.clientID).map(([, s]) => s)
+  return {
+    doc,
+    strokes: () => doc.getMap('strokes').size,
+    text: () =>
+      [...doc.getMap<Y.Map<unknown>>('textboxes').values()]
+        .map((m) => {
+          const c = m.get('content')
+          return c instanceof Y.XmlFragment ? c.toString() : String(c ?? '')
+        })
+        .join('\n')
+        .replace(/<[^>]*>/g, ''),
+    others,
+    forget: () => awarenessProtocol.removeAwarenessStates(aw, [...aw.getStates().keys()].filter((id) => id !== doc.clientID), 'timeout'),
+    close: () => {
+      aw.destroy()
+      ws.close()
+    },
   }
 }

@@ -37,7 +37,7 @@ test('#173 레이어 지우기 확인 창은 바깥을 눌러 닫거나 지운 �
   await expect(page.getByRole('button', { name: '+ 새 레이어' })).toBeFocused()
 })
 
-test('#173 이름 바꾸기·노트 지우기·만들기 뒤에도 초점이 body로 빠지지 않는다', async ({ page }) => {
+test('#173 이름 바꾸기·노트 지우기를 거둔 뒤에도 초점이 body로 빠지지 않는다', async ({ page }) => {
   await openNote(page)
   await page.getByRole('button', { name: /노트 이름 바꾸기/ }).click()
   await page.keyboard.press('Escape')
@@ -49,7 +49,12 @@ test('#173 이름 바꾸기·노트 지우기·만들기 뒤에도 초점이 bod
   await page.keyboard.press('Escape')
   await expect(member).toBeFocused()
 
-  await member.click()
+})
+
+// 화면 셋(노트·홈·새 노트)을 오가 한 칸에 두면 3초에 붙어 둘로 나눴다(#344)
+test('#173 노트를 지우고 홈으로 와도, 홈에서 만들어 새 노트로 가도 초점이 제목에 온다', async ({ page }) => {
+  await openNote(page)
+  await page.getByRole('button', { name: /^참여 / }).click()
   await page.getByRole('button', { name: '이 노트 삭제' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: '삭제' }).click()
   await expect(page.getByRole('heading', { level: 1, name: '새 노트 만들기' })).toBeFocused()
@@ -142,7 +147,8 @@ test('#196 마우스로 누른 도구 단추에 초점이 남아도 Space+끌기
   await openNote(page)
   const view = page.locator('.page-viewport')
   const zoomIn = page.getByRole('button', { name: '확대' })
-  for (let i = 0; i < 4; i++) await zoomIn.click()
+  // 종이가 위아래로 스크롤될 만큼만 한 단계 키운다(단계마다 큰 종이를 다시 그려 117→200→270ms씩 든다, #344)
+  await zoomIn.click()
   const pen = page.getByRole('button', { name: /^펜/ }).first()
   const eraser = page.getByRole('button', { name: /^지우개/ }).first()
   await eraser.click()
@@ -167,9 +173,10 @@ test('#196 마우스로 누른 도구 단추에 초점이 남아도 Space+끌기
   await expect.poll(() => view.evaluate((el) => el.scrollTop)).toBeGreaterThan(before)
   expect(await page.evaluate(() => (window as unknown as { eraserClicks: number }).eraserClicks)).toBe(0)
 
-  // 끌지 않고 반복까지 온 Space도 단추를 누르지 않는다
-  await zoomIn.click()
-  await expect(zoomIn).toBeFocused()
+  // 끌지 않고 반복까지 온 Space도 단추를 누르지 않는다(축소: 맞춤 크기로 돌아가 다시 그리기가 싸다)
+  const zoomOut = page.getByRole('button', { name: '축소' })
+  await zoomOut.click()
+  await expect(zoomOut).toBeFocused()
   const zoomed = await page.locator('.page-frame').boundingBox()
   await page.keyboard.down('Space')
   await page.keyboard.down('Space')
@@ -206,8 +213,8 @@ test('#196 곡선 막대 「취소」에 초점을 두고 Esc를 누르면 곡�
 test('#200 마우스로 연 도구 창을 Esc로 닫아도 Space+끌기는 화면을 옮기고 획을 긋거나 창을 다시 열지 않는다', async ({ page }) => {
   const saved = await openNote(page)
   const view = page.locator('.page-viewport')
-  const zoomIn = page.getByRole('button', { name: '확대' })
-  for (let i = 0; i < 4; i++) await zoomIn.click()
+  // 위아래로 스크롤될 만큼만 한 단계 키운다(#196 칸과 같은 까닭)
+  await page.getByRole('button', { name: '확대' }).click()
   const opener = page.locator('button[aria-haspopup="dialog"]').filter({ has: page.locator('.width-name') })
   await opener.click()
   await expect(page.getByRole('dialog')).toBeVisible()
