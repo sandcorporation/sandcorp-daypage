@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import * as Y from 'yjs'
 import { hasOpenLayer } from '../components/openLayer'
-import { textboxesMap } from './doc'
+import { textBoxContent, textboxesMap } from './doc'
 import { TextLayer } from './TextLayer'
 import { createTextBoxAt } from './textbox'
 import { PAN_START_EVENT } from './touchPan'
@@ -285,4 +285,57 @@ describe('쓰는 중 누른 곳과 다른 도구의 글 상자(#325)', () => {
     fireEvent.keyDown(editor, { key: 'Enter' })
     expect(onEditText).not.toHaveBeenCalled()
   })
+})
+
+// #358 키보드로 고른 글자에 Ctrl+B 한 번: 고른 범위 전체가 굵어지고 고른 범위는 남는다. 편집기가 selectionchange를 읽기 전에 키가 온다.
+describe('키보드로 고른 글자에 Ctrl+B(#358)', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    )
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  function mount(text: string) {
+    const doc = new Y.Doc()
+    const id = createTextBoxAt(doc, { x: 300, y: 400 }, { color: '#000', author: '나' })
+    const p = new Y.XmlElement('paragraph')
+    p.insert(0, [new Y.XmlText(text)])
+    textBoxContent(doc, id)!.insert(0, [p])
+    render(
+      <div className="page-frame">
+        <TextLayer doc={doc} tool="text" scale={1} readOnly={false} origin="me" focusId={null} onFocusHandled={() => {}} onEditing={() => {}} editors={new Map()} me="나" />
+      </div>,
+    )
+    return screen.getByRole('textbox', { name: '글 상자' })
+  }
+
+  const CASES = [
+    { text: '오늘은 어디가?', at: '끝을', from: 6, to: 8 },
+    { text: '오늘은 어디가?', at: '가운데를', from: 2, to: 5 },
+    { text: 'hello world', at: '끝을', from: 6, to: 11 },
+    { text: 'hello world', at: '가운데를', from: 3, to: 8 },
+  ]
+  for (const via of ['tab', 'click'] as const) {
+    for (const c of CASES) {
+      test(`${via}로 들어간 상자, 「${c.text}」 ${c.at} Shift+←로 고름 → Ctrl+B 한 번에 고른 범위 전체가 굵고 선택이 남는다`, async () => {
+        const editor = mount(c.text)
+        if (via === 'click') await userEvent.click(editor)
+        else for (let i = 0; i < 5 && document.activeElement !== editor; i++) await userEvent.tab()
+        expect(document.activeElement).toBe(editor)
+        // Shift+←: 화면 선택만 바뀌고(끝 → 앞으로) 편집기는 아직 읽지 않았다
+        const node = editor.querySelector('p')!.firstChild!
+        window.getSelection()!.setBaseAndExtent(node, c.to, node, c.from)
+        const want = c.text.slice(c.from, c.to)
+        fireEvent.keyDown(editor, { key: 'b', code: 'KeyB', ctrlKey: true })
+        expect([...editor.querySelectorAll('strong')].map((s) => s.textContent)).toEqual([want])
+        expect(editor.textContent).toBe(c.text)
+        expect(window.getSelection()!.toString()).toBe(want)
+      })
+    }
+  }
 })

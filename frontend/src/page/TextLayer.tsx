@@ -16,7 +16,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { fontOf } from './fonts'
 import { CharCounter } from './CharCounter'
 import { FormatBar } from './FormatBar'
-import { editingAfterBarClose, editingAfterPress, keptAfterFocus, keptRange, selectionOnOpen, type BarClose, type FocusTo, type Kept, type PressOn, type PressVia } from './formatScope'
+import { editingAfterBarClose, editingAfterPress, keptAfterFocus, keptRange, selectionBeforeKey, selectionOnOpen, type BarClose, type FocusTo, type Kept, type PressOn, type PressVia } from './formatScope'
 import { clampBoxWidth, fitBoxInPage, nudgeBox, removeIfEmpty, shouldRemoveOnBlur, snapBoxPosition } from './textbox'
 import type { ToolKind } from './tools'
 import { PAN_START_EVENT } from './touchPan'
@@ -121,17 +121,20 @@ function usePreviewOffset(preview: EditPreview | undefined, id: string): { dx: n
 }
 
 /**
- * 화면에 보이는 선택(문서 선택)을 편집기 상태로 옮긴다(#318). 키보드로 고른 범위(Shift+화살표)는 브라우저가 먼저 바꾸고
- * 편집기는 selectionchange로 늦게 읽는데, 그 사이 초점이 떠나면 편집기는 초점이 없다며 그 선택을 버린다.
+ * 화면에 보이는 선택(문서 선택)을 편집기 상태로 옮긴다(selectionBeforeKey). 키보드로 고른 범위(Shift+화살표)는 브라우저가 먼저 바꾸고
+ * 편집기는 selectionchange로 늦게 읽는다. 그 사이 초점이 떠나면 편집기는 그 선택을 버리고(#318), 그 사이 온 키는 옛 선택에 걸린다(#358).
+ * ProseMirror는 keydown 때 밀린 글 변경만 읽고 밀린 선택 변경은 읽지 않는다.
  */
-function syncDomSelection(view: EditorView) {
+function syncDomSelection(view: EditorView, composing = view.composing) {
   const dom = window.getSelection()
-  if (!dom?.anchorNode || !dom.focusNode || !view.dom.contains(dom.anchorNode) || !view.dom.contains(dom.focusNode)) return
+  const inView = (n: Node | null | undefined): n is Node => !!n && view.dom.contains(n)
   const { doc, selection } = view.state
-  const anchor = view.posAtDOM(dom.anchorNode, dom.anchorOffset)
-  const head = view.posAtDOM(dom.focusNode, dom.focusOffset)
-  if (anchor === selection.anchor && head === selection.head) return
-  view.dispatch(view.state.tr.setSelection(TextSelection.between(doc.resolve(anchor), doc.resolve(head))))
+  const next = selectionBeforeKey({
+    editor: { anchor: selection.anchor, head: selection.head },
+    dom: dom && inView(dom.anchorNode) && inView(dom.focusNode) ? { anchor: view.posAtDOM(dom.anchorNode, dom.anchorOffset), head: view.posAtDOM(dom.focusNode, dom.focusOffset) } : null,
+    composing,
+  })
+  if (next) view.dispatch(view.state.tr.setSelection(TextSelection.between(doc.resolve(next.anchor), doc.resolve(next.head))))
 }
 
 function useTextBoxes(doc: Y.Doc): TextBox[] {
@@ -234,7 +237,9 @@ function TextBoxView({
           // 기록(지난 장)의 상자는 편집 칸이 아니라 읽기 전용으로 읽힌다
           ...(readOnly ? { 'aria-readonly': 'true' } : {}),
         },
-        handleKeyDown: (_view, event) => {
+        handleKeyDown: (view, event) => {
+          // 서식·지우기 키가 방금 키보드로 고른 범위 전체에 걸리게 한다(#358). 한글 조합 중(229·Process)에는 건드리지 않는다.
+          syncDomSelection(view, view.composing || event.isComposing || event.keyCode === 229 || event.key === 'Process')
           // 펜 등 다른 도구에서 Tab으로 온 상자: 고치려는 키면 글씨 도구로 바꾼다(손잡이·Shift+화살표가 산다). Enter는 바꾸기만 한다.
           const { editsHere, onEditText: toText } = latest.current
           if (editsHere || !toText || !editsText(event)) return false
@@ -381,6 +386,8 @@ function TextBoxView({
   function toggleFormat(via: 'pointer' | 'keyboard') {
     if (!editor || readOnly) return
     if (formatOpen) return closeFormat('grip', via === 'pointer' ? 'mouse' : 'keyboard')
+    // 마우스로 누른 손잡이는 초점을 가져가지 않아 blur가 오지 않는다: 방금 키보드로 고른 범위를 여기서 읽는다(#358)
+    syncDomSelection(editor.view)
     // 서식은 편집기에 적용되므로, 열 때 아직 편집 중이 아니면 편집을 시작한다: 편집기에서 곧장 손잡이로 왔으면 그때 고른 범위,
     // 아니면 글 끝에서(#318). commands.focus는 한 프레임 늦게 초점을 가져가 키보드로 연 막대의 초점을 빼앗으므로 바로 준다.
     if (!editor.isFocused) {
