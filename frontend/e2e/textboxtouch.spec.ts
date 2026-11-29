@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { Hands, openNote } from './helpers'
+import { Hands, openNote, newBoxFocused } from './helpers'
 
 // #326 태블릿 터치: ⠿ 손잡이는 누른 상자에만 뜨고, 그 손잡이로 건 서식은 그 상자에만 들어간다.
 test.use({ viewport: { width: 820, height: 1180 } })
@@ -11,9 +11,11 @@ test('#326 820 터치: 상자 둘 중 누른 상자에만 ⠿가 뜨고, 그 ⠿
   const frame = (await page.locator('.page-frame').boundingBox())!
   await page.getByRole('button', { name: /^글씨/ }).first().tap()
   await page.touchscreen.tap(frame.x + frame.width / 4, frame.y + frame.height / 4)
+  await newBoxFocused(page)
   await page.keyboard.insertText('one')
   await expect.poll(() => saved.boxes().length).toBe(1)
   await page.touchscreen.tap(frame.x + frame.width / 4, frame.y + frame.height / 2)
+  await newBoxFocused(page)
   await page.keyboard.insertText('two')
   await expect.poll(() => saved.boxes().length).toBe(2)
 
