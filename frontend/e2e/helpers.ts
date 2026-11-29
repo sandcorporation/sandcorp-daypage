@@ -247,3 +247,13 @@ export function serverDoc(page: Page) {
   })
   return { synced: () => synced, strokes: () => doc.getMap('strokes').size }
 }
+
+/**
+ * 지면을 눌러 새 글 상자를 만든 뒤, 새 상자의 편집기가 초점을 받을 때까지 기다린다. 치기 전에 부른다.
+ * 새 편집기는 누른 뒤 한 프레임쯤(15~25ms, 붐비면 더) 지나 초점을 받는다: 그 전에 치면 글이 쓰던 상자로 가거나 사라진다(#344).
+ */
+export async function newBoxFocused(page: Page) {
+  const writing = page.locator('.textbox.is-focused .textbox-editor')
+  await expect(writing).toBeFocused()
+  await expect(writing).toHaveText('')
+}

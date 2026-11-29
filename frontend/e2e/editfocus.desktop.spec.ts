@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openNote } from './helpers'
+import { openNote, newBoxFocused } from './helpers'
 
 // #325 글 상자를 쓰다가 보기 단추(돌리기·확대·잉크 색)를 누르면 단추 동작만 하고 그 상자에 계속 쓴다.
 // 「편집 중으로 보이는데 키가 단축키로 가는」 상태가 없다(R 보기 돌리기·E 지우개·F 집중이 먹히지 않는다).
@@ -148,9 +148,11 @@ test.describe('#343 1280 마우스', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.keyboard.press('t')
     await page.mouse.click(frame.x + frame.width * 0.6, frame.y + 200)
+    await newBoxFocused(page)
     await page.keyboard.insertText('bbb')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.mouse.click(frame.x + frame.width * 0.3, frame.y + 350)
+    await newBoxFocused(page)
     await page.keyboard.insertText('aaa')
     await expect.poll(() => saved.boxes().length).toBe(2)
     await expect(textOf(page, 'aaa')).toBeFocused()
@@ -186,9 +188,11 @@ test.describe('#343 폰 터치 390', () => {
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(frame.x + frame.width * 0.2, frame.y + frame.height / 4)
+    await newBoxFocused(page)
     await page.keyboard.insertText('bbb')
     await expect.poll(() => saved.boxes().length).toBe(1)
     await page.touchscreen.tap(frame.x + frame.width * 0.2, frame.y + frame.height / 2)
+    await newBoxFocused(page)
     await page.keyboard.insertText('aaa')
     await expect.poll(() => saved.boxes().length).toBe(2)
     await expect(textOf(page, 'aaa')).toBeFocused()
