@@ -53,11 +53,14 @@ export default defineConfig({
     },
     {
       // 운영과 같은 번들로 시험한다(개발 서버는 모듈을 낱낱이 받아 첫 화면이 느려 시험 한도를 먹는다). 산출물은 dist가 아니라 dist-e2e.
-      command: `pnpm exec vite build --outDir dist-e2e --emptyOutDir && pnpm exec vite preview --outDir dist-e2e --port ${frontPort} --strictPort`,
+      // --host 127.0.0.1: 주지 않으면 localhost에 붙는데, CI 실행기에서는 localhost가 ::1로 풀려 아래 url이 끝내 응답하지 않는다(#391).
+      command: `pnpm exec vite build --outDir dist-e2e --emptyOutDir && pnpm exec vite preview --outDir dist-e2e --host 127.0.0.1 --port ${frontPort} --strictPort`,
       url: `http://127.0.0.1:${frontPort}/`,
       reuseExistingServer: true,
       timeout: 180_000,
       env: { BACKEND_URL: `http://127.0.0.1:${backendPort}` },
+      // 실패했을 때 미리보기가 어느 주소에 붙었는지(「Local:」 줄) 로그에 남긴다(#391)
+      stdout: 'pipe',
     },
     {
       // 앞 webServer가 dist-e2e를 굽고 난 뒤에 뜬다(차례대로 띄운다)

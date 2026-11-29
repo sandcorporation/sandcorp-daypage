@@ -97,7 +97,7 @@ async function backendReady() {
   throw new Error('e2e 서버 멈춤 스택: 백엔드가 60초 안에 뜨지 않았다')
 }
 await backendReady()
-run('pnpm', ['exec', 'vite', 'preview', '--outDir', 'dist-e2e', '--port', String(frontPort), '--strictPort'], {
+run('pnpm', ['exec', 'vite', 'preview', '--outDir', 'dist-e2e', '--host', '127.0.0.1', '--port', String(frontPort), '--strictPort'], {
   BACKEND_URL: `http://127.0.0.1:${backendPort}`,
 })
 
