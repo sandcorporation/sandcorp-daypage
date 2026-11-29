@@ -140,7 +140,8 @@ const GRIP_LEFT_ROOM = 36
 
 export type GripSide = 'left' | 'under' | 'above' | 'right' | 'inside'
 type PageBox = { x: number; y: number; width: number; height: number }
-type Placed = { side: GripSide; x: number; y: number }
+/** height: ⠿의 화면 높이(px). 바깥 자리는 늘 GRIP.height, 상자 안(inside)은 남의 상자를 덮지 않을 만큼 줄 수 있다(#384) */
+type Placed = { side: GripSide; x: number; y: number; height: number }
 /** 장 px 사각형(상자 왼쪽 위 기준) */
 type Area = { left: number; top: number; width: number; height: number }
 
@@ -178,8 +179,8 @@ function gripCandidates(
     right: { room: box.x + box.width + clearRight + w <= page.width, x: box.width + clearRight, y: dy(-gap) },
   }
   // 옆 상자·폭 손잡이 몸(avoid)과 겹치는 자리도 「자리 없음」이다(#360): ⠿가 그 위에 서면 그 누름을 가져간다
-  const blocked = (x: number, y: number) =>
-    avoid.some((o) => Math.min(x + w, o.left + o.width) - Math.max(x, o.left) > 1e-9 && Math.min(y + h, o.top + o.height) - Math.max(y, o.top) > 1e-9)
+  const blocked = (x: number, y: number, height = h) =>
+    avoid.some((o) => Math.min(x + w, o.left + o.width) - Math.max(x, o.left) > 1e-9 && Math.min(y + height, o.top + o.height) - Math.max(y, o.top) > 1e-9)
   const sides = Object.fromEntries(
     Object.entries(raw).map(([k, v]) => [k, { ...v, room: v.room && !blocked(v.x, v.y) }]),
   ) as typeof raw
@@ -191,14 +192,53 @@ function gripCandidates(
   }
   const keys = Object.keys(PAGE_DIR) as (keyof typeof PAGE_DIR)[]
   const ordered = SCREEN_ORDER.map(([sx, sy]) => keys.find((k) => onScreen(k)[0] === sx && onScreen(k)[1] === sy)!)
-  return { ordered: ordered.map((side) => ({ side, ...sides[side] })), inside: { side: 'inside' as const, x: dx(0), y: dy(0) }, w, h }
+  return { ordered: ordered.map((side) => ({ side, ...sides[side] })), inside: insideSpot(box, page, dx(0), dy(0), w, h, avoid, blocked), w, h }
+}
+
+/**
+ * 바깥이 다 막혔을 때의 ⠿ 자리(장 px, 상자 기준)와 높이(장 px).
+ * 상자 왼쪽 위에 제 크기로 서서 남의 상자(avoid)와 겹치지 않으면 그대로 둔다.
+ * 겹치면 상자 왼쪽 세로 줄에서 남의 상자가 지나지 않는 가장 위의 제 높이 칸, 없으면 가장 긴 칸에 그 칸 높이로 줄여 선다(#384):
+ * ⠿는 화면에서 고정 크기라 배율이 작으면 상자보다 높아 상자 밖으로 넘쳐 위·아래 상자의 글을 덮었다.
+ * 빈 칸이 하나도 없으면(남의 상자가 상자 왼쪽을 다 덮으면) 상자 왼쪽 위에 제 크기로 선다.
+ */
+function insideSpot(
+  box: PageBox,
+  page: { width: number; height: number },
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  avoid: readonly Area[],
+  blocked: (x: number, y: number, height?: number) => boolean,
+): { side: 'inside'; x: number; y: number; h: number } {
+  if (!blocked(x, y)) return { side: 'inside', x, y, h }
+  const lo = Math.max(0, -box.y)
+  const hi = Math.min(box.height, page.height - box.y)
+  // 상자 왼쪽 세로 줄을 가로지르는 남의 상자 세로 구간을 위에서부터 빼 나간다
+  const cuts = avoid
+    .filter((o) => Math.min(x + w, o.left + o.width) - Math.max(x, o.left) > 1e-9)
+    .map((o) => [o.top, o.top + o.height] as const)
+    .sort((a, b) => a[0] - b[0])
+  const gaps: [number, number][] = []
+  let at = lo
+  for (const [top, bottom] of cuts) {
+    if (top > at) gaps.push([at, Math.min(top, hi)])
+    at = Math.max(at, bottom)
+  }
+  if (at < hi) gaps.push([at, hi])
+  const open = gaps.filter(([a, b]) => b - a > 1e-9)
+  const best = open.find(([a, b]) => b - a >= h - 1e-9) ?? open.reduce<[number, number] | undefined>((m, g) => (!m || g[1] - g[0] > m[1] - m[0] ? g : m), undefined)
+  if (!best) return { side: 'inside', x, y, h }
+  return { side: 'inside', x, y: best[0], h: Math.min(h, best[1] - best[0]) }
 }
 
 /**
  * ⠿ 손잡이 자리(#306·#308). 상자(장 좌표 x·y·폭·높이)에 대한 손잡이 왼쪽 위의 상대 위치(장 px)를 돌려준다.
  * 손잡이는 장(page, 장 좌표) 안에만 둔다: 장 밖은 `.page-frame`이 잘라 누를 수 없다.
  * 쪽은 화면 방향으로 고른다(보기를 돌리거나 뒤집어도): 상자 왼쪽 → 왼쪽 칸이 없으면 상자 아래 바깥(#301) →
- * 아래도 장 끝이면 상자 위 바깥 → 상자 오른쪽 → 어디도 안 되면 상자 안. 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
+ * 아래도 장 끝이면 상자 위 바깥 → 상자 오른쪽 → 어디도 안 되면 상자 안(insideSpot: 남의 상자를 덮지 않게 높이를 줄일 수 있다, #384).
+ * 왼쪽·오른쪽에 둘 때는 세로를 장 안으로 민다.
  * hidden에 든 쪽(화면에서 가리거나 잘리는 쪽, hiddenGripSides)은 다른 쪽에 칸이 있으면 건너뛴다.
  * clearRight: 상자 오른쪽 밖으로 비워 둘 거리(장 px, 폭 손잡이 몸). 자리는 boxHandleLayout이 폭 손잡이와 함께 정한다.
  * avoid: 겹치면 그 쪽을 「자리 없음」으로 칠 사각형(장 px, 상자 기준 — 옆 상자·폭 손잡이 몸, #360).
@@ -214,8 +254,9 @@ export function placeGrip(
 ): Placed {
   const { ordered, inside } = gripCandidates(box, scale, page, view, clearRight, avoid)
   const roomy = ordered.filter((s) => s.room)
-  const pick = roomy.find((s) => !hidden.includes(s.side)) ?? roomy[0] ?? inside
-  return { side: pick.side, x: pick.x, y: pick.y }
+  const pick = roomy.find((s) => !hidden.includes(s.side)) ?? roomy[0]
+  if (pick) return { side: pick.side, x: pick.x, y: pick.y, height: GRIP.height }
+  return { side: 'inside', x: inside.x, y: inside.y, height: inside.h * scale }
 }
 
 /** 손잡이를 고를 때 본 화면: 장(.page-frame)의 화면 왼쪽 위와 보이는 칸(bounds에서 위·아래 가림을 뺀 칸) */

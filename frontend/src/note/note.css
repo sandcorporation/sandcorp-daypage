@@ -993,7 +993,9 @@
   margin: 0;
   transform-origin: 0 0;
   width: 24px;
+  /* 높이는 placeGrip이 정한다: 바깥이 다 막혀 상자 안에 서면 남의 상자를 덮지 않게 줄 수 있다(#384) */
   height: 36px;
+  overflow: hidden;
   padding: 0;
   border: 1.5px solid var(--line);
   border-radius: 8px;

@@ -11,7 +11,7 @@ const rect = (r: HitArea): R => ({ left: r.left, top: r.top, right: r.left + r.w
 /** 손잡이 몸(장 px, 상자 기준) */
 const bodyOf = (l: HandleLayout) => rect(l.body)
 /** ⠿(장 px, 상자 기준) */
-const gripOf = (l: HandleLayout, scale: number) => rect({ left: l.grip.x, top: l.grip.y, width: GRIP.width / scale, height: GRIP.height / scale })
+const gripOf = (l: HandleLayout, scale: number) => rect({ left: l.grip.x, top: l.grip.y, width: GRIP.width / scale, height: l.grip.height / scale })
 /** 넓힌 누르는 영역: 손잡이 몸 바깥 테두리 기준 화면 px → 장 px(상자 기준) */
 const hitOf = (l: HandleLayout, scale: number) =>
   rect({ left: l.body.left + l.hit.left / scale, top: l.body.top + l.hit.top / scale, width: l.hit.width / scale, height: l.hit.height / scale })
@@ -201,10 +201,10 @@ test.each(rowCases)('보기 $rotation° · 배율 $scale · 위아래 겹침 $ov
 /**
  * 불변식(#376, 손잡이 결함 꼴 #337 → #342 → #349 → #360 → #368 → #376): 이웃 배치를 생성기로 만들어 화면이 재는 길(DOM offset → neighborRects)
  * 그대로 손잡이 자리를 정하고, 배치 전부에서 두 성질을 본다.
- * (가) ⠿·폭 손잡이 몸은 다른 상자 사각형과 겹치지 않는다 — 겹치지 않는 후보가 하나라도 있을 때.
+ * (가) ⠿·폭 손잡이 몸은 다른 상자 사각형과 겹치지 않는다 — 몸은 겹치지 않는 후보가 하나라도 있을 때, ⠿는 inside로 가도 늘(#384).
  * (나) ⠿는 바깥 자리(왼쪽·아래·위·오른쪽)가 모두 막혔을 때만 상자 안(inside)에 선다.
- * 배치: 줄 쌓기(위·아래 상자 세로 겹침 0·4·8, 같은 왼쪽·왼쪽에서·안쪽에서 시작) × 옆 상자(없음·간격 0·3·10) × 장 왼쪽·가운데·장 오른쪽 끝·장 아래 끝
- * × 보기 0·90·180·270° × 배율 0.5·1·2. 길이는 화면 px.
+ * 배치: 줄 쌓기(위·아래 상자 세로 겹침 0·4·8, 같은 왼쪽·왼쪽에서·안쪽에서 시작, 상자와 같은 폭·오른쪽으로 더 긴 폭) × 옆 상자(없음·간격 0·3·10) × 장 왼쪽·가운데·장 오른쪽 끝·장 아래 끝
+ * × 보기 0·90·180·270° × 배율 0.5·1·2. 길이는 화면 px. 배율 0.5에서는 상자(화면 18px)가 ⠿(화면 36px)보다 낮다(#384).
  */
 /** note.css `.textbox { margin: -2px 0 0 -2px }`: 요소의 offset은 모델 x·y보다 이만큼 왼쪽·위다 */
 const BOX_MARGIN = 2
@@ -224,7 +224,9 @@ const invariantCases = Object.keys(placements).flatMap((at) =>
     [0.5, 1, 2].flatMap((scale) =>
       [0, 4, 8].flatMap((ov) =>
         (['같은 왼쪽', '왼쪽에서', '안쪽에서'] as const).flatMap((start) =>
-          [null, 0, 3, 10].map((side) => ({ at: at as keyof typeof placements, rotation, scale, ov, start, side })),
+          (['같은 폭', '더 긴 폭'] as const).flatMap((row) =>
+            [null, 0, 3, 10].map((side) => ({ at: at as keyof typeof placements, rotation, scale, ov, start, row, side })),
+          ),
         ),
       ),
     ),
@@ -269,13 +271,13 @@ function freeBodySpots(box: Model, scale: number, near: R[]): R[] {
 }
 
 test.each(invariantCases)(
-  '$at · 보기 $rotation° · 배율 $scale · 위아래 겹침 $ov · 위아래 $start · 옆 상자 $side: ⠿·몸이 다른 상자를 덮지 않고 빈 바깥이 있으면 안으로 가지 않는다',
-  ({ at, rotation, scale, ov, start, side }) => {
+  '$at · 보기 $rotation° · 배율 $scale · 위아래 겹침 $ov · 위아래 $start $row · 옆 상자 $side: ⠿·몸이 다른 상자를 덮지 않고 빈 바깥이 있으면 안으로 가지 않는다',
+  ({ at, rotation, scale, ov, start, row, side }) => {
     const { x, y } = placements[at]
     const box = { x, y, width: RW, height: RH }
     const shift = { '같은 왼쪽': 0, 왼쪽에서: -40 / scale, 안쪽에서: 40 / scale }[start]
     const rowX = Math.max(0, x + shift)
-    const rowWidth = Math.min(PAGE_WIDTH - rowX, RW)
+    const rowWidth = Math.min(PAGE_WIDTH - rowX, RW + (row === '더 긴 폭' ? 80 / scale : 0))
     const others: Model[] = [
       { x: rowX, y: y - RH + ov / scale, width: rowWidth, height: RH },
       { x: rowX, y: y + RH - ov / scale, width: rowWidth, height: RH },
@@ -292,11 +294,30 @@ test.each(invariantCases)(
     const freeOutside = gripSpots(box, scale, l.clearRight).filter((r) => clear(r) && !overlaps(r, body))
     // (나)
     if (freeOutside.length > 0) expect(l.grip.side).not.toBe('inside')
-    // (가)
-    if (freeOutside.length > 0) expect(clear(grip)).toBe(true)
+    // (가) ⠿는 바깥이 다 막혀 상자 안으로 가도 남의 상자를 덮지 않는다(#384: 배율 0.5에서 ⠿가 상자보다 높아 아래 상자로 넘쳤다)
+    expect(clear(grip)).toBe(true)
     const pad = NEIGHBOR_GAP / scale
     const near = truth.map((n) => ({ left: n.left - pad, top: n.top - pad, right: n.right + pad, bottom: n.bottom + pad }))
     if (freeBodySpots(box, scale, near).length > 0) expect(clear(body)).toBe(true)
     expect(overlaps(grip, body)).toBe(false)
   },
 )
+
+test('#384: 배율 50%에서 바깥이 다 막혀 ⠿가 안으로 가면 상자 높이에 맞춰 줄어 위·아래 상자를 덮지 않는다', () => {
+  const scale = 0.5
+  const box = { x: 600, y: 1184, width: W, height: 36 }
+  // 위·아래 줄 상자는 화면 40px 왼쪽에서 시작해 이 상자보다 오른쪽으로 길고, 오른쪽 곁에 옆 상자가 붙는다
+  const row = { left: -80, width: W + 160, height: 36 }
+  const neighbors = [
+    { ...row, top: -36 },
+    { ...row, top: 36 },
+    { left: W + 8, top: 0, width: 120, height: 36 },
+  ]
+  const l = boxHandleLayout({ box, scale, page: PAGE, neighbors })
+  expect(l.grip.side).toBe('inside')
+  expect(l.grip.height).toBeCloseTo(box.height * scale)
+  const grip = gripOf(l, scale)
+  for (const n of neighbors) expect(overlaps(grip, rect(n))).toBe(false)
+  // 막히지 않으면 제 크기
+  expect(boxHandleLayout({ box, scale, page: PAGE }).grip.height).toBe(GRIP.height)
+})
