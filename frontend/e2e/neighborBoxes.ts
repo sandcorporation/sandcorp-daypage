@@ -36,9 +36,9 @@ export async function adjacentBoxes(page: Page, saved: Awaited<ReturnType<typeof
   expect(bb.x - (ab.x + ab.width)).toBeGreaterThanOrEqual(-0.5)
   expect(bb.x - (ab.x + ab.width)).toBeLessThanOrEqual(8)
   await expect(a.getByRole('separator', { name: '글 상자 폭 조절' })).toBeVisible()
-  // B 왼쪽 글: 폭 손잡이(보이는 12px)보다 바깥, 옛 넓힌 영역(36px) 안
+  // B 왼쪽 글: 폭 손잡이(보이는 12px)보다 바깥, 옛 넓힌 영역(36px) 안. 세로는 B 가운데(몸이 상자 아래로 비켜 설 수 있다, #360)
   const h = (await a.getByRole('separator', { name: '글 상자 폭 조절' }).boundingBox())!
-  const onB = { x: h.x + h.width + 10, y: h.y + h.height / 2 }
+  const onB = { x: h.x + h.width + 10, y: bb.y + bb.height / 2 }
   expect(onB.x).toBeGreaterThan(bb.x)
   return { a, b, onB, widthOf: async (l: Locator) => (await l.boundingBox())!.width }
 }
@@ -125,7 +125,7 @@ export async function expectRotatedNeighborWins(page: Page, saved: Awaited<Retur
   const bId = await page.locator('.textbox', { hasText: 'two' }).getAttribute('data-box-id')
   const b = page.locator(`.textbox[data-box-id="${bId}"]`)
   const bb = (await b.boundingBox())!
-  await press.tap({ x: bb.x + 2 * bb.width + gap, y: bb.y + bb.height })
+  await press.tap({ x: bb.x + 2 * bb.width + gap, y })
   await expect(page.locator('.textbox.is-focused')).not.toHaveAttribute('data-box-id', bId!)
   await expect(writing).toBeFocused()
   await page.keyboard.insertText('one')
@@ -150,14 +150,15 @@ export async function expectRotatedNeighborWins(page: Page, saved: Awaited<Retur
 
 /**
  * #360 장 오른쪽 끝에 닿은 상자: 폭 손잡이가 장 밖으로 잘리지 않고(장 안에 12px 다 보인다) 끌면 폭이 바뀐다.
- * 장 오른쪽 끝 가까이를 누르면 상자는 장 끝에 닿게 선다(clampBoxWidth).
+ * 장 오른쪽 끝에서 기본 폭(장 360px)보다 가까운 곳을 누르면 상자는 장 끝에 닿게 선다(clampBoxWidth). 최소 폭(장 120px)보다 넓게 만들어 줄일 수 있게 한다.
  */
 export async function expectPageEdgeHandleResizes(page: Page, saved: Awaited<ReturnType<typeof openNote>>, press: Press) {
   await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
   const frame = (await page.locator('.page-frame').boundingBox())!
   const view = (await page.locator('.page-viewport').boundingBox())!
   const right = Math.min(frame.x + frame.width, view.x + view.width)
-  await press.tap({ x: right - 8, y: Math.max(frame.y, view.y) + view.height / 3 })
+  const scale = frame.width / 1600
+  await press.tap({ x: right - 240 * scale, y: Math.max(frame.y, view.y) + view.height / 3 })
   const box = page.locator('.textbox.is-focused')
   await expect(box.locator('.textbox-editor')).toBeFocused()
   await page.keyboard.insertText('edge')

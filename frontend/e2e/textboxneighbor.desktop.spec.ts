@@ -1,4 +1,4 @@
-import { test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openNote } from './helpers'
 import { zoomPercent } from './helpers'
 import { expectNeighborWins, expectPageEdgeHandleResizes, expectRotatedHandleResizes, expectRotatedNeighborWins, type Press } from './neighborBoxes'
