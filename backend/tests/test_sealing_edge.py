@@ -588,3 +588,63 @@ async def test_seal_now_tells_only_the_connection_whose_held_edit_was_dropped(mo
     assert lost_so_far(b) == 0
     await a.close()
     await b.close()
+
+
+# ── 봉인 전 A + 봉인 뒤 B가 한 저장 주기에 쌓임(#328) ─────────────
+
+# (봉인 방식, 앞 장 키, 새 장 키, 처음 시각)
+SEAL_WAYS = {
+    # 제 시각 봉인: 연결이 봉인 예정을 알아 B를 받자마자 새 장으로 보낸다
+    "정각": ("2026-10-15", "2026-10-16", kst(2026, 10, 15, 23, 59, 59)),
+    # 바로 넘김: 연결은 옛 봉인 예정만 알고 B가 A와 같은 저장 주기에 쌓인다
+    "바로": ("2026-10-16", "2026-10-16-2", kst(2026, 10, 16, 23, 30)),
+}
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.asyncio
+@pytest.mark.parametrize("seal", list(SEAL_WAYS))
+@pytest.mark.parametrize("b_kind", ["새 획", "앞 장 것 고침"])
+async def test_edits_held_across_the_seal_split_by_received_time(monkeypatch, moment, settings, seal, b_kind):
+    """봉인 전에 받은 A는 앞 장에, 봉인 뒤에 받은 B는 boundary대로(새 획은 새 장, 앞 장 것을 고친 것은 버리고 셈)
+    간다. A와 B가 한 저장 주기에 쌓여도, 바로 넘김이어도 제 시각 봉인과 같다."""
+    settings.ROLL_CLOSE_AFTER = 30  # 교체 알림 뒤에도 옛 연결이 열려 있다
+    monkeypatch.setattr(hub, "FLUSH_EVERY", 3600)  # 주기 저장은 시험이 직접 부른다
+    old_key, new_key, start = SEAL_WAYS[seal]
+    moment["now"] = start
+    note_id, owner, _ = await setup_note()
+    a = await join(owner, note_id, old_key)
+    (room,) = hub.hub().rooms.values()
+    await send_edit(a, lambda d: (new_box(d, "old-box"), type_text(d, "old-box", "앞 장")))
+    await until(lambda: room.received == 1)
+    await room.flush()
+    await draw(a, "held")  # A: 봉인 전에 받아 저장 주기를 기다린다
+    await until(lambda: room.received == 2)
+
+    moment["now"] += dt.timedelta(seconds=1)
+    if seal == "바로":
+        res = await sync_to_async(owner.patch)(f"/api/notes/{note_id}", {"sealHour": 23}, content_type="application/json")
+        assert res.json()["page"]["key"] == new_key
+        await next_rolled(a)
+        moment["now"] += dt.timedelta(seconds=1)
+    if b_kind == "새 획":
+        await draw(a, "late")
+    else:
+        await send_edit(a, lambda d: type_text(d, "old-box", " 끝"))
+    lost = 0
+    if seal == "바로":
+        await until(lambda: room.received == 3)
+    else:
+        lost += (await next_rolled_and_lost(a))[1]  # 받자마자 새 장으로 보내고 교체를 알린다
+    await room.flush()
+
+    if seal == "바로" and b_kind != "새 획":
+        lost += await next_lost(a)
+    lost += lost_so_far(a)
+    assert lost == (0 if b_kind == "새 획" else 1)
+    old = await doc_on(note_id, old_key)
+    assert set(old.get("strokes", type=Map).keys()) == {"held"}
+    assert str(old.get("textboxes", type=Map)["old-box"]["content"]) == "<paragraph>앞 장</paragraph>"
+    assert (await page_of(note_id, old_key)).stroke_count == 1
+    assert set(await strokes_on(note_id, new_key)) == ({"late"} if b_kind == "새 획" else set())
+    await a.close()

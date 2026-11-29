@@ -46,7 +46,7 @@ def _settle(page: Page, doc: Doc, changed: bool) -> None:
 def absorb_late(page: Page, update: bytes) -> None:
     """봉인 예정 전에 받았지만 서버가 모아 두던 사이 봉인이 먼저 돈 편집을 봉인된 장에 합친다(#266).
 
-    부르는 쪽(pages.append_update)이 Page 행 잠금을 쥐고 있다. 봉인 때와 같이 다듬고 숫자를 다시 센다.
+    부르는 쪽(pages.append_held)이 Page 행 잠금을 쥐고 있다. 봉인 때와 같이 다듬고 숫자를 다시 센다.
     """
     doc = Doc()
     if page.state:

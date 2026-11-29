@@ -71,6 +71,19 @@ def is_open(received_at: dt.datetime, opened_at: dt.datetime, due_at: dt.datetim
     return due_at - opened_at != FULL_DAY and received_at - due_at >= SEAL_DELAY_GRACE
 
 
+def split_held(
+    received: list[dt.datetime], opened_at: dt.datetime, due_at: dt.datetime, sealed_at: dt.datetime | None
+) -> tuple[list[int], list[int]]:
+    """방이 한 저장 주기에 모은 편집을 편집마다 받은 시각으로 가른다(#328): (앞 장에 넣을 차례, 닫힌 뒤 받아 route_late로
+    보낼 차례). 묶음의 첫 시각 하나로 정하면 바로 넘김 때 봉인 뒤 받은 편집까지 앞 장에 들었다(연결이 봉인을 몰라
+    past_due로 거르지 못하고 봉인 전 편집과 한 묶음에 쌓인다)."""
+    kept: list[int] = []
+    late: list[int] = []
+    for i, received_at in enumerate(received):
+        (kept if is_open(received_at, opened_at, due_at, sealed_at) else late).append(i)
+    return kept, late
+
+
 def past_due(received_at: dt.datetime, due_at: dt.datetime | None) -> bool:
     """연결이 아는 봉인 예정만으로 본 첫 판정(DB를 기다리지 않는다). True여도 장이 아직 열려 있을 수 있어 destination이 다시 본다."""
     return due_at is not None and received_at >= due_at

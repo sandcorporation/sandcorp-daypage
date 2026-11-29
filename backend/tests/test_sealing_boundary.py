@@ -283,3 +283,28 @@ def test_ledger_follows_later_edits_to_a_carried_stroke():
     new_page_after(target, late, routed)
     assert routed.lost == 0
     assert set(target.get("strokes", type=Map).keys()) == {s + "aaaa"}
+
+
+# ── 한 저장 주기에 모인 편집 가르기(#328, boundary.split_held) ───────
+
+@pytest.mark.parametrize("seal", list(SEALS))
+@pytest.mark.parametrize("b_after", [MS, dt.timedelta(seconds=1)])
+def test_held_batch_is_split_by_each_edit_received_time(seal, b_after):
+    """봉인 전 A + 봉인 뒤 B가 한 주기에 쌓여도 A만 앞 장, B는 닫힌 뒤(route_late)로 갈린다. 연결이 봉인 예정을 알아
+    B를 곧장 보낸 때(정각)와 행선이 같다: 행선은 편집마다 받은 시각과 닫힌 시각만으로 정해진다."""
+    opened, due, sealed, closed = SEALS[seal]
+    times = [closed - MS, closed + b_after - MS]
+    assert boundary.split_held(times, opened, due, sealed) == ([0], [1])
+    assert [boundary.destination(Kind.STROKE, boundary.Origin.NEW, t, opened, due, sealed) for t in times] == [
+        D.OLD_PAGE,
+        D.NEW_PAGE,
+    ]
+
+
+@pytest.mark.parametrize("seal", list(SEALS))
+def test_held_batch_out_of_order_keeps_each_edit_on_its_side(seal):
+    """여러 연결이 섞여 받은 시각이 차례와 어긋나도 편집마다 따로 판정한다. 봉인 전(아직 봉인 안 됨)이면 모두 앞 장이다."""
+    opened, due, sealed, closed = SEALS[seal]
+    times = [closed - MS, closed, closed - 2 * MS, closed + dt.timedelta(seconds=5)]
+    assert boundary.split_held(times, opened, due, sealed) == ([0, 2], [1, 3])
+    assert boundary.split_held([due - MS, due - 2 * MS], opened, due, None) == ([0, 1], [])
