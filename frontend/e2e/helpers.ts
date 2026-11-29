@@ -120,20 +120,22 @@ export class Hands {
     })
   }
 
+  // 손가락 입력(핀치 빼고)도 펜·마우스처럼 왕복을 기다리지 않고 한꺼번에 보낸다(CDP는 한 세션에서 보낸 차례대로 처리한다).
+  // 하나씩 기다리면 touchMove마다 렌더러의 다음 프레임을 기다려 20걸음 끌기가 0.7초, 붐비면 몇 초가 되어 3초 한도를 넘었다(#344).
+
   /** 한 손가락으로 from→to를 steps번에 나눠 끈다. */
   async fingerDrag(from: Pt, to: Pt, steps = 8) {
-    await this.touch('touchStart', [{ ...from, id: 1 }])
-    for (let i = 1; i <= steps; i++) {
-      const t = i / steps
-      await this.touch('touchMove', [{ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, id: 1 }])
-    }
-    await this.touch('touchEnd', [])
+    const at = (t: number) => [{ x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t, id: 1 }]
+    await Promise.all([
+      this.touch('touchStart', at(0)),
+      ...Array.from({ length: steps }, (_, i) => this.touch('touchMove', at((i + 1) / steps))),
+      this.touch('touchEnd', []),
+    ])
   }
 
   /** 손가락 하나로 톡 누른다. */
   async fingerTap(p: Pt) {
-    await this.touch('touchStart', [{ ...p, id: 1 }])
-    await this.touch('touchEnd', [])
+    await Promise.all([this.touch('touchStart', [{ ...p, id: 1 }]), this.touch('touchEnd', [])])
   }
 
   /** 두 손가락을 나란히 d만큼 끈다(두 손가락 스크롤). 둘 사이 간격은 gap으로 그대로다. */
@@ -142,9 +144,11 @@ export class Hands {
       { x: from.x - gap / 2 + d.x * t, y: from.y + d.y * t, id: 1 },
       { x: from.x + gap / 2 + d.x * t, y: from.y + d.y * t, id: 2 },
     ]
-    await this.touch('touchStart', two(0))
-    for (let i = 1; i <= steps; i++) await this.touch('touchMove', two(i / steps))
-    await this.touch('touchEnd', [])
+    await Promise.all([
+      this.touch('touchStart', two(0)),
+      ...Array.from({ length: steps }, (_, i) => this.touch('touchMove', two((i + 1) / steps))),
+      this.touch('touchEnd', []),
+    ])
   }
 
   /** 두 손가락을 가운데 c 주위로 벌린다(간격 from→to). */
@@ -153,6 +157,7 @@ export class Hands {
       { x: c.x - d / 2, y: c.y, id: 1 },
       { x: c.x + d / 2, y: c.y, id: 2 },
     ]
+    // 핀치는 한 걸음씩 기다린다: 배율은 프레임마다 반영되어, 한꺼번에 보내면 벌린 만큼 커지지 않는다
     await this.touch('touchStart', two(from))
     for (let i = 1; i <= steps; i++) await this.touch('touchMove', two(from + ((to - from) * i) / steps))
     await this.touch('touchEnd', [])
