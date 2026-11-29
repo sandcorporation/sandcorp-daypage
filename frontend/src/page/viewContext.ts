@@ -7,3 +7,10 @@ export const ViewContext = createContext<ViewTransform>(VIEW_IDENTITY)
 export function usePageViewTransform(): ViewTransform {
   return useContext(ViewContext)
 }
+
+/** PageView가 아래 레이어에 알리는 「손가락은 화면만 옮기는지」(펜 감지 뒤·펜 전용 켬). 손잡이가 pressAction에 넘긴다(#357). */
+export const FingerScrollsContext = createContext(false)
+
+export function useFingerScrolls(): boolean {
+  return useContext(FingerScrollsContext)
+}

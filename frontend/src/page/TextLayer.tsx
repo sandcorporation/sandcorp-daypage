@@ -6,7 +6,8 @@ import * as Y from 'yjs'
 import { readTextBox, textBoxContent, textboxesMap, updateTextBox, type TextBox } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { hiddenGripSides, type GripSide } from './formatBarPlacement'
-import { usePageViewTransform } from './viewContext'
+import { useFingerScrolls, usePageViewTransform } from './viewContext'
+import { pressAction } from './penOnly'
 import { boxHandleLayout, boxHandles, type HitArea } from './boxHandles'
 import { useMediaQuery } from '../components/useIsPhone'
 import { pageDeltaOf } from './viewTransform'
@@ -184,6 +185,7 @@ function TextBoxView({
   onEditText,
 }: ViewProps) {
   const offset = usePreviewOffset(editPreview, box.id)
+  const fingerScrolls = useFingerScrolls()
   const picked = tool === 'select' && !!selectedTexts?.includes(box.id)
   const fragment = textBoxContent(doc, box.id)
   const [focused, setFocused] = useState(false)
@@ -313,11 +315,15 @@ function TextBoxView({
   // 쓰는 동안 손잡이 누름을 지켜보다가 편집을 마칠 곳이면 이 상자(편집기·막대)의 초점을 놓는다: blur·focusout이 편집을 마친다.
   const pressOnNow = useRef(pressOn)
   pressOnNow.current = pressOn
+  const fingerScrollsNow = useRef(fingerScrolls)
+  fingerScrollsNow.current = fingerScrolls
   useEffect(() => {
     if (!focused) return
     const onDown = (e: PointerEvent) => {
       const t = e.target
       if (!(t instanceof Element) || !t.closest(BOX_HANDLES)) return
+      // 화면만 옮기는 손가락은 지면에서 옮길 때처럼 편집을 그대로 둔다(#357)
+      if (pressAction(e.pointerType, fingerScrollsNow.current, 'handle') === 'pan') return
       if (editingAfterPress(pressOnNow.current(t), e.pointerType === 'mouse' ? 'mouse' : 'touch') === 'keep') return
       const active = document.activeElement
       if (active instanceof HTMLElement && rootRef.current?.contains(active)) active.blur()
@@ -495,6 +501,8 @@ function TextBoxView({
   })
 
   function startDrag(kind: 'move' | 'resize', e: ReactPointerEvent<HTMLElement>) {
+    // 손가락이 화면만 옮기는 동안은 손잡이를 끌지 않고 지면(PageView)에 맡긴다(#357)
+    if (pressAction(e.pointerType, fingerScrolls, 'handle') === 'pan') return
     e.preventDefault()
     // 손가락은 지면(PageView)에도 알린다: 두 번째 손가락이 닿으면 지면이 스크롤·핀치를 맡고 우리는 끌기를 거둔다.
     if (e.pointerType !== 'touch') e.stopPropagation()
