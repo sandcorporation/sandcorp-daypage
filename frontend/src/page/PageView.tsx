@@ -21,6 +21,7 @@ import { DEFAULT_SHAPE, closedShape, curvePoints, densify, shapePoints, type Sha
 import { DEFAULT_PAPER, paperPalette, paperStyle, type Paper } from './paper'
 import { FingerScrollsContext, ViewContext } from './viewContext'
 import { pressAction } from './penOnly'
+import { passedToPaper } from './boxPress'
 import { VIEW_IDENTITY, clientToPage, isIdentityView, pageToDisplay, pageViewBox, sameView, viewBox, viewCss, type ViewTransform } from './viewTransform'
 import { anchorAt, fitScaleIn, isPanButton, pinchZoom, scrollAfterZoom, wheelZoom, type ClientPoint, type ZoomAnchor } from './viewport'
 
@@ -1148,8 +1149,8 @@ export function PageView({
         return
       }
     }
-    // 글 상자 같은 DOM 위에서 누른 건 그 요소가 처리한다.
-    if ((e.target as HTMLElement).closest('[data-page-ui]')) return
+    // 글 상자 같은 DOM 위에서 누른 건 그 요소가 처리한다. 그 요소가 지면으로 넘긴 누름(마우스로 누른 폭 손잡이 넓힌 영역, #383)은 지면 도구가 맡는다
+    if ((e.target as HTMLElement).closest('[data-page-ui]') && !passedToPaper(e.nativeEvent)) return
     if (activePointer.current !== null) return
     // 지면을 누르면 초점도 지면으로: 아래에서 pointerdown을 막으면 초점이 도구 단추에 남아 Enter·Space가 그 단추를 누른다
     if (isPressable(document.activeElement)) focusSpot(viewportRef.current)

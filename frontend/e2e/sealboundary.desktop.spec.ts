@@ -140,7 +140,9 @@ test('#343·#325 A에 쓰다 B의 폭 손잡이를 누른 직후 바로 봉인: 
   await page.keyboard.type('abc')
   await boxOf(page, 'bbb').hover()
   await boxOf(page, 'bbb').getByRole('separator', { name: '글 상자 폭 조절' }).click()
-  await expect(page.locator('.textbox.is-focused')).toHaveCount(0)
+  // 끌지 않고 누른 B의 폭 손잡이는 B 편집기로 간다(#383): A 편집은 끝났다
+  await expect(boxOf(page, 'hello')).not.toHaveClass(/is-focused/)
+  await expect(boxOf(page, 'bbb').locator('.textbox-editor')).toBeFocused()
   await sealNow(page.context().request, noteIdOf(page))
   await swapped(page)
   await expectCleanNewPage(page)
