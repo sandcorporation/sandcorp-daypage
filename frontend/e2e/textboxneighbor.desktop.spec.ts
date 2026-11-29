@@ -6,6 +6,7 @@ import {
   expectPageEdgeHandleResizes,
   expectRotatedHandleResizes,
   expectRotatedNeighborWins,
+  expectStackedRowGripOutside,
   expectStackedRowHandleResizes,
   type Press,
 } from './neighborBoxes'
@@ -73,4 +74,14 @@ test('#368 1280 마우스: 줄 상자 셋(세로 4px 겹침) + 가운데 오른�
   const saved = await openNote(page)
   await page.keyboard.press('t')
   await expectStackedRowHandleResizes(page, saved, mouse(page))
+})
+
+// #376 50%: 같은 왼쪽 줄 상자의 offset을 모델 x와 견줘 ⠿ 왼쪽 자리가 막히고, ⠿가 상자 안에 서서 아래 상자 글 앞쪽을 덮었다
+test('#376 1280 마우스, 50%: 줄 상자 셋 + 옆 상자에서 가운데 상자의 ⠿가 왼쪽 바깥에 서고 아래 상자 글 앞쪽을 누르면 그 상자에 쓴다', async ({ page }) => {
+  const saved = await openNote(page)
+  await page.keyboard.press('t')
+  const zoomOut = page.getByRole('button', { name: '축소', exact: true })
+  for (let i = 0; i < 10 && (await zoomPercent(page)) > 50; i++) await zoomOut.click()
+  await expect.poll(() => zoomPercent(page)).toBe(50)
+  await expectStackedRowGripOutside(page, saved, mouse(page))
 })
