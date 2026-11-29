@@ -3,7 +3,7 @@ import { useEditorState, type Editor } from '@tiptap/react'
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { TEXT_COLORS, TEXT_SIZES } from './editorExtensions'
 import { placeFormatBar, shiftIntoBounds } from './formatBarPlacement'
-import { applyInScope, formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
+import { applyInScope, focusAfterFormat, formatScope, formatSummary, MIXED, stepFontSizes } from './formatScope'
 import { resolveFontSize } from './textStyle'
 import { usePageViewTransform } from './viewContext'
 import { floatingCovers, visibleBounds } from './visibleArea'
@@ -33,7 +33,7 @@ type Props = {
   noteColors?: string[]
   /** 상자 기본 글자 크기(px). 작게·크게 비율과 px 조절의 기준 */
   baseSize?: number
-  /** 키보드로 열었으면 첫 단추로 초점을 옮긴다 */
+  /** 키보드로 열었으면 첫 단추로 초점을 옮기고, 서식 단추를 눌러도 초점은 그 단추에 남는다(#324) */
   autoFocus?: boolean
   /** Esc: 막대를 닫는다(글 상자로 초점을 돌리는 것은 부르는 쪽) */
   onClose?: () => void
@@ -144,8 +144,9 @@ export function FormatBar({
   // 범위의 크기·색이 섞여 있으면 값을 비워 보인다(#306)
   const state = useEditorState({ editor, selector: ({ editor: e }) => formatSummary(e.state) })
 
-  // 서식 명령을 서식이 걸릴 범위에 건다(#301·#318)
-  const apply = (cmd: (c: ChainedCommands) => ChainedCommands) => applyInScope(editor, cmd)
+  // 서식 명령을 서식이 걸릴 범위에 건다(#301·#318). 초점은 막대를 연 길에 따른다(#324)
+  const openedBy = autoFocus ? 'keyboard' : 'pointer'
+  const apply = (cmd: (c: ChainedCommands) => ChainedCommands) => applyInScope(editor, cmd, openedBy)
   const run = (fn: () => void) => () => fn()
   // 범위 글자 크기(px). 마크가 없으면 상자 기본 크기. 섞였으면 하나로 보이지 않는다
   const pxs = state.fontSizes.map((f) => resolveFontSize(baseSize, f))
@@ -154,12 +155,16 @@ export function FormatBar({
   const stepPx = (delta: number) => () => {
     const scope = formatScope(editor.state)
     const limits = { min: TEXT_PX_MIN, max: TEXT_PX_MAX }
-    if (scope) editor.chain().focus().command(({ tr }) => stepFontSizes(tr, scope, baseSize, delta, limits)).run()
+    const chain = focusAfterFormat(openedBy) === 'editor' ? editor.chain().focus() : editor.chain()
+    if (scope) chain.command(({ tr }) => stepFontSizes(tr, scope, baseSize, delta, limits)).run()
     else apply((c) => c.setFontSize(`${Math.min(TEXT_PX_MAX, Math.max(TEXT_PX_MIN, pxs[0] + delta))}px`))
   }
   // 색을 고르면 펼친 색 줄을 닫는다. null이면 상자 기본색으로 되돌린다.
+  // 초점이 단추에 남는 길이면 닫혀 사라질 색 단추 대신 글자 색 단추로 옮긴다(막대 밖으로 빠져 막대가 닫히지 않게).
+  const colorToggleRef = useRef<HTMLButtonElement>(null)
   const pickColor = (color: string | null) => () => {
     apply((c) => (color === null ? c.unsetColor() : c.setColor(color)))
+    if (focusAfterFormat(openedBy) === 'button') colorToggleRef.current?.focus({ preventScroll: true })
     setColorsOpen(false)
   }
   const colorName = (color: string | null) =>
@@ -199,6 +204,7 @@ export function FormatBar({
       <span className="format-sep" />
       <span className="format-color">
         <button
+          ref={colorToggleRef}
           type="button"
           className="format-btn"
           aria-label={`글자 색: ${state.color === MIXED ? '섞임' : colorName(state.color)}`}

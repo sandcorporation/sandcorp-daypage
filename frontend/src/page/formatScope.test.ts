@@ -3,7 +3,7 @@ import { textBoxExtensions } from './editorExtensions'
 import { TextSelection } from '@tiptap/pm/state'
 import * as Y from 'yjs'
 import { addTextBox, createPageDoc, textBoxContent } from './doc'
-import { applyInScope, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type Kept } from './formatScope'
+import { applyInScope, focusAfterFormat, formatScope, formatSummary, keptAfterFocus, keptRange, MIXED, selectionOnOpen, stepFontSizes, type FocusTo, type Kept } from './formatScope'
 import { createUndoManager } from './undo'
 
 function stateOf(html: string, sel: 'end' | 'all' | [number, number]) {
@@ -120,6 +120,29 @@ test.each(OPENED.flatMap((o) => SELECTIONS.map((s) => ({ ...o, selName: s.name, 
 
 test('#318 남긴 선택이 글보다 길면(그사이 글이 줄었으면) 글 끝에서 자른다', () => {
   expect(selectionOnOpen({ focused: false, current: { from: 1, to: 1 }, kept: { from: 7, to: 30 }, start: 1, end: 9 })).toEqual({ from: 7, to: 9 })
+})
+
+test.each([
+  { openedBy: 'pointer' as const, focus: 'editor' },
+  { openedBy: 'keyboard' as const, focus: 'button' },
+])('#324 $openedBy로 연 막대에서 서식 단추를 누른 뒤 초점: $focus', ({ openedBy, focus }) => {
+  expect(focusAfterFormat(openedBy)).toBe(focus)
+})
+
+test('#324 키보드로 연 막대의 서식 단추는 초점을 단추에 두고 고른 범위에만 서식을 건다', () => {
+  const host = document.createElement('div')
+  const button = document.createElement('button')
+  document.body.append(host, button)
+  const editor = new Editor({ element: host, extensions: textBoxExtensions(), content: '<p>hello world</p>' })
+  editor.commands.setTextSelection({ from: 7, to: 12 })
+  button.focus()
+  applyInScope(editor, (c) => c.toggleBold(), 'keyboard')
+  applyInScope(editor, (c) => c.setColor(ORANGE), 'keyboard')
+  expect(document.activeElement).toBe(button)
+  expect(editor.getHTML()).toBe(`<p>hello <span style="color: ${ORANGE_CSS};"><strong>world</strong></span></p>`)
+  editor.destroy()
+  host.remove()
+  button.remove()
 })
 
 // #322 남긴 선택은 손잡이에 있는 동안 글이 바뀌어도 같은 글자를 가리킨다. 내 편집기는 「hello world」, 「world」(7..12)를 골라 손잡이로 간다.

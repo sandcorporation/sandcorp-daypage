@@ -565,6 +565,52 @@ test('#318 1280 키보드: Shift+화살표로 고른 글자 → Shift+Tab 손잡
   expect(await page.evaluate(() => window.getSelection()?.toString())).toBe('world')
 })
 
+// #324 키보드로 연 막대의 서식 단추는 초점을 그 단추에 남긴다: Tab으로 다음 서식을 이어 건다.
+test('#324 1280 키보드: 고른 글자 → 손잡이 Enter → 굵게 Enter → Tab → 색 주황이면 고른 부분에 둘 다 걸리고 막대는 열려 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await makeBox(page)
+  const editor = page.getByRole('textbox', { name: '글 상자' })
+  const bar = page.getByRole('toolbar', { name: '글자 서식' })
+  await editor.click()
+  await page.keyboard.press('End')
+  for (let i = 0; i < 5; i++) await page.keyboard.press('Shift+ArrowLeft')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: '굵게' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: '굵게' })).toBeFocused()
+  await expect(page.getByRole('button', { name: '굵게' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '기울임' })).toBeFocused()
+  for (let i = 0; i < 3; i++) await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: /^글자 색:/ })).toBeFocused()
+  await page.keyboard.press('Enter')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: '글자 색 주황' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  // 색 줄이 닫혀도 초점은 막대(글자 색 단추)에 남는다
+  await expect(page.getByRole('button', { name: /^글자 색:/ })).toBeFocused()
+  await expect(editor.locator('strong')).toHaveText('world')
+  await expect(editor.locator('span[style*="color"]')).toHaveText('world')
+  await expect(editor).toHaveText('hello world')
+  await page.keyboard.press('Tab')
+  await expect(bar).toBeVisible()
+  await expect(page.getByRole('button', { name: '글자 크기 작게' })).toBeFocused()
+  if (process.env.E2E_SHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/324-keyboard-bold-color.png` })
+})
+
+// 마우스로 연 막대는 서식 단추를 눌러도 편집기에 초점이 남는다(이어 쓴다)
+test('#324 1280 마우스: 글자를 고르고 ⠿ → 굵게를 눌러도 초점은 글 상자에 있다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await makeBox(page)
+  const editor = page.getByRole('textbox', { name: '글 상자' })
+  await editor.click()
+  await page.getByRole('button', { name: /글 상자 옮기기/ }).click()
+  await page.getByRole('button', { name: '굵게' }).click()
+  await expect(editor).toBeFocused()
+  await expect(editor.locator('strong')).toHaveText('hello world')
+})
+
 // #322 손잡이에 가 있는 동안 남이 고른 단어 앞에 글자를 쳐도, 막대의 색은 고른 그 단어에만 걸린다.
 test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 앞에 글자 입력 → A가 색 주황이면 「world」만 칠해진다', async ({ page, browser, baseURL }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
@@ -610,7 +656,7 @@ test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 
   await page.keyboard.press('Enter')
   await expect(editor.locator('span[style*="color"]')).toHaveText('world')
   await expect(theirs.locator('span[style*="color"]')).toHaveText('world')
-  await page.screenshot({ path: 'test-results/shots-322/peer-insert-color-1280.png' })
+  if (process.env.E2E_SHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/322-peer-insert-color.png` })
   await context.close()
 })
 

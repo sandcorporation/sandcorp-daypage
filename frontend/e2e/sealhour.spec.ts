@@ -203,29 +203,42 @@ test('#295 봉인 직후 서버에 닿은 사진 순서 바꾸기 한 번은 저
   let seed: (srcs: string[]) => Promise<void> = async () => {}
   await page.routeWebSocket(/\/ws\/notes\//, (ws) => {
     const server = ws.connectToServer()
-    let committed: (() => void) | undefined
-    ws.onMessage((m) => (hold ? up.push(m) : server.send(m)))
+    // 서버는 이 연결로 받은 sync step1에 받은 차례대로 답한다(consumers._answer). 화면이 연결하며 보낸 step1의 답이
+    // 시드를 보낸 뒤에 올 수 있어(부하), 몇 번째 답이 시드의 것인지 센다(#323).
+    let asked = 0
+    let answered = 0
+    let committed: { at: number; resolve: () => void } | undefined
+    // 화면이 서버의 step1에 보낸 답(step2)도 서버에는 편집이다. 시드의 step1을 그 뒤에 보내야 그 답이 이것까지 덮는다.
+    let replied = () => {}
+    const clientReplied = new Promise<void>((resolve) => (replied = resolve))
+    const isSync = (m: string | Buffer, type: number) => typeof m !== 'string' && m[0] === 0 && m[1] === type
+    const toServer = (m: string | Buffer) => {
+      if (isSync(m, 0)) asked++
+      server.send(m)
+      if (isSync(m, 1)) replied()
+    }
+    ws.onMessage((m) => (hold ? up.push(m) : toServer(m)))
     server.onMessage((m) => {
-      // 시드 뒤에 보낸 sync step1의 답(step2)은 시드가 저장된 뒤에 온다(consumers._answer)
-      if (committed && typeof m !== 'string' && m[0] === 0 && m[1] === 1) return void committed()
+      if (isSync(m, 1) && ++answered === committed?.at) return void committed.resolve()
       if (hold) down.push(m)
       else ws.send(m)
     })
     // 시드가 앞 장에 저장되기를 기다린다: 기다리지 않으면 순서 바꾸기와 한 저장 묶음이 되어 봉인 전에 받은 것으로 앞 장에 든다
-    seed = (srcs) => {
+    seed = async (srcs) => {
+      await clientReplied
       const update = photosUpdate(srcs)
       server.send(update)
       ws.send(update)
       const step1 = encoding.createEncoder()
       encoding.writeVarUint(step1, 0) // MESSAGE_SYNC
       syncProtocol.writeSyncStep1(step1, new Y.Doc())
-      const done = new Promise<void>((resolve) => (committed = resolve)).then(() => void (committed = undefined))
-      server.send(Buffer.from(encoding.toUint8Array(step1)))
+      const done = new Promise<void>((resolve) => (committed = { at: asked + 1, resolve })).then(() => void (committed = undefined))
+      toServer(Buffer.from(encoding.toUint8Array(step1)))
       return done
     }
     release = () => {
       hold = false
-      for (const m of up.splice(0)) server.send(m)
+      for (const m of up.splice(0)) toServer(m)
       for (const m of down.splice(0)) ws.send(m)
     }
   })
@@ -233,17 +246,19 @@ test('#295 봉인 직후 서버에 닿은 사진 순서 바꾸기 한 번은 저
   const noteId = new URL(page.url()).pathname.split('/')[2]
   const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   const headers = { 'X-CSRFToken': csrf, Referer: page.url() }
-  const srcs = await Promise.all(
+  const uploads = Promise.all(
     [0, 1, 2].map(async () => {
       const res = await page.context().request.post(`/api/notes/${noteId}/photos`, { data: PNG, headers: { ...headers, 'Content-Type': 'image/png' } })
       expect(res.ok()).toBe(true)
       return ((await res.json()) as { id: string }).id
     }),
   )
-  await seed(srcs)
+  // 시험 한도(3초) 안에 들도록 올리기·시드 저장(주기 저장을 기다린다)을 기다리는 동안 사진 판을 연다
   await page.getByRole('button', { name: '사진', exact: true }).click()
+  const seeded = seed(await uploads)
   const names = page.locator('.photo-panel .layer-name')
   await expect(names).toHaveText(['사진 3', '사진 2', '사진 1'])
+  await seeded
 
   hold = true
   // 맨 아래(사진 1)를 한 칸 위로: 사진 1·2의 순서가 함께 바뀐다
