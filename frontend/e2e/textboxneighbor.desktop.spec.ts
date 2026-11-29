@@ -1,6 +1,7 @@
-import { test, type Page } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { openNote } from './helpers'
-import { expectNeighborWins, expectRotatedHandleResizes, type Press } from './neighborBoxes'
+import { zoomPercent } from './helpers'
+import { expectNeighborWins, expectPageEdgeHandleResizes, expectRotatedHandleResizes, expectRotatedNeighborWins, type Press } from './neighborBoxes'
 
 // #342·#349 마우스: 고른 상자의 폭 손잡이(보이는 몸·넓힌 영역)가 오른쪽에 붙은 상자의 글을 가로채지 않는다.
 test.use({ viewport: { width: 1280, height: 800 } })
@@ -38,4 +39,24 @@ test('#349 1280 마우스, 보기 180°: ⠿가 오른쪽에 서도 폭 손잡�
   const saved = await openNote(page)
   await page.keyboard.press('t')
   await expectRotatedHandleResizes(page, saved, mouse(page), () => page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).click())
+})
+
+// #360 ⠿가 장 오른쪽(보기 180°에서 화면 왼쪽)에 서면 그 쪽에 맞붙은 상자의 글 앞쪽을 덮어 누름을 가져갔다
+test('#360 1280 마우스, 보기 180°·100%, 간격 0: 맞붙은 옆 상자 글 앞쪽 4px를 누르면 그 상자에 쓴다', async ({ page }) => {
+  const saved = await openNote(page)
+  await page.keyboard.press('t')
+  const rotate = page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true })
+  await rotate.click()
+  await rotate.click()
+  const zoomIn = page.getByRole('button', { name: '확대', exact: true })
+  for (let i = 0; i < 10 && (await zoomPercent(page)) < 100; i++) await zoomIn.click()
+  await expect.poll(() => zoomPercent(page)).toBe(100)
+  await expectRotatedNeighborWins(page, saved, mouse(page), 0, 4)
+})
+
+// #360 장 오른쪽 끝에 닿은 상자의 폭 손잡이가 장 밖으로 잘려 2~4px만 잡혔다
+test('#360 1280 마우스: 장 오른쪽 끝에 닿은 상자의 폭 손잡이를 끌면 폭이 바뀐다', async ({ page }) => {
+  const saved = await openNote(page)
+  await page.keyboard.press('t')
+  await expectPageEdgeHandleResizes(page, saved, mouse(page))
 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { boxHandleLayout, NEIGHBOR_GAP, WIDTH_HANDLE, WIDTH_HIT, type HandleLayout, type HitArea } from './boxHandles'
+import { boxHandleLayout, NEIGHBOR_GAP, TEXT_INSET, WIDTH_HANDLE, WIDTH_HIT, type HandleLayout, type HitArea } from './boxHandles'
 import { GRIP } from './formatBarPlacement'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import type { Rotation } from './viewTransform'
@@ -39,10 +39,13 @@ test.each(gripCases)('$at · 보기 $rotation° 거울 $mirror · 배율 $scale 
   expect(l.body.height * scale).toBeCloseTo(WIDTH_HANDLE.height)
   // ⠿는 장 안에 선다(장 밖은 잘린다)
   if (l.grip.side === 'right') expect(box.x + l.grip.x + GRIP.width / scale).toBeLessThanOrEqual(PAGE_WIDTH + 1e-9)
-  // 옆에 아무것도 없으면 몸은 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 나온다
-  expect(l.body.left).toBeCloseTo(W - WIDTH_HANDLE.inset)
+  // 몸은 장 안에 다 들어 있다(장 밖은 잘린다, #360)
+  expect(box.x + l.body.left + l.body.width).toBeLessThanOrEqual(PAGE_WIDTH + 1e-9)
+  // 옆에 아무것도 없고 장 칸이 있으면 몸은 상자 오른쪽 끝에서 inset 안쪽에서 시작해 바깥으로 나온다
+  const roomRight = box.x + W - WIDTH_HANDLE.inset + WIDTH_HANDLE.width / scale <= PAGE_WIDTH
+  if (roomRight) expect(l.body.left).toBeCloseTo(W - WIDTH_HANDLE.inset)
   // ⠿가 상자 오른쪽이 아니면 #337 그대로 넓힌다
-  if (l.grip.side !== 'right') expect(l.hit).toEqual(WIDTH_HIT)
+  if (roomRight && l.grip.side !== 'right') expect(l.hit).toEqual(WIDTH_HIT)
 })
 
 test('⠿가 오른쪽에 서면(보기 180°) 폭 손잡이 몸 바깥으로 비켜 선다', () => {
@@ -99,8 +102,60 @@ test('멀리 떨어진 상자·세로로 비켜 선 상자는 손잡이를 옮�
   expect(alone.hit).toEqual(WIDTH_HIT)
 })
 
-test('상자를 덮은 상자: 몸은 상자 오른쪽 끝 안에 머물러 누를 길이 남는다', () => {
-  const l = boxHandleLayout({ box: { x: 300, y: 1184, width: W, height: 40 }, scale: 1, page: PAGE, neighbors: [{ left: 200, top: 0, width: 300, height: 40 }] })
+test('상자를 덮은 상자: 몸은 상자 아래 바깥으로 비켜 서서 누를 길이 남는다', () => {
+  const next = { left: 200, top: 0, width: 300, height: 40 }
+  const l = boxHandleLayout({ box: { x: 300, y: 1184, width: W, height: 40 }, scale: 1, page: PAGE, neighbors: [next] })
+  expect(overlaps(bodyOf(l), rect(next))).toBe(false)
+  expect(bodyOf(l).right).toBeCloseTo(W)
+  expect(l.body.width).toBeCloseTo(WIDTH_HANDLE.width)
+})
+
+test('사방이 막히면(위아래로 큰 상자가 덮는다) 몸은 상자 오른쪽 끝에서 틈 안쪽에 남는다', () => {
+  const next = { left: 200, top: -200, width: 300, height: 440 }
+  const l = boxHandleLayout({ box: { x: 300, y: 1184, width: W, height: 40 }, scale: 1, page: PAGE, neighbors: [next] })
   expect(bodyOf(l).right).toBeCloseTo(W - NEIGHBOR_GAP)
   expect(l.body.width).toBeCloseTo(WIDTH_HANDLE.width)
+})
+
+/**
+ * 겹침 표 ③(#360): 옆 상자(왼쪽·오른쪽, 화면 간격 gap)와 장 오른쪽 끝 — 보기 회전·배율마다
+ * ⠿∩옆 상자 = ∅, 몸∩옆 상자 = ∅, 몸∩자기 글 = ∅, 몸∩⠿ = ∅, 장 안에서 누를 수 있는 몸 폭 ≥ 12(화면 px).
+ * 몸·넓힌 영역은 옆 상자를 틈(NEIGHBOR_GAP)만큼 넓힌 칸으로 견준다. 장 끝에 닿은 상자는 오른쪽 옆 상자가 설 자리가 없어 왼쪽에만 둔다.
+ */
+const edgeCases = ([0, 90, 180, 270] as Rotation[]).flatMap((rotation) =>
+  [0.5, 1, 2].flatMap((scale) => [0, 3, 10].flatMap((gap) => [false, true].map((pageEdge) => ({ rotation, scale, gap, pageEdge })))),
+)
+test.each(edgeCases)('보기 $rotation° · 배율 $scale · 옆 상자 간격 $gap · 장 끝 닿음 $pageEdge: 손잡이가 옆 상자·자기 글을 덮지 않고 장 안에서 눌린다', ({ rotation, scale, gap, pageEdge }) => {
+  const x = pageEdge ? PAGE_WIDTH - W : (PAGE_WIDTH - W) / 2
+  const box = { x, y: 1184, width: W, height: 40 }
+  const left = { left: -300 - gap / scale, top: 0, width: 300, height: 40 }
+  const right = { left: W + gap / scale, top: 0, width: 300, height: 40 }
+  const neighbors = pageEdge ? [left] : [left, right]
+  const l = boxHandleLayout({ box, scale, page: PAGE, view: { rotation, mirror: false }, neighbors })
+  const pad = NEIGHBOR_GAP / scale
+  const near = neighbors.map((o) => rect({ left: o.left - pad, top: o.top - pad, width: o.width + 2 * pad, height: o.height + 2 * pad }))
+  const body = bodyOf(l)
+  const grip = gripOf(l, scale)
+  for (const n of neighbors) expect(overlaps(grip, rect(n))).toBe(false)
+  for (const n of near) {
+    expect(overlaps(body, n)).toBe(false)
+    expect(overlaps(hitOf(l, scale), n)).toBe(false)
+  }
+  expect(overlaps(body, rect({ left: TEXT_INSET, top: 0, width: W - 2 * TEXT_INSET, height: box.height }))).toBe(false)
+  expect(overlaps(body, grip)).toBe(false)
+  const pressable = Math.min(body.right, PAGE_WIDTH - x) - Math.max(body.left, -x)
+  expect(pressable * scale).toBeGreaterThanOrEqual(WIDTH_HANDLE.width - 1e-9)
+  expect(l.body.width * scale).toBeCloseTo(WIDTH_HANDLE.width)
+})
+
+test('옆 상자가 맞붙어 ⠿의 모든 바깥 자리가 막히면 ⠿는 상자 안쪽에 선다', () => {
+  const box = { x: 600, y: 1184, width: W, height: 40 }
+  const around = [
+    { left: -400, top: -400, width: 1200, height: 400 },
+    { left: -400, top: 40, width: 1200, height: 400 },
+    { left: -400, top: 0, width: 400, height: 40 },
+    { left: W, top: 0, width: 400, height: 40 },
+  ]
+  const l = boxHandleLayout({ box, scale: 1, page: PAGE, neighbors: around })
+  expect(l.grip.side).toBe('inside')
 })
