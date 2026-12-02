@@ -54,7 +54,7 @@ export const SHORTCUT_GROUPS: { name: string; actions: { id: ShortcutAction; lab
     actions: [
       { id: 'zoomIn', label: '확대' },
       { id: 'zoomOut', label: '축소' },
-      { id: 'zoomFit', label: '화면에 맞추기' },
+      { id: 'zoomFit', label: '폭에 맞추기' },
       { id: 'focus', label: '집중 모드' },
       { id: 'rotateCw', label: '화면 시계 방향으로 돌리기' },
       { id: 'rotateCcw', label: '화면 반시계 방향으로 돌리기' },

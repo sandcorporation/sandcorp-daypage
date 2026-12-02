@@ -19,7 +19,7 @@ export function ZoomControl({ scale, zoom, onZoom }: Props) {
       <button type="button" aria-label="축소" onClick={() => atMin || onZoom(stepZoom(scale, -1))} aria-disabled={atMin || undefined}>
         −
       </button>
-      <button type="button" aria-label="화면에 맞추기" aria-pressed={zoom === 'fit'} onClick={() => onZoom('fit')}>
+      <button type="button" aria-label="폭에 맞추기" title="폭에 맞추기" aria-pressed={zoom === 'fit'} onClick={() => onZoom('fit')}>
         {Math.round(scale * 100)}%
       </button>
       <button

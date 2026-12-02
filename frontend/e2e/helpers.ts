@@ -210,7 +210,7 @@ export async function rotateButton(page: Page, name: string) {
 
 export const scrollTopOf = (page: Page) => page.locator('.page-viewport').evaluate((el) => el.scrollTop)
 export const zoomPercent = async (page: Page) =>
-  Number.parseInt((await page.getByRole('button', { name: '화면에 맞추기' }).textContent()) ?? '0', 10)
+  Number.parseInt((await page.getByRole('button', { name: '폭에 맞추기' }).textContent()) ?? '0', 10)
 
 /**
  * 펜 지우개 버튼을 누른 채 긋기(#95): 펜 PointerEvent에 button 5·buttons 32를 실어 지면에 보낸다.

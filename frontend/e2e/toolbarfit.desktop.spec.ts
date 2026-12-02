@@ -266,7 +266,7 @@ for (const mode of ['보통', '집중']) {
         await openNote(page)
         if (mode === '집중') await page.getByRole('button', { name: '집중 모드' }).click()
         const name = `${mode === '집중' ? 'focus' : 'normal'}-${dock}-${size.width}x${size.height}`
-        // 「화면에 맞추기」에서는 옆으로 넘치지 않는다
+        // 「폭에 맞추기」에서는 옆으로 넘치지 않는다
         await expect.poll(() => page.locator('.page-viewport').evaluate((el) => el.scrollWidth - el.clientWidth), { timeout: 1_000 }).toBe(0)
         await expect.poll(() => hiddenSpots(page), { timeout: 1_000 }).toEqual([])
         if (process.env.E2E_SHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/218-end-${name}.png` })
