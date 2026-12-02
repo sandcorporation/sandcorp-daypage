@@ -87,6 +87,7 @@ import {
 } from "../page/shortcuts";
 import { ShortcutsButton } from "./ShortcutsButton";
 import { uniquePeople, usePresence } from "./usePresence";
+import { usePeerNotices } from "./usePeerNotices";
 import { useNewVersion } from "./useNewVersion";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
 import { useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
@@ -676,6 +677,9 @@ export function NotePage({ initial }: Props) {
   }, [reconnect]);
   const presence = usePresence(provider, note.me);
   const { setEditing } = presence;
+  // 화면 낭독기에는 다른 참여자의 입장·나감만 알린다(그리기·커서는 알리지 않는다, #176)
+  const { node: peerNews, announce: announcePeer } = useAnnouncer();
+  usePeerNotices(presence.peers, note.me.nickname, synced, announcePeer);
   const newVersion = useNewVersion(status);
   newVersionRef.current = newVersion;
 
@@ -1313,6 +1317,7 @@ export function NotePage({ initial }: Props) {
           {/* 작은 화면은 배율 줄을 두지 않는다. 핀치·단축키 확대는 그대로다(#395) */}
           {!phone && <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />}
           {viewNews}
+          {peerNews}
         </div>
       </BottomArea>
       {confirmDelete && (

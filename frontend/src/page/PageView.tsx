@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
 import { focusSpot } from '../components/focusSpot'
 import { isPressable, ownsSpace } from '../components/pressable'
 import * as Y from 'yjs'
@@ -183,6 +183,7 @@ export function PageView({
   view = VIEW_IDENTITY,
   home = 0,
 }: Props) {
+  const drawHintId = useId()
   const viewportRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const inkCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -1546,8 +1547,14 @@ export function PageView({
       data-focus-fallback=""
       role="region"
       aria-label={viewLocked ? '종이' : '종이 — 화살표로 움직이기'}
+      aria-describedby={readOnly ? undefined : drawHintId}
       style={viewLocked ? { overflow: 'hidden' } : undefined}
     >
+      {!readOnly && (
+        <p id={drawHintId} className="visually-hidden">
+          키보드로는 그릴 수 없어요
+        </p>
+      )}
       <div
         ref={frameRef}
         className="page-frame"
