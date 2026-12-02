@@ -48,6 +48,8 @@ export function LongPressName() {
     let hide: number | undefined
     let start: { x: number; y: number; target: Element } | null = null
     let shownFor: Element | null = null
+    // 말풍선을 띄우며 우리가 초점을 준 단추. 사라질 때 거두어 테두리가 이전 아이콘에 남지 않게 한다(#420-12)
+    let focused: HTMLElement | null = null
     const clear = () => {
       window.clearTimeout(timer)
       timer = undefined
@@ -55,6 +57,8 @@ export function LongPressName() {
     }
     const dismiss = () => {
       window.clearTimeout(hide)
+      if (focused && document.activeElement === focused) focused.blur()
+      focused = null
       setBubble(null)
     }
     const onDown = (e: PointerEvent) => {
@@ -71,6 +75,11 @@ export function LongPressName() {
         const rect = target.getBoundingClientRect()
         const below = rect.top < window.innerHeight / 2
         shownFor = target
+        // 길게 누르면 브라우저가 초점을 옮기지 않아 앞서 누른 아이콘에 테두리가 남는다. 지금 말풍선의 아이콘으로 옮긴다
+        if (target instanceof HTMLElement) {
+          target.focus({ preventScroll: true })
+          focused = target
+        }
         setBubble({ text, left: rect.left + rect.width / 2, top: below ? rect.bottom : rect.top, below })
         hide = window.setTimeout(dismiss, BUBBLE_MS)
         timer = undefined

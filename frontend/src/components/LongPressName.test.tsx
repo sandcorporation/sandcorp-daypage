@@ -73,3 +73,16 @@ test('짧게 누르거나 마우스로 누르면 말풍선이 없고, 보이는 
   act(() => void vi.advanceTimersByTime(LONG_PRESS_MS))
   expect(document.querySelector('.name-bubble')).toBeNull()
 })
+
+test('길게 누르면 초점이 지금 말풍선의 아이콘으로 옮겨지고, 말풍선이 사라지면 거둔다(#420-12)', () => {
+  setup()
+  const link = screen.getByTitle('기록')
+  const other = screen.getByRole('button', { name: '참여 1명' })
+  other.focus()
+  press(link)
+  act(() => void vi.advanceTimersByTime(LONG_PRESS_MS))
+  expect(document.activeElement).toBe(link)
+  act(() => void vi.advanceTimersByTime(BUBBLE_MS))
+  expect(document.activeElement).not.toBe(link)
+  expect(document.activeElement).not.toBe(other)
+})
