@@ -16,7 +16,7 @@ import { PhotoImages } from '../page/PhotoLayer'
 import { photoBase } from '../page/photos'
 import { blockedKind, ErrorScreen, type BlockedKind } from '../pages/ErrorScreen'
 import { InvitePage } from '../pages/InvitePage'
-import { fetchFullPreview, type Preview } from '../pages/preview'
+import { loadFullInvite, type Preview } from '../pages/preview'
 import '../note/note.css'
 import './history.css'
 
@@ -69,9 +69,12 @@ export function HistoryPage() {
           return
         }
         if (e instanceof ApiError && e.code === 'note_full') {
-          const preview = await fetchFullPreview(noteId)
-          if (!cancelled) setFull(preview)
-          return
+          // 두 요청 사이에 노트가 닫혔으면 정원이 아니라 닫힘을 알린다
+          const invite = await loadFullInvite(noteId)
+          if (cancelled) return
+          if (invite.kind === 'invite') return setFull(invite.preview)
+          if (invite.kind === 'blocked') return setBlocked({ kind: invite.reason, detail: invite.detail })
+          return setError('server')
         }
         const kind = e instanceof ApiError ? blockedKind(e.code) : null
         if (kind) return setBlocked({ kind, detail: (e as ApiError).message })

@@ -6,7 +6,7 @@ import { NotePage } from '../note/NotePage'
 import type { NoteDetail } from '../note/types'
 import { blockedKind, ErrorScreen, LoadingScreen, type BlockedKind } from './ErrorScreen'
 import { InvitePage } from './InvitePage'
-import { fetchFullPreview, fetchPreview, type Preview } from './preview'
+import { fetchPreview, loadFullInvite, type Preview } from './preview'
 
 type State =
   | { kind: 'loading' }
@@ -39,13 +39,10 @@ export function NoteRoute() {
         if (blocked) return set({ kind: 'blocked', reason: blocked, detail: (e as ApiError).message })
         if (e instanceof ApiError && e.code === 'note_full') {
           // 두 요청 사이에 닫혔으면 정원이 아니라 닫힘을 알린다
-          try {
-            return set({ kind: 'invite', preview: await fetchFullPreview(noteId), loggedIn: true })
-          } catch (pe) {
-            const closed = pe instanceof ApiError ? blockedKind(pe.code) : null
-            if (closed) return set({ kind: 'blocked', reason: closed, detail: (pe as ApiError).message })
-            return set({ kind: 'error' })
-          }
+          const invite = await loadFullInvite(noteId)
+          if (invite.kind === 'invite') return set({ kind: 'invite', preview: invite.preview, loggedIn: true })
+          if (invite.kind === 'blocked') return set({ kind: 'blocked', reason: invite.reason, detail: invite.detail })
+          return set({ kind: 'error' })
         }
         set({ kind: 'error' })
       }

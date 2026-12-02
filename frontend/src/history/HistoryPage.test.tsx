@@ -255,3 +255,18 @@ test('정원이 찬 노트에 참여하지 않은 사람에게는 노트 화면�
   expect(screen.getByRole('heading')).toHaveTextContent('우리집')
   expect(screen.queryByText('노트를 찾을 수 없어요')).not.toBeInTheDocument()
 })
+
+test('기록 화면이 열리는 사이 노트가 닫히면 빈 화면이 아니라 닫힌 노트 화면을 보인다(#406)', async () => {
+  const refuse = (code: string, status = 403) =>
+    new Response(JSON.stringify({ code, message: '운영자가 닫은 노트예요' }), { status, headers: { 'Content-Type': 'application/json' } })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/notes/n1') return refuse('note_full')
+      if (url === '/api/notes/n1/preview') return refuse('note_closed')
+      return refuse('not_member')
+    }),
+  )
+  open()
+  expect(await screen.findByText('운영자가 닫은 노트예요')).toBeInTheDocument()
+})
