@@ -5,7 +5,7 @@ const LABEL: Record<ConnectionStatus, string> = {
   connecting: '연결하는 중…',
   connected: '실시간 연결됨 · 자동 저장',
   reconnecting: '연결이 끊겼어요 · 다시 연결하는 중…',
-  offline: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요',
+  offline: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요',
 }
 
 /** 낮은 화면에서 보이는 짧은 말(작은 화면은 점만 보이되, 끊김은 이 말을 점 옆에 보인다, #395·#414) */
@@ -13,8 +13,7 @@ const SHORT: Record<ConnectionStatus, string> = {
   connecting: '연결 중…',
   connected: '연결됨',
   reconnecting: '다시 연결 중…',
-  // 두 줄로 접힐 때 「오프라인 ·」 뒤에서만 나뉘게 뒤 말은 묶는다
-  offline: '오프라인 · 탭\u00a0닫지\u00a0마세요',
+  offline: '오프라인 · 탭 닫지 마세요',
 }
 
 const SYNCING = '맞추는 중…'
@@ -32,7 +31,7 @@ type Props = {
 }
 
 /** 긴 말과 짧은 말을 함께 두고 화면에 따라 하나만 보인다(이름은 버튼의 aria-label). */
-function Label({ long, short }: { long: React.ReactNode; short: string }) {
+function Label({ long, short }: { long: React.ReactNode; short: React.ReactNode }) {
   return (
     <>
       <span className="pill-long" aria-hidden="true">
@@ -80,7 +79,19 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow }: P
     <span className="connection-status">
       <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}${slow && status === "connecting" ? " pill-slow" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
         <span className={`status-dot${tone}`} aria-hidden="true" />
-        <Label long={label} short={syncing ? SYNCING : SHORT[status]} />
+        <Label
+          long={label}
+          short={
+            syncing ? SYNCING : status === 'offline' ? (
+              // 폰의 아래 막대에는 뒤 말까지 한 줄로 안 들어가 「오프라인」만 보인다. 전체 말은 눌러서 본다(#434)
+              <>
+                오프라인<span className="pill-tail">{SHORT.offline.slice('오프라인'.length)}</span>
+              </>
+            ) : (
+              SHORT[status]
+            )
+          }
+        />
       </button>
       {/* 바뀐 상태를 읽어 준다(점만 보이는 화면에서도) */}
       <span className="visually-hidden" role="status" aria-live="polite">

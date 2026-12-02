@@ -876,7 +876,7 @@ describe('새 페이지 알림', () => {
 
   test.each([
     ['새 장에 붙다가 끊김', () => drop(1006), DOWN],
-    ['네트워크 끊김', () => act(() => void window.dispatchEvent(new Event('offline'))), '오프라인 · 이 탭에서 다시 연결되면 맞춰져요'],
+    ['네트워크 끊김', () => act(() => void window.dispatchEvent(new Event('offline'))), '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요'],
   ])('교체 중의 진짜 실패는 숨기지 않는다: %s', async (_, fail, text) => {
     vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()

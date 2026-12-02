@@ -49,7 +49,7 @@ async function withDroppable(page: Page, request: APIRequestContext, baseURL: st
   const drop = async ({ shown = true } = {}) => {
     await page.context().setOffline(true)
     offline = true
-    if (shown) await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+    if (shown) await expect(page.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   }
   watchers.push(seen)
   return { other: page, cut, drop, restore, seen }
@@ -92,10 +92,10 @@ test('#242 빈 글 상자를 만든 채 끊겼다 이어져도 상자가 남고,
   await expect(box).toBeFocused()
 
   await other.context().setOffline(true)
-  await expect(other.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+  await expect(other.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   await other.clock.runFor(5_000)
   await restore()
-  await expect(other.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeHidden()
+  await expect(other.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeHidden()
   await other.clock.runFor(3_000)
 
   await expect(box).toBeFocused()
@@ -313,7 +313,7 @@ test('#344 끊긴 동안 그은 획을 이은 뒤 되돌리면 다른 사람 화
 /** 혼자 있는 화면의 망을 끊었다 잇는다(화면이 끊김을 알아채고, 다시 붙을 때까지) */
 async function blink(page: Page) {
   await page.context().setOffline(true)
-  await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   await page.context().setOffline(false)
   await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨')
 }
@@ -353,7 +353,7 @@ test('#344 다른 탭에서 로그아웃한 뒤 다시 이으면 노트를 막�
   expect((await api.post('/auth/logout', { headers: { 'X-CSRFToken': csrf } })).status()).toBe(204)
   await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨')
   await page.context().setOffline(true)
-  await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   await page.context().setOffline(false)
   await expect(page.getByRole('alert')).toContainText('로그인이 풀렸어요')
   await expect(page.getByRole('link', { name: '카카오 로그인' })).toBeVisible()
