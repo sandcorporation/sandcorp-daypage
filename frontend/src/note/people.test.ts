@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { initial, initials, type Person } from './people'
+import { colorName, initial, initials, type Person } from './people'
 
 const p = (nickname: string): Person => ({ nickname, color: '#2A47B0', isMe: false })
 
@@ -20,5 +20,13 @@ describe('initials', () => {
     expect(initials([p('졸린 수달')])).toEqual(['수'])
     expect(initials([])).toEqual([])
     expect(initial('수달')).toBe('수')
+  })
+})
+
+describe('colorName', () => {
+  it('서버가 나눠 주는 색은 대소문자 상관없이 이름이 있고, 모르는 색은 빈 문자열', () => {
+    expect(colorName('#6D28D9')).toBe('보라')
+    expect(colorName('#6d28d9')).toBe('보라')
+    expect(colorName('#123456')).toBe('')
   })
 })

@@ -24,3 +24,22 @@ export function initials(people: Person[]): string[] {
     return same ? Array.from(noun(p.nickname)).slice(0, 2).join('') : firsts[i]
   })
 }
+
+// 서버(nicknames.MEMBER_COLORS)가 나눠 주는 얼굴 색 이름. 색 동그라미만으로는 색을 못 보는 사람이 구분할 수 없어 목록에 이름을 붙인다.
+const COLOR_NAMES: Record<string, string> = {
+  '#2a47b0': '파랑',
+  '#c2410c': '주황',
+  '#16794f': '초록',
+  '#6d28d9': '보라',
+  '#b91c1c': '빨강',
+  '#0e7490': '청록',
+  '#a21caf': '자주',
+  '#4d7c0f': '연두',
+  '#be185d': '분홍',
+  '#1d4ed8': '남색',
+  '#92400e': '갈색',
+  '#374151': '회색',
+}
+
+/** 서버가 준 색이면 그 이름(없으면 빈 문자열). */
+export const colorName = (color: string): string => COLOR_NAMES[color.toLowerCase()] ?? ''

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { PopoverSideContext, ToolPopover } from '../components/ToolPopover'
-import { displayName, initials, type Person } from './people'
+import { colorName, displayName, initials, type Person } from './people'
 
 type Props = {
   people: Person[]
@@ -65,6 +65,7 @@ export function PeopleButton({ people, faces }: Props) {
                     {letters[i]}
                   </span>
                   <span className="people-name">{displayName(p)}</span>
+                  {colorName(p.color) && <span className="visually-hidden">, {colorName(p.color)}</span>}
                 </li>
               ))}
             </ul>
