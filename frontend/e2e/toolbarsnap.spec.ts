@@ -5,24 +5,27 @@ import { Hands, openNote } from './helpers'
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
 // #420-6 처음 연 자리에서 오른쪽 끝 칸이 반쯤 걸치지 않고, 탭만 할 때는 스냅(data-swipe)을 켜지 않는다.
-test('390 도구 막대는 처음 연 자리에서 끝 칸이 걸치지 않고 탭으로는 스냅이 켜지지 않는다', async ({ page }) => {
-  await openNote(page)
-  const bar = page.getByRole('navigation', { name: '도구' })
-  await expect(bar).toHaveAttribute('data-more', 'end')
-  const cut = await bar.evaluate((el) => {
-    const b = el.getBoundingClientRect()
-    const right = b.right - el.clientLeft - 1
-    return [...el.children].filter((c) => {
-      const r = c.getBoundingClientRect()
-      return r.left < right - 1 && r.right > right + 1
-    }).length
+for (const width of [360, 390]) {
+  test(`${width} 도구 막대는 처음 연 자리에서 끝 칸이 걸치지 않고 탭으로는 스냅이 켜지지 않는다`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 })
+    await openNote(page)
+    const bar = page.getByRole('navigation', { name: '도구' })
+    await expect(bar).toHaveAttribute('data-more', 'end')
+    const cut = await bar.evaluate((el) => {
+      const b = el.getBoundingClientRect()
+      const right = b.right - el.clientLeft - 1
+      return [...el.children].filter((c) => {
+        const r = c.getBoundingClientRect()
+        return r.left < right - 1 && r.right > right + 1
+      }).length
+    })
+    expect(cut).toBe(0)
+    const hands = await Hands.on(page)
+    const box = (await bar.boundingBox())!
+    await hands.fingerTap({ x: box.x + 40, y: box.y + 25 })
+    expect(await bar.getAttribute('data-swipe')).toBeNull()
   })
-  expect(cut).toBe(0)
-  const hands = await Hands.on(page)
-  const box = (await bar.boundingBox())!
-  await hands.fingerTap({ x: box.x + 40, y: box.y + 25 })
-  expect(await bar.getAttribute('data-swipe')).toBeNull()
-})
+}
 
 test('390 도구 막대를 중간까지 밀면 가장 가까운 단추 경계로 붙는다', async ({ page }, testInfo) => {
   await openNote(page)
