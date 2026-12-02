@@ -95,6 +95,7 @@ import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
 import {
   UNSENT_TITLE,
+  UNSENT_RISK,
   UNSENT_WARNING,
   SAVED_TITLE,
   useInAppLeaveGuard,
@@ -1465,7 +1466,7 @@ export function NotePage({ initial }: Props) {
           {unsent > 0 ? (
             <>
               <p>저장을 확인한 것은 노트에 그대로 남아요.</p>
-              <p className="dialog-warn">{UNSENT_WARNING}</p>
+              <p className="dialog-warn">{UNSENT_RISK}</p>
             </>
           ) : (
             <p>그린 것은 노트에 그대로 남아요.</p>
