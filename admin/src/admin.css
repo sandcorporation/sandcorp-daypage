@@ -110,6 +110,12 @@ body {
   display: flex;
   gap: 4px;
   overflow-x: auto;
+  /* 가려진 쪽 끝에만 그늘이 비친다(밀어 볼 곳이 있다는 표시) */
+  background:
+    linear-gradient(to right, var(--white) 30%, transparent) 0 0 / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--white) 30%, transparent) 100% 0 / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 38%), transparent) 0 0 / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 38%), transparent) 100% 0 / 14px 100% no-repeat scroll;
 }
 .tab {
   display: inline-flex;
@@ -351,7 +357,12 @@ body {
 /* 표 */
 .table-wrap {
   overflow-x: auto;
-  background: var(--white);
+  background:
+    linear-gradient(to right, var(--white) 30%, transparent) 0 0 / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--white) 30%, transparent) 100% 0 / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 38%), transparent) 0 0 / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 38%), transparent) 100% 0 / 14px 100% no-repeat scroll,
+    var(--white);
   border: 1.5px solid var(--line);
   border-radius: 14px;
 }
@@ -363,6 +374,16 @@ body {
 .table caption {
   text-align: left;
   padding: 10px 14px 0;
+  /* 표가 옆으로 길어도 설명은 화면 폭 안에서 줄을 바꾼다 */
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  max-width: calc(100vw - 35px);
+}
+.table td.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 14em;
 }
 .table th,
 .table td {

@@ -40,6 +40,11 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
+  // 좁은 화면에서 지금 탭이 막대 밖에 있으면 보이는 곳으로 민다
+  useEffect(() => {
+    if (me?.isStaff) document.querySelector('.tabs [aria-current="page"]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' })
+  }, [me, tab])
+
   if (!me) return <p className="gate muted">확인하는 중…</p>
   if (!me.authenticated) {
     return (

@@ -41,11 +41,11 @@ export function Logs() {
               <td>{shortTime(r.at)}</td>
               <td>{r.staffId === null ? '—' : `#${r.staffId}`}</td>
               <td>{ACTION[r.action] ?? r.action}</td>
-              <td>
+              <td className="wrap">
                 {r.noteId && <a href={`#notes/${r.noteId}`}>{r.noteName ?? r.noteId}</a>}
                 {r.targetUserId !== null && <a href={`#users/${r.targetUserId}`}>사용자 #{r.targetUserId}</a>}
               </td>
-              <td>{r.detail || '—'}</td>
+              <td className="wrap">{r.detail || '—'}</td>
             </tr>
           ))}
         </tbody>

@@ -47,6 +47,16 @@ test('운영자가 아니면 들어갈 수 없다', async () => {
   expect(await screen.findByRole('heading', { name: '권한 없음' })).toBeInTheDocument()
 })
 
+test('좁은 화면에서 지금 탭이 막대 밖이면 보이는 곳으로 민다', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/logs': [] })
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  window.location.hash = '#logs'
+  render(<App />)
+  await waitFor(() => expect(scroll).toHaveBeenCalled())
+  expect(scroll.mock.contexts[0]).toBe(screen.getByRole('link', { name: '운영 기록' }))
+})
+
 test('운영자는 현황을 본다: 숫자와 그래프', async () => {
   stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/stats': STATS })
   render(<App />)

@@ -35,7 +35,7 @@ export function Notes() {
         <tbody>
           {rows.map((n) => (
             <tr key={n.id}>
-              <td>
+              <td className="wrap">
                 <a href={`#notes/${n.id}`}>{n.name}</a>
                 {n.closed && <span className="badge danger">닫힘</span>}
                 <span className="muted small"> · 만든 사람 #{n.ownerId}</span>
