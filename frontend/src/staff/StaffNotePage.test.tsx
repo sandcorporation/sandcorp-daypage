@@ -83,3 +83,21 @@ test('열린 장의 저장 이미지 이름은 저장한 때까지의 기간이�
   vi.setSystemTime(new Date('2026-10-23T14:05:00+09:00'))
   expect(await savedName('/staff/notes/n1')).toBe('daypage-우리집-2026-10-23 11.00–14.05.png')
 })
+
+test('같은 날 둘째 장 제목의 「2번째 장」은 갈라지지 않는 한 덩어리다(#430-5)', async () => {
+  const second = { ...note, openPage: '2026-10-23-2' }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url === '/api/admin/notes/n1'
+      ? new Response(JSON.stringify(second), { headers: { 'Content-Type': 'application/json' } })
+      : new Response(Y.encodeStateAsUpdate(new Y.Doc()) as BodyInit, { headers: { 'Content-Type': 'application/octet-stream' } }),
+  ))
+  render(
+    <MemoryRouter initialEntries={['/staff/notes/n1']}>
+      <Routes>
+        <Route path="/staff/notes/:noteId" element={<StaffNotePage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  const title = await screen.findByRole('heading', { level: 2 })
+  expect(title.textContent).toBe('열린 페이지 · 10월 23일 (금) 2번째 장')
+})

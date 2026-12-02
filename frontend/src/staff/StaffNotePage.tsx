@@ -31,7 +31,12 @@ type StaffNote = {
 /** 페이지 키를 「12월 3일 (목) 2번째 장」 꼴로(「2번째」만으로는 무엇의 순번인지 안 읽힌다) */
 function pageName(key: string): string {
   const { date, seq } = parsePageKey(key)
-  return formatShortDate(date) + seqTail(seq)
+  return dayName(date, seq)
+}
+
+/** 좁은 폭에서 줄은 날짜와 순번 사이에서 바뀐다: 「2번째 장」은 한 덩어리다(「장」만 다음 줄로 가지 않게, #430-5) */
+function dayName(date: string, seq: number): string {
+  return formatShortDate(date) + seqTail(seq).replace('번째 장', '번째\u00a0장')
 }
 
 export function StaffNotePage() {
@@ -62,7 +67,7 @@ export function StaffNotePage() {
     { key: note.openPage, label: '열린 페이지', meta: '지금 쓰는 중', paper: note.paper, span: { openedAt: note.openPageOpenedAt } },
     ...note.pages.map((p) => ({
       key: p.key,
-      label: formatShortDate(p.date) + seqTail(p.seq),
+      label: dayName(p.date, p.seq),
       meta: `쓴 사람 ${p.participantCount}명 · ${pageCounts(p.strokeCount, p.textBoxCount)}`,
       paper: p.paper,
       span: { openedAt: p.openedAt, closedAt: p.closedAt },
