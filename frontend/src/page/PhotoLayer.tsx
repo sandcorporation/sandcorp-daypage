@@ -10,7 +10,7 @@ import {
 } from 'react'
 import * as Y from 'yjs'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { handleSpots } from './handleSpots'
+import { handleSpots, type Spot } from './handleSpots'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
 import { pageDeltaOf } from './viewTransform'

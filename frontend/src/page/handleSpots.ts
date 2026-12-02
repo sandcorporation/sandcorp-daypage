@@ -8,7 +8,7 @@ const GRIP = { width: 28, height: 36 }
 const REMOVE = { width: 32, height: 32 }
 const HANDLE = { width: 22, height: 22 }
 
-type Spot = { left: number; top: number }
+export type Spot = { left: number; top: number }
 
 /**
  * 작은 상자의 손잡이 자리(상자 왼쪽 위에서 잰 화면 px, 크면 null = CSS의 상자 안 귀퉁이).
