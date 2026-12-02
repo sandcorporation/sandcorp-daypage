@@ -1552,7 +1552,7 @@ export function PageView({
     >
       {!readOnly && (
         <p id={drawHintId} className="visually-hidden">
-          키보드로는 그릴 수 없어요
+          키보드로는 그리거나 글 상자를 만들 수 없어요
         </p>
       )}
       <div
