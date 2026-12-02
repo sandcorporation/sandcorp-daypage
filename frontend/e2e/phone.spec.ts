@@ -5,20 +5,29 @@ import { openNote } from './helpers'
 
 test.use({ viewport: { width: 390, height: 844 } })
 
-/** 화면 안에 온전히 있고, 가운데와 네 귀퉁이 안쪽을 눌렀을 때 자기 자신이 맞는(다른 것에 덮이지 않은) 상태인지. 아니면 까닭을 돌려준다. */
-function blockedBy(target: Locator) {
-  return target.evaluate((el) => {
-    const r = el.getBoundingClientRect()
-    if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight) return `화면 밖 ${Math.round(r.left)}..${Math.round(r.right)}`
-    const dx = r.width / 2 - 6
-    const dy = r.height / 2 - 6
-    for (const [x, y] of [[0, 0], [-dx, 0], [dx, 0], [0, -dy], [0, dy]]) {
-      const hit = document.elementFromPoint(r.left + r.width / 2 + x, r.top + r.height / 2 + y)
-      if (!hit || !el.contains(hit)) return `덮임: ${hit?.getAttribute('aria-label') ?? hit?.className}`
-    }
-    return ''
-  })
+/**
+ * 맞은 단추 모두에 대해: 화면 안에 온전히 있고, 가운데와 네 귀퉁이 안쪽을 눌렀을 때 자기 자신이 맞는(다른 것에 덮이지 않은) 상태인지.
+ * 아니면 까닭을 돌려준다. 단추마다 브라우저와 주고받지 않고 한 번에 다 본다(부하에서 3초 한도를 넘지 않게, #185).
+ */
+function blockedAll(target: Locator) {
+  return target.evaluateAll((els) =>
+    els.map((el) => {
+      const label = el.getAttribute('aria-label') ?? ''
+      const r = el.getBoundingClientRect()
+      if (r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight)
+        return { label, reason: `화면 밖 ${Math.round(r.left)}..${Math.round(r.right)}` }
+      const dx = r.width / 2 - 6
+      const dy = r.height / 2 - 6
+      for (const [x, y] of [[0, 0], [-dx, 0], [dx, 0], [0, -dy], [0, dy]]) {
+        const hit = document.elementFromPoint(r.left + r.width / 2 + x, r.top + r.height / 2 + y)
+        if (!hit || !el.contains(hit)) return { label, reason: `덮임: ${hit?.getAttribute('aria-label') ?? hit?.className}` }
+      }
+      return { label, reason: '' }
+    }),
+  )
 }
+
+const blockedBy = async (target: Locator) => (await blockedAll(target))[0].reason
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= 390)
 
@@ -27,9 +36,9 @@ test('#172 아래 단추들이 모두 화면 안에 있고 서로 덮지 않는�
   // 선택 도구에서는 손가락·화면 묶음에 '더해 고르기'가 더해져 가장 넓다
   await page.getByRole('button', { name: '선택·이동' }).click()
   const buttons = page.locator('.status-corner button:visible, .view-dock button:visible:enabled')
-  for (const button of await buttons.all()) {
-    expect.soft(await blockedBy(button), (await button.getAttribute('aria-label')) ?? '').toBe('')
-  }
+  const blocked = await blockedAll(buttons)
+  expect(blocked.length).toBeGreaterThan(0)
+  expect(blocked.filter((b) => b.reason)).toEqual([])
   await page.getByRole('button', { name: '기능 건의' }).tap()
   await expect(page.getByRole('dialog', { name: '기능 건의' })).toBeVisible()
   expect(await noSideScroll(page)).toBe(true)
@@ -64,7 +73,7 @@ for (const width of [375, 390, 412]) {
     await page.getByRole('button', { name: '글씨', exact: true }).tap()
     await page.getByRole('button', { name: /^글꼴:/ }).tap()
     const options = page.getByRole('group', { name: '글꼴' }).getByRole('button')
-    for (const option of await options.all()) expect.soft(await blockedBy(option)).toBe('')
+    expect((await blockedAll(options)).filter((b) => b.reason)).toEqual([])
     await page.screenshot({ path: `test-results/shots-287/font-menu-${width}.png` })
     const second = options.nth(1)
     const name = await second.locator('.font-option-name').innerText()
