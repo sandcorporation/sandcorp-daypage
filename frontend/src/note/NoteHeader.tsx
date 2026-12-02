@@ -65,7 +65,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
   return (
     <header ref={ref} className="note-header">
       <div className="note-header-left">
-        <Link to="/" aria-label="Daypage 홈" className="icon-link">
+        <Link to="/" aria-label="Daypage 홈" className="icon-link note-home">
           <Logo size={28} />
         </Link>
         <div className="note-title">

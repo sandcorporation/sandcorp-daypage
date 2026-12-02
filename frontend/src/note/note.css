@@ -1983,7 +1983,7 @@
 /* 낮은 화면(가로로 든 휴대폰 등)도 머리글을 작게 해 지면 칸을 남긴다(#308) */
 @media (max-width: 720px), (max-height: 500px) {
 
-  /* 머리글을 작게: 로고와 날짜를 빼고(늘 오늘이다) 이름·남은 시간·버튼만. 이름 자리가 모자라면 버튼 묶음이 둘째 줄로 간다 */
+  /* 머리글을 작게: 날짜를 빼고(늘 오늘이다) 이름·남은 시간·버튼만. 이름 자리가 모자라면 버튼 묶음이 둘째 줄로 간다 */
   .note-header {
     gap: 4px 8px;
     padding: 6px 10px;
@@ -1997,6 +1997,37 @@
   }
   .note-title {
     width: 100%;
+  }
+  /* 노트 머리는 홈 로고를 24px 로 이름 앞에만 둔다(#452). 둘째 줄(부제)은 로고 밑까지 온 폭을 쓴다 */
+  .note-header-left:has(> .note-home) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 6px;
+  }
+  .note-header-left > .note-home + .note-title {
+    display: contents;
+  }
+  .note-header .note-home {
+    display: inline-flex;
+    position: relative;
+    width: 24px;
+    height: 24px;
+  }
+  .note-home svg {
+    width: 24px;
+    height: 24px;
+  }
+  /* 누르는 자리: 이름 단추와 겹치지 않게 왼쪽·위아래로 넓힌다 */
+  .note-home::after {
+    content: '';
+    position: absolute;
+    inset: -8px 0 -8px -10px;
+  }
+  .note-home ~ .note-title > .note-heading {
+    min-width: 0;
+  }
+  .note-home ~ .note-title > .note-sub {
+    grid-column: 1 / -1;
   }
   .note-name {
     font-size: 15px;
@@ -2022,7 +2053,7 @@
     display: inline;
   }
   /* 제목 줄에 폭이 되면 날짜(번째 포함)를 보이고 몇 번째만 따로 두지 않는다 */
-  .note-title {
+  .note-sub {
     container-type: inline-size;
   }
   @container (min-width: 230px) {
