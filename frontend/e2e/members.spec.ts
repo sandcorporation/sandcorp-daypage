@@ -155,7 +155,7 @@ test('#236 800×340 「새 페이지 시각」 창과 「+N」 목록도 화면 
   }
 
   await page.getByRole('button', { name: /목록 보기$/ }).click()
-  await inside(/^함께 있는 사람/)
+  await inside(/^지금 접속/)
   const last = page.getByRole('dialog').getByRole('listitem').last()
   await last.scrollIntoViewIfNeeded()
   expect(await last.evaluate(reachable)).toBe(true)

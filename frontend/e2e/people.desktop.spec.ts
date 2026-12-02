@@ -3,7 +3,7 @@ import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import { fakePeers, nextFrames, openNote } from './helpers'
 
-// #220 「+N」 뒤에 가린 사람까지, 함께 있는 사람 전부의 닉네임을 모든 폭에서 볼 수 있다
+// #220 「+N」 뒤에 가린 사람까지, 지금 접속 중인 사람 전부의 닉네임을 모든 폭에서 볼 수 있다
 
 const NAMES = Array.from({ length: 4 }, (_, i) => `푸른 펭귄${i}`)
 
@@ -29,8 +29,8 @@ for (const size of [
     await nextFrames(page)
     const before = await headerAndPage(page)
 
-    await page.getByRole('button', { name: `함께 있는 사람 ${others + 1}명 — 목록 보기` }).click()
-    const list = page.getByRole('dialog', { name: `함께 있는 사람 ${others + 1}명` })
+    await page.getByRole('button', { name: `지금 접속 ${others + 1}명 — 목록 보기` }).click()
+    const list = page.getByRole('dialog', { name: `지금 접속 ${others + 1}명` })
     await expect(list.getByRole('listitem')).toHaveCount(others + 1)
     await expect(list.getByRole('listitem').first()).toContainText('(나)')
     for (const name of NAMES) await expect(list.getByText(name, { exact: true })).toBeInViewport({ ratio: 1 })
@@ -40,7 +40,7 @@ for (const size of [
     // 1280에서도 5명 사진을 남긴다: 얼굴이 다 보여 「+N」이 없어도 목록은 열린 채 따라 바뀐다
     if (others > 4) {
       await setPeers(4)
-      await expect(page.getByRole('dialog', { name: '함께 있는 사람 5명' }).getByRole('listitem')).toHaveCount(5)
+      await expect(page.getByRole('dialog', { name: '지금 접속 5명' }).getByRole('listitem')).toHaveCount(5)
       await page.keyboard.press('Escape')
       if (process.env.E2E_SHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/220-faces-5-${size.width}x${size.height}.png` })
     }
@@ -52,8 +52,8 @@ test('#220 768 폭: 키보드로 열고 Esc로 닫으면 단추로 돌아오고,
   const setPeers = await fakePeers(page)
   await openNote(page)
   await setPeers(4)
-  const button = page.getByRole('button', { name: '함께 있는 사람 5명 — 목록 보기' })
-  const list = page.getByRole('dialog', { name: '함께 있는 사람 5명' })
+  const button = page.getByRole('button', { name: '지금 접속 5명 — 목록 보기' })
+  const list = page.getByRole('dialog', { name: '지금 접속 5명' })
   // Space는 키보드(Tab)로 초점이 온 단추만 받는다(그 밖에는 지면 끌기, #200)
   await button.focus()
   await page.keyboard.press('Shift+Tab')
@@ -83,8 +83,8 @@ async function twoPeople(page: Page, width: number, height: number) {
   await setPeers(1)
   await nextFrames(page)
   return {
-    button: page.getByRole('button', { name: '함께 있는 사람 2명 — 목록 보기' }),
-    list: page.getByRole('dialog', { name: '함께 있는 사람 2명' }),
+    button: page.getByRole('button', { name: '지금 접속 2명 — 목록 보기' }),
+    list: page.getByRole('dialog', { name: '지금 접속 2명' }),
   }
 }
 

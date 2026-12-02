@@ -257,7 +257,7 @@ export async function fakePeers(page: Page) {
     encoding.writeVarUint(message, 1) // MESSAGE_AWARENESS
     encoding.writeVarUint8Array(message, encoding.toUint8Array(update))
     socket!.send(Buffer.from(encoding.toUint8Array(message)))
-    await expect(page.getByRole('group', { name: `함께 있는 사람 ${others + 1}명` })).toBeVisible()
+    await expect(page.getByRole('group', { name: `지금 접속 ${others + 1}명` })).toBeVisible()
   }
 }
 

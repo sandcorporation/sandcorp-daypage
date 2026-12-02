@@ -8,7 +8,7 @@ type Props = {
   faces: number
 }
 
-/** 함께 있는 사람 얼굴 묶음. 누르면 모두의 닉네임 목록이 열린다. 창은 body에 떠서 머리글 높이를 바꾸지 않는다. */
+/** 지금 접속 중인 사람 얼굴 묶음. 누르면 모두의 닉네임 목록이 열린다. 창은 body에 떠서 머리글 높이를 바꾸지 않는다. */
 export function PeopleButton({ people, faces }: Props) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
@@ -36,7 +36,7 @@ export function PeopleButton({ people, faces }: Props) {
         ref={button}
         type="button"
         className="avatars-button"
-        aria-label={`함께 있는 사람 ${people.length}명 — 목록 보기`}
+        aria-label={`지금 접속 ${people.length}명 — 목록 보기`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -52,7 +52,7 @@ export function PeopleButton({ people, faces }: Props) {
       {open && (
         <PopoverSideContext.Provider value="below">
           <ToolPopover
-            title={`함께 있는 사람 ${people.length}명`}
+            title={`지금 접속 ${people.length}명`}
             anchor={button}
             onClose={close}
             className="people-pop"

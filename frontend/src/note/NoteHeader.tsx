@@ -74,7 +74,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
         <div
           className="avatars"
           role="group"
-          aria-label={`함께 있는 사람 ${shown.length}명`}
+          aria-label={`지금 접속 ${shown.length}명`}
           style={{ '--avatar-slots': faces + 1 } as CSSProperties}
         >
           <PeopleButton people={shown} faces={faces} />

@@ -43,7 +43,7 @@ function setup(others: number, size: boolean | number) {
   )
   const { rerender } = render(header(others))
   setPeers = (n) => rerender(header(n))
-  return screen.getByRole('group', { name: `함께 있는 사람 ${others + 1}명` })
+  return screen.getByRole('group', { name: `지금 접속 ${others + 1}명` })
 }
 
 /** 같은 화면에서 나 말고 접속한 사람 수를 바꾼다 */
@@ -67,7 +67,7 @@ test.each([
   { phone: true, others: 8, faces: 2, more: '+7' },
   { phone: false, others: 5, faces: 6, more: null },
   { phone: false, others: 8, faces: 6, more: '+3' },
-])('함께 있는 사람: 폰=$phone, 나 말고 $others → 얼굴 $faces, 나머지 $more', ({ phone, others, faces, more }) => {
+])('지금 접속: 폰=$phone, 나 말고 $others → 얼굴 $faces, 나머지 $more', ({ phone, others, faces, more }) => {
   const group = setup(others, phone)
   expect(group.querySelectorAll('.avatar:not(.avatar-more)')).toHaveLength(faces)
   if (more) expect(within(group).getByText(more)).toHaveClass('avatar-more')
@@ -77,7 +77,7 @@ test.each([
 test('#246 얼굴 묶음은 +N 유무와 상관없이 목록 단추 하나이고, 얼굴의 툴팁은 닉네임(자기는 「(나)」)이다', () => {
   const group = setup(3, true)
   expect([...group.querySelectorAll('.avatar:not(.avatar-more)')].map((el) => el.getAttribute('title'))).toEqual(['말랑한 고양이(나)', '졸린 수달0'])
-  const button = within(group).getByRole('button', { name: '함께 있는 사람 4명 — 목록 보기' })
+  const button = within(group).getByRole('button', { name: '지금 접속 4명 — 목록 보기' })
   expect(within(group).getAllByRole('button')).toEqual([button])
   expect(button).toHaveTextContent('+2')
   expect(button).toHaveAttribute('aria-haspopup', 'dialog')
@@ -86,8 +86,8 @@ test('#246 얼굴 묶음은 +N 유무와 상관없이 목록 단추 하나이고
 
 test('#246 「+N」이 없는 2명에서도 눌러 두 사람 이름을 본다', async () => {
   setup(1, true)
-  await userEvent.click(screen.getByRole('button', { name: '함께 있는 사람 2명 — 목록 보기' }))
-  expect(screen.getByRole('dialog', { name: '함께 있는 사람 2명' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '지금 접속 2명 — 목록 보기' }))
+  expect(screen.getByRole('dialog', { name: '지금 접속 2명' })).toBeInTheDocument()
   expect(listed()).toEqual(everyone(1))
 })
 
@@ -103,12 +103,12 @@ test.each([
   { width: 1280, more: '+5' },
   { width: 1439, more: '+5' },
   { width: 1440, more: '+2' },
-])('#220 폭 $width: 「$more」를 누르면 함께 있는 사람 8명 전부가 목록에 나온다', async ({ width, more }) => {
+])('#220 폭 $width: 「$more」를 누르면 지금 접속 8명 전부가 목록에 나온다', async ({ width, more }) => {
   setup(7, width)
-  const button = screen.getByRole('button', { name: '함께 있는 사람 8명 — 목록 보기' })
+  const button = screen.getByRole('button', { name: '지금 접속 8명 — 목록 보기' })
   expect(button).toHaveTextContent(more)
   await userEvent.click(button)
-  expect(screen.getByRole('dialog', { name: '함께 있는 사람 8명' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: '지금 접속 8명' })).toBeInTheDocument()
   expect(button).toHaveAttribute('aria-expanded', 'true')
   expect(listed()).toEqual(everyone(7))
 })
@@ -118,10 +118,10 @@ test('#220 열린 목록은 접속자를 따라 바뀌고, 「+N」이 없어져
   const button = screen.getByRole('button', { name: /목록 보기$/ })
   await userEvent.click(button)
   act(() => setPeers(6))
-  expect(screen.getByRole('dialog', { name: '함께 있는 사람 7명' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: '지금 접속 7명' })).toBeInTheDocument()
   expect(listed()).toEqual(everyone(6))
   act(() => setPeers(1))
-  expect(screen.getByRole('dialog', { name: '함께 있는 사람 2명' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: '지금 접속 2명' })).toBeInTheDocument()
   expect(listed()).toEqual(everyone(1))
   await userEvent.keyboard('{Escape}')
   expect(button).toHaveFocus()
@@ -134,9 +134,9 @@ test('#228 목록이 열린 채 한 사람이 나가도 목록은 열려 있고 
   const focused = document.activeElement
   expect(focused?.closest('.people-pop')).not.toBeNull()
   await act(async () => setPeers(3))
-  expect(screen.getByRole('dialog', { name: '함께 있는 사람 4명' })).toBeInTheDocument()
+  expect(screen.getByRole('dialog', { name: '지금 접속 4명' })).toBeInTheDocument()
   expect(listed()).toEqual(everyone(3))
-  expect(screen.getByRole('button', { name: '함께 있는 사람 4명 — 목록 보기' })).toBe(button)
+  expect(screen.getByRole('button', { name: '지금 접속 4명 — 목록 보기' })).toBe(button)
   expect(button).toHaveTextContent('+2')
   expect(focused).toHaveFocus()
 })

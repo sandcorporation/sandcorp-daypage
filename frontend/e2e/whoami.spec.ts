@@ -21,6 +21,6 @@ test('#203 390 폭에서 자기 닉네임이 잘리지 않고 보인다', async 
   })
   expect(shown).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= 390)).toBe(true)
-  await page.getByRole('button', { name: '함께 있는 사람 1명 — 목록 보기' }).tap()
-  await expect(page.getByRole('dialog', { name: '함께 있는 사람 1명' }).getByText(`${me.nickname}(나)`)).toBeVisible()
+  await page.getByRole('button', { name: '지금 접속 1명 — 목록 보기' }).tap()
+  await expect(page.getByRole('dialog', { name: '지금 접속 1명' }).getByText(`${me.nickname}(나)`)).toBeVisible()
 })

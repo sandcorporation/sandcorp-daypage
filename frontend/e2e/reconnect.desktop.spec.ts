@@ -5,7 +5,7 @@ import { createNote, freshKakaoId, newBoxFocused, openNote, watchNote, type Watc
 const FAST = { intervals: [20, 50, 100] }
 
 
-// #230 연결이 끊겼다 이어진 사람이 다른 사람의 「함께 있는 사람」에 몇 초 안에 돌아온다.
+// #230 연결이 끊겼다 이어진 사람이 다른 사람의 「지금 접속」에 몇 초 안에 돌아온다.
 // 옛 연결은 서버가 끊긴 줄 모른 채 남는다(반쯤 열림). 지켜보는 사람(A)은 화면 없이 Node Yjs 연결로 둔다(helpers.watchNote):
 // 브라우저 둘을 열면 한가할 때도 2초가 넘어 붐비면 3초 한도를 넘었다(#344). A가 30초 소식이 없는 사람을 빼는 것
 // (y-protocols outdatedTimeout)은 `forget`으로 흉내 낸다. 본 clock은 남으므로, 다시 이은 사람의 clock이 처음부터
