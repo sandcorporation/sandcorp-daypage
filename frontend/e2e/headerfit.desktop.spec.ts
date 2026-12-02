@@ -94,6 +94,10 @@ for (const width of [768, 820]) {
       })
       expect(fit).toEqual({ clipped: false, sub: true, countdown: true, overflow: 0 })
       await expect(page.locator('.countdown')).toHaveText(/^새 페이지까지 \d\d:\d\d:\d\d$/)
+      // #452-20 숫자 앞에 모래시계가 보이고, 줄인 순번으로 머리말이 한 단이다
+      await expect(page.locator('.countdown-icon')).toBeVisible()
+      await expect(page.locator('.note-sub-date')).toContainText(' 2장 ·')
+      expect(await page.locator('.note-header').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(80)
     })
   })
 }

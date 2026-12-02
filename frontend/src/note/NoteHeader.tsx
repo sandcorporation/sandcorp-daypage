@@ -30,6 +30,8 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
   // 남은 시간 옆에 두고, 태블릿은 접속 목록에 두며 접속 단추 이름으로 읽힌다
   const isCompact = useMediaQuery('(max-width: 1279px)') || isPhone
   const isTablet = isCompact && !isPhone
+  // 721~1023 은 부제가 한 줄에 들게 순번을 「N장」으로 줄인다(#452)
+  const isNarrowTablet = useMediaQuery('(min-width: 721px) and (max-width: 1023px)')
   const faces = isTiny ? 1 : isCompact ? 2 : isMedium ? 3 : 6
   const me = (
     <span className="me-label">
@@ -76,7 +78,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
             {page.seq > 1 && <span className="note-sub-seq">{page.seq}번째 페이지 · </span>}
             <span className="note-sub-date" title={page.seq > 1 ? seqName(page.seq) : undefined}>
               {since ?? formatShortDate(page.date)}
-              {seqTail(page.seq)} ·{' '}
+              {isNarrowTablet && page.seq > 1 ? ` ${page.seq}장` : seqTail(page.seq)} ·{' '}
             </span>
             <Countdown until={page.dueAt} clockOffset={clockOffset} />
             {isPhone && me}

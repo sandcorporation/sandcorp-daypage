@@ -128,6 +128,9 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+.countdown-icon {
+  display: none;
+}
 .countdown.is-soon {
   color: var(--orange-deep);
 }
@@ -195,8 +198,17 @@
     clip: rect(0 0 0 0);
     white-space: nowrap;
   }
+  .countdown-icon {
+    display: inline-block;
+    margin-right: 3px;
+    vertical-align: -1px;
+  }
+  /* 부제가 한 줄에 들 자리를 단추 줄의 틈·알약 여백에서 낸다(#452) */
   .note-header-right {
-    gap: 6px;
+    gap: 4px;
+  }
+  .note-header .member-badge {
+    padding: 0 8px;
   }
   .note-header-right .btn {
     padding: 0 12px;
