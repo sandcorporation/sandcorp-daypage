@@ -54,7 +54,7 @@ function kinds(): [string, Y.Doc, () => void, () => void][] {
   ]
 }
 
-describe('편집이 건드린 묶음(boundary.lost_group과 같은 단위)', () => {
+describe('편집이 건드린 묶음(끊긴 동안 쌓인 편집을 세는 단위)', () => {
   test.each(kinds())('%s: 한 편집은 묶음 하나', (_, doc, first) => {
     expect(groupsOf(doc, first)).toHaveLength(1)
   })

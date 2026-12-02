@@ -12,7 +12,9 @@ import * as Y from 'yjs'
  * 그 연결로 서버에 닿고 100·106이 온다. 그래서 거절된 연결의 셈은 물러나는 옛 연결이 모두 정리된 뒤에 낸다 — 연결이
  * 몇 개였든, 어느 쪽이 먼저 붙었든 한 번만 센다.
  *
- * 세는 단위는 서버가 버린 편집을 세는 묶음(backend/daypage/boundary.py lost_group)과 같다: 한 글 상자를 여러 번 고쳐도 하나.
+ * 세는 단위는 끊긴 동안 쌓인 편집의 묶음이다: 한 글 상자를 여러 번 고쳐도 하나. 서버가 장 교체 때 늦게 닿은 갱신을 세는 규칙(boundary.lost_count,
+ * 갱신 하나 = 1개, #298)과 다르다: 끊긴 동안의 여러 동작은 서버에 갱신 하나(sync)로 닿아 서버가 동작별로 쪼갤 수 없지만, 서버가 받지
+ * 못한 편집은 여기서 무엇이 저장되지 않았는지 묶음으로 센다.
  */
 export type Carry = {
   /** 맞춰진 연결 없이 한 내 편집의 묶음(아직 어느 연결도 서버에 넘기지 못했다) */
@@ -75,10 +77,10 @@ export function carryAfter(state: Carry, event: CarryEvent): CarryStep {
 
 /** 장 문서의 맵 중 장이 정하는 것(boundary.IGNORED): 내 편집으로 세지 않는다 */
 const IGNORED = new Set(['meta'])
-/** 사진 겹침 순서(boundary.PHOTO_ORDER): 한 번에 다시 매긴 order는 하나로 센다 */
+/** 사진 겹침 순서: 한 번에 다시 매긴 order는 하나로 센다 */
 const PHOTO_ORDER = 'order'
 
-/** 버린 편집을 셀 단위(boundary.lost_group). fields가 null이면 항목째 또는 그 안 깊은 곳을 바꿨다. */
+/** 끊긴 동안 쌓인 편집을 셀 묶음. fields가 null이면 항목째 또는 그 안 깊은 곳을 바꿨다. */
 export function lostGroup(map: string, key: string, fields: ReadonlySet<string> | null): string {
   if (map === 'photos' && fields !== null && fields.size > 0 && [...fields].every((f) => f === PHOTO_ORDER)) return 'photos\u0000order'
   // 지우개가 자른 조각은 원래 획 id의 앞 16자를 잇는다(page/doc.ts pieceId)
