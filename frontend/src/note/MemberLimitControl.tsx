@@ -29,6 +29,8 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
   const ref = useRef<HTMLDivElement>(null)
   const badgeRef = useRef<HTMLButtonElement>(null)
   const savingRef = useRef(false)
+  // 저장 요청을 기다리는 동안 단추가 진행 중임을 보인다
+  const [saving, setSaving] = useState(false)
 
   const close = useCallback(() => setOpen(false), [])
   // 초점이 이 창 안(또는 갈 곳 없는 body)에 있을 때만 단추로 돌린다. 그사이 다른 곳을 잡았으면 뺏지 않는다.
@@ -88,10 +90,12 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
     if (savingRef.current) return
     if (draft !== memberLimit) {
       savingRef.current = true
+      setSaving(true)
       try {
         await onChange(draft)
       } finally {
         savingRef.current = false
+        setSaving(false)
       }
     }
     closeAndRefocus()
@@ -122,8 +126,8 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
             onSubmit={() => void save()}
           />
           <p className="member-help">지금 참여자({memberCount}명)보다 적게는 줄일 수 없어요.</p>
-          <button type="button" className="btn btn-primary member-save" onClick={() => void save()}>
-            저장
+          <button type="button" className="btn btn-primary member-save" aria-disabled={saving || undefined} onClick={() => void save()}>
+            {saving ? '저장 중…' : '저장'}
           </button>
           {members && <MemberList {...members} memberCount={memberCount} />}
           {onDelete && (

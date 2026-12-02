@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberLimitControl, memberLabel } from './MemberLimitControl'
 
@@ -98,4 +98,18 @@ test('만든 사람이 아닌 참여자는 참여 수 단추에서 나가기를 
 test('나가기를 주지 않으면(주인) 참여 수는 글자일 뿐이다', () => {
   render(<MemberLimitControl memberCount={1} memberLimit={null} editable={false} onChange={vi.fn()} />)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
+})
+
+test('저장 요청을 기다리는 동안 단추가 「저장 중…」을 보이고, 끝나면 창이 닫힌다', async () => {
+  let done!: () => void
+  const onChange = vi.fn(() => new Promise<void>((resolve) => (done = resolve)))
+  const { select } = await openPicker(onChange)
+  await userEvent.selectOptions(select, '8')
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  const busy = screen.getByRole('button', { name: '저장 중…' })
+  expect(busy).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(busy)
+  expect(onChange).toHaveBeenCalledOnce()
+  await act(async () => done())
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })

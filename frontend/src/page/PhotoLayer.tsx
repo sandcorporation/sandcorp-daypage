@@ -57,6 +57,9 @@ export function PhotoImages({ doc, base, preview, hidden, highlight }: ImagesPro
             src={photoUrl(base, p.src)}
             alt=""
             draggable={false}
+            // 사진 저장소가 꺼져 있거나 원본이 없어 못 받으면 깨진 그림 대신 숨긴다(자리·손잡이는 그대로)
+            onError={(e) => e.currentTarget.setAttribute('data-broken', '')}
+            onLoad={(e) => e.currentTarget.removeAttribute('data-broken')}
             style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
           />
         )

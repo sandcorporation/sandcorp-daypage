@@ -2748,6 +2748,9 @@
 }
 
 /* 사진: 종이 위·잉크 아래(page/PhotoLayer.tsx). 선택·이동 도구일 때만 테두리와 손잡이가 보인다 */
+.page-layer.photos .photo[data-broken] {
+  visibility: hidden;
+}
 .page-layer.photos .photo {
   position: absolute;
   display: block;

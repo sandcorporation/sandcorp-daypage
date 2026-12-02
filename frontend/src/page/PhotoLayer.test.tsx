@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import * as Y from 'yjs'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { PhotoControls } from './PhotoLayer'
+import { PhotoControls, PhotoImages } from './PhotoLayer'
 import { addPhoto, deletePhoto, readPhotos, type Photo } from './photos'
 import { useUndo } from './useUndo'
 
@@ -115,4 +115,18 @@ test('화살표 바로 뒤의 다른 작업은 따로 되돌린다', () => {
   undo()
   expect(readPhotos(doc)).toHaveLength(1)
   expect(at('a')).toMatchObject({ x: 108 })
+})
+
+describe('받지 못한 사진', () => {
+  test('원본을 못 받으면 깨진 그림 대신 숨기고, 받으면 다시 보인다', () => {
+    const doc = new Y.Doc()
+    addPhoto(doc, photo('a', 1))
+    const { container } = render(<PhotoImages doc={doc} base="/api/notes/n1/photos" />)
+    const img = container.querySelector('img')!
+    expect(img).not.toHaveAttribute('data-broken')
+    fireEvent.error(img)
+    expect(img).toHaveAttribute('data-broken')
+    fireEvent.load(img)
+    expect(img).not.toHaveAttribute('data-broken')
+  })
 })
