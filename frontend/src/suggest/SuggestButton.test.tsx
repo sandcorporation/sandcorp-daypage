@@ -82,3 +82,11 @@ test('보내는 동안에도, 보낸 뒤와 닫은 뒤에도 초점이 body로 �
   expect(document.activeElement).not.toBe(document.body)
   expect(opener).toHaveFocus()
 })
+
+// 옛 e2e focusfirst.desktop.spec.ts(#433)의 건의 창 단언
+test('건의 창을 열면 초점이 첫 조작 칸(건의 내용)으로 간다(#433)', async () => {
+  stubFetch(201)
+  render(<SuggestButton noteId="note-1" />)
+  await userEvent.click(screen.getByRole('button', { name: '건의' }))
+  await waitFor(() => expect(screen.getByRole('textbox', { name: '건의 내용' })).toHaveFocus())
+})

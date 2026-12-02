@@ -152,3 +152,13 @@ test('참여자 창도 초점이 묶음 밖으로 나가면 닫는다(#443-31)',
   act(() => screen.getByRole('button', { name: '뒤 화면' }).focus())
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+// 옛 e2e membermemo.desktop.spec.ts(#435)의 참여자 화면 단언: 참여자 창에는 메모 칸도, 주인이 쓴 글도 없다(서버가 응답에 싣지 않는 것은 backend/tests/test_member_memo.py)
+test('참여자(만든 사람이 아닌 쪽)의 창에는 메모 칸·메모 글·참여자 목록이 없고 나가기만 있다(#435)', async () => {
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onLeave={vi.fn()} onChange={vi.fn(async () => {})} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  const dialog = screen.getByRole('dialog')
+  expect(within(dialog).getByRole('button', { name: '노트에서 나가기' })).toBeInTheDocument()
+  expect(within(dialog).queryByRole('textbox')).toBeNull()
+  expect(screen.queryByText('아침 단골')).toBeNull()
+})
