@@ -7,6 +7,8 @@ const SAVED_MS = 1_500
 
 /** 서버가 저장하는 꼴: 앞뒤를 떼고 이어진 공백·줄바꿈은 한 칸 */
 const tidy = (text: string) => text.trim().replace(/\s+/g, ' ')
+/** 서버처럼 코드 포인트로 센다. input 의 maxLength 는 UTF-16 단위라 이모지에서 어긋난다 */
+const size = (memo: string) => [...memo].length
 
 type Props = {
   label: string
@@ -29,7 +31,8 @@ export function MemberMemo({ label, saved, onSave }: Props) {
   const box = useRef<HTMLTextAreaElement>(null)
   const countId = useId()
   const value = draft ?? saved
-  const length = [...tidy(value)].length
+  const length = size(tidy(value))
+  const tooLong = length > MEMO_MAX
   // 한 줄 칸이지만 길면 두 줄까지 늘어난다(높이 상한은 CSS)
   useLayoutEffect(() => {
     const el = box.current
@@ -47,7 +50,7 @@ export function MemberMemo({ label, saved, onSave }: Props) {
       const now = latest.current
       if (now.draft === null) return
       const memo = tidy(now.draft)
-      if (memo !== now.saved && memo !== sent.current) void now.onSave(memo)
+      if (size(memo) <= MEMO_MAX && memo !== now.saved && memo !== sent.current) void now.onSave(memo)
     },
     [],
   )
@@ -56,7 +59,8 @@ export function MemberMemo({ label, saved, onSave }: Props) {
     if (draft === null) return
     const memo = tidy(draft)
     if (memo === saved) return setDraft(null)
-    if (memo === sent.current) return
+    // 넘친 글은 보내지 않고 칸에 남긴다
+    if (memo === sent.current || size(memo) > MEMO_MAX) return
     sent.current = memo
     const ok = await onSave(memo)
     sent.current = null
@@ -95,8 +99,8 @@ export function MemberMemo({ label, saved, onSave }: Props) {
         rows={1}
         aria-label={label}
         aria-describedby={length > MEMO_NEAR ? countId : undefined}
+        aria-invalid={tooLong || undefined}
         placeholder="나만 보는 메모"
-        maxLength={MEMO_MAX}
         autoComplete="off"
         enterKeyHint="done"
         value={value}
@@ -107,8 +111,8 @@ export function MemberMemo({ label, saved, onSave }: Props) {
         onKeyDown={onKeyDown}
       />
       {length > MEMO_NEAR && (
-        <span id={countId} className="member-memo-end">
-          {length}/{MEMO_MAX}
+        <span id={countId} className={`member-memo-end${tooLong ? ' member-memo-over' : ''}`}>
+          {tooLong ? `${MEMO_MAX}자까지` : `${length}/${MEMO_MAX}`}
         </span>
       )}
       {justSaved && (

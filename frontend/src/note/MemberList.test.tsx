@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberList } from './MemberList'
 
@@ -254,7 +254,7 @@ test('만든 사람은 참여자 줄에 메모를 쓰고 고친다. 만든 사�
   const box = await memoBox()
   expect(screen.getAllByRole('textbox')).toHaveLength(1)
   expect(box).toHaveAttribute('placeholder', '나만 보는 메모')
-  expect(box).toHaveAttribute('maxlength', '40')
+  expect(box).not.toHaveAttribute('maxlength')
 
   await userEvent.type(box, '  아침  단골 {Enter}')
   await waitFor(() => expect(box).toHaveValue('아침 단골'))
@@ -332,4 +332,36 @@ test('#443-8 저장 표시는 1.5초 뒤에 사라진다', async () => {
   await act(() => vi.advanceTimersByTimeAsync(1_500))
   expect(screen.queryByText('✓')).not.toBeInTheDocument()
   vi.useRealTimers()
+})
+
+test.each([
+  ['이모지', '😀'],
+  // NFD 한글 「가」는 코드 포인트 둘(초성+중성)
+  ['NFD 한글', '가'.normalize('NFD')],
+])('#443-9 %s: 서버처럼 코드 포인트로 세고, 40을 넘으면 알리고 보내지 않는다', async (_, unit) => {
+  const calls = mockServer()
+  const view = render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  const box = await memoBox()
+  const each = [...unit].length
+  const full = unit.repeat(40 / each)
+  fireEvent.change(box, { target: { value: full } })
+  expect(box).not.toHaveAttribute('aria-invalid')
+  expect(box).toHaveAccessibleDescription('40/40')
+
+  fireEvent.change(box, { target: { value: `${full}!` } })
+  expect(box).toHaveAttribute('aria-invalid', 'true')
+  expect(box).toHaveAccessibleDescription('40자까지')
+  fireEvent.keyDown(box, { key: 'Enter' })
+  fireEvent.blur(box)
+  view.unmount()
+  expect(calls.memoBodies).toEqual([])
+})
+
+test('#443-9 이모지 40개는 그대로 저장된다', async () => {
+  const calls = mockServer()
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  const box = await memoBox()
+  fireEvent.change(box, { target: { value: '😀'.repeat(40) } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(calls.memoBodies).toHaveLength(1))
 })
