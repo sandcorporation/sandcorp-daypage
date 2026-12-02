@@ -1881,8 +1881,6 @@
     .note-header-right {
       gap: 0;
     }
-  }
-  @media (max-width: 400px) {
     .note-header .member-badge {
       font-size: 11px;
       padding: 0 3px;
