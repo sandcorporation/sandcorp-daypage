@@ -1452,8 +1452,8 @@ describe('떠나기 전 확인', () => {
     })
   })
 
-  // #443-6 새로고침·브라우저 확인으로 떠나도 개수를 적어 돌아오면 알린다
-  test('문서를 떠날 때(pagehide) 확인하지 못한 개수를 적고, bfcache로 되살아나면 거둔다', () => {
+  // #443-6 새로고침·브라우저 확인으로 떠나도 표시를 적어 돌아오면 알린다
+  test('문서를 떠날 때(pagehide) 확인하지 못한 변경이 있으면 표시를 적고, bfcache로 되살아나면 거둔다', () => {
     sessionStorage.clear()
     renderNote()
     live()
@@ -1464,7 +1464,7 @@ describe('떠나기 전 확인', () => {
     offline()
     draw()
     hide()
-    expect(JSON.parse(mark()!)).toEqual({ pageKey: NOTE.page.key, count: 1 })
+    expect(JSON.parse(mark()!)).toEqual({ pageKey: NOTE.page.key })
     act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })))
     expect(mark()).toBeNull()
   })

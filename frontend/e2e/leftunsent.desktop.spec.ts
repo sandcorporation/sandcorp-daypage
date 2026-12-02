@@ -90,7 +90,7 @@ test('#443-6 끊긴 채 새로고침해 떠나도 돌아온 화면이 알린다'
   socket.restore()
   page.once('dialog', (d) => void d.accept())
   await page.reload()
-  await expect(leftNotice(page)).toContainText('변경 2개')
+  await expect(leftNotice(page)).toContainText('변경이 있었어요')
   await connected(page)
   expect(await saved()).toBe(2)
 })
@@ -108,7 +108,7 @@ test('#443-5 소켓이 닫힌 진짜 끊김에서 두고 떠나면 묻고, 돌�
 
   socket.restore()
   await page.goForward()
-  await expect(leftNotice(page)).toContainText('변경 2개')
+  await expect(leftNotice(page)).toContainText('변경이 있었어요')
   await connected(page)
   expect(await saved()).toBe(2)
 })
