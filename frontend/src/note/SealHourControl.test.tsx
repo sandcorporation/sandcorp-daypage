@@ -104,7 +104,9 @@ test('저장하면 지금 장이 바로 보관되는 시각을 고르면 저장 
 test('바로 보관되지 않으면 저장 뒤 언제 보관되는지 보여 준다(#366)', async () => {
   renderControl()
   await userEvent.click(trigger())
-  expect(screen.getByRole('dialog')).toHaveTextContent('지금 페이지는 00:00에 열렸어요')
+  // 바꾸기 전에도 결과(언제 보관되는지)를 먼저 말한다(#410)
+  expect(screen.getByRole('status')).toHaveTextContent('지금 페이지는 내일 00:00에 보관돼요.')
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('열렸어요')
   expect(screen.queryByText(LATER)).not.toBeInTheDocument()
   pick(16)
   expect(screen.getByRole('status')).toHaveTextContent('저장하면 지금 페이지는 오늘 16:00에 보관돼요.')

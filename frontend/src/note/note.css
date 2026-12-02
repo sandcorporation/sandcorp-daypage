@@ -701,6 +701,9 @@
   font-size: 12px;
   color: var(--ink);
 }
+.member-outcome-lead {
+  margin: 0 0 10px;
+}
 .member-outcome:empty {
   margin: 0;
 }
