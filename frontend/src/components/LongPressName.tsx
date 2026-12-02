@@ -29,7 +29,7 @@ function iconOnlyName(el: Element): string | null {
 type Bubble = { text: string; left: number; top: number; below: boolean }
 
 /**
- * 폰에서 아이콘 단추를 길게 누르면 그 이름을 말풍선으로 보인다(#415-12). 손가락(touch)만 다루고,
+ * 폰에서 아이콘 단추·참여자 얼굴을 길게 누르면 그 이름을 말풍선으로 보인다(#415-12, #425-12). 손가락(touch)만 다루고,
  * 말풍선을 띄운 누르기가 끝날 때 오는 클릭은 삼켜 단추가 눌리지 않게 한다.
  */
 export function LongPressName() {
@@ -68,11 +68,13 @@ export function LongPressName() {
       dismiss()
       const target = (e.target as Element | null)?.closest('button, a[href]')
       if (!target || !target.closest(ROOTS)) return
-      const text = iconOnlyName(target)
+      // 글자가 있어도 뜻을 모르는 것(참여자 얼굴)은 data-press-name 으로 이름을 준다(#425-12)
+      const named = (e.target as Element).closest<HTMLElement>('[data-press-name]')
+      const text = named?.dataset.pressName ?? iconOnlyName(target)
       if (!text) return
       start = { x: e.clientX, y: e.clientY, target }
       timer = window.setTimeout(() => {
-        const rect = target.getBoundingClientRect()
+        const rect = (named ?? target).getBoundingClientRect()
         const below = rect.top < window.innerHeight / 2
         shownFor = target
         // 길게 누르면 브라우저가 초점을 옮기지 않아 앞서 누른 아이콘에 테두리가 남는다. 지금 말풍선의 아이콘으로 옮긴다

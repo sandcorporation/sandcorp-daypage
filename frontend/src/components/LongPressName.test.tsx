@@ -86,3 +86,19 @@ test('길게 누르면 초점이 지금 말풍선의 아이콘으로 옮겨지�
   expect(document.activeElement).not.toBe(link)
   expect(document.activeElement).not.toBe(other)
 })
+
+test('data-press-name 을 가진 것(참여자 얼굴)을 길게 누르면 그 이름이 뜬다(#425-12)', () => {
+  render(
+    <>
+      <LongPressName />
+      <div className="note-header-right">
+        <button type="button">
+          <span data-press-name="졸린 수달">수</span>
+        </button>
+      </div>
+    </>,
+  )
+  press(screen.getByText('수'))
+  act(() => void vi.advanceTimersByTime(LONG_PRESS_MS))
+  expect(document.querySelector('.name-bubble')).toHaveTextContent('졸린 수달')
+})

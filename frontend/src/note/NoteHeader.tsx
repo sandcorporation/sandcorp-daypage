@@ -83,7 +83,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
           aria-label={`지금 접속 ${shown.length}명`}
           style={{ '--avatar-slots': faces + 1 } as CSSProperties}
         >
-          <PeopleButton people={shown} faces={faces} />
+          <PeopleButton people={shown} faces={faces} showCount={!isNarrow} />
         </div>
         {!isNarrow && me}
         {settings}

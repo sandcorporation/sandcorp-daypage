@@ -17,3 +17,17 @@ test('390 머리 줄 「기록」 아이콘을 길게 누르면 이름이 뜨고
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
   expect(new URL(page.url()).pathname).not.toMatch(/\/history$/)
 })
+
+test('390 머리의 내 얼굴을 길게 누르면 내 닉네임이 뜨고 목록 창은 열리지 않는다(#425-12)', async ({ page }) => {
+  await openNote(page)
+  const face = page.locator('.note-header .avatar').first()
+  const name = (await face.getAttribute('title'))!
+  const box = (await face.boundingBox())!
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...at, id: 1 }] })
+  await expect(page.locator('.name-bubble')).toHaveText(name)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})

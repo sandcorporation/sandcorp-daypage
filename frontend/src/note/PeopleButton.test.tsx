@@ -23,3 +23,9 @@ test('첫 글자가 같은 접속자는 얼굴에도 두 글자가 나온다', (
   const faces = [...document.querySelectorAll('.avatars-button .avatar')].map((el) => el.textContent)
   expect(faces).toEqual(['고', '수달', '수박'])
 })
+
+test('showCount 면 얼굴 옆에 지금 접속 수를 글로 보인다(단추 이름은 그대로, #425-12)', () => {
+  render(<PeopleButton people={people} faces={2} showCount />)
+  const button = screen.getByRole('button', { name: '지금 접속 3명 — 목록 보기' })
+  expect(within(button).getByText('지금 접속 3')).toHaveAttribute('aria-hidden', 'true')
+})
