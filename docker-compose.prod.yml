@@ -129,7 +129,7 @@ services:
     command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
 
   postgres:
-    image: postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    image: postgres:19.0-alpine@sha256:cac45fb483caee3668946088a1c0532db89d5285c28dbfeac889b4068296e06f
     cpus: "0.55"
     mem_limit: 1152m
     environment:
