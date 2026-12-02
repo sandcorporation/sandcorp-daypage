@@ -36,6 +36,15 @@ export function HomePage() {
 function Landing() {
   const titleRef = useRef<HTMLHeadingElement>(null)
   useFocusOnArrival(titleRef)
+  // 방금 로그아웃했으면 결과를 알린다(#443-30). 방문 기록에서는 지워 새로고침에 되풀이하지 않는다.
+  const arrival = useLocation().state as ArrivalState
+  const navigate = useNavigate()
+  // 로그아웃 뒤의 이동 상태는 이 화면이 처음 그려진 뒤에 올 수도 있다
+  const [loggedOut, setLoggedOut] = useState(false)
+  if (arrival?.loggedOut && !loggedOut) setLoggedOut(true)
+  useEffect(() => {
+    if (arrival?.loggedOut) navigate('.', { ...ARRIVE_AT_TITLE, replace: true })
+  }, [arrival?.loggedOut, navigate])
   return (
     <div className="grid-bg">
       <header className="home-header">
@@ -53,6 +62,11 @@ function Landing() {
 
       <main className="landing">
         <section className="landing-copy">
+          {loggedOut && (
+            <p className="landing-bye" role="status">
+              로그아웃했어요 · <a href={kakaoLoginHref('/')}>다시 로그인</a>
+            </p>
+          )}
           <p className="hand landing-kicker">오늘도 한 페이지, 같이 채워요</p>
           <h1 ref={titleRef} tabIndex={-1}>
             링크 하나로 열리는
@@ -237,7 +251,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
   async function doLogout() {
     await logout()
     // 로그아웃 단추는 화면과 함께 사라진다
-    navigate('/', { ...ARRIVE_AT_TITLE, replace: true })
+    navigate('/', { state: { ...ARRIVE_AT_TITLE.state, loggedOut: true }, replace: true })
     onChanged()
   }
 

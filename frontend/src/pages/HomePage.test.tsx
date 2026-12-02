@@ -89,6 +89,7 @@ test('/api/me가 401이면 공개 첫 화면을 보여준다', async () => {
   mockMeStatus(401)
   renderHome()
   expect(await screen.findByRole('link', { name: /카카오로 시작하기/ })).toBeInTheDocument()
+  expect(screen.queryByText(/로그아웃했어요/)).toBeNull()
   // 첫 문장은 접속사로 읽히지 않고 사진을 알린다(#443-28)
   expect(screen.getByText(/^그리기·쓰기·지우기, 사진 붙이기\./)).toBeInTheDocument()
 })
@@ -309,7 +310,7 @@ test('노트를 만드는 동안 단추는 초점을 지키고, 실패해도 초
   await waitFor(() => expect(button).toHaveFocus())
 })
 
-test('로그아웃하면 첫 화면의 제목에 초점을 둔다', async () => {
+test('로그아웃하면 첫 화면의 제목에 초점을 두고, 로그아웃했다고 알리며 다시 로그인할 길을 준다(#443-30)', async () => {
   let loggedIn = true
   mockApi((url) => {
     if (url === '/auth/logout') loggedIn = false
@@ -319,6 +320,8 @@ test('로그아웃하면 첫 화면의 제목에 초점을 둔다', async () => 
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
   expect(await screen.findByRole('link', { name: /카카오로 시작하기/ })).toBeInTheDocument()
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
+  expect(screen.getByRole('status')).toHaveTextContent('로그아웃했어요 · 다시 로그인')
+  expect(screen.getByRole('link', { name: '다시 로그인' })).toHaveAttribute('href', expect.stringContaining('next='))
 })
 
 test('노트를 지우면 어느 노트를 지웠는지 알린다', async () => {

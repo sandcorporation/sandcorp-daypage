@@ -72,6 +72,14 @@
   flex: 1 1 440px;
   min-width: 0;
 }
+.landing-bye {
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.landing-bye a {
+  color: var(--accent);
+}
 .landing-kicker {
   margin: 0 0 18px;
   font-size: 30px;

@@ -5,7 +5,7 @@ import { useLocation } from 'react-router'
 export const ARRIVE_AT_TITLE = { state: { focusTitle: true } }
 
 /** 옮겨 온 화면이 받는 것. notice는 앞 화면에서 한 일을 알리는 글 */
-export type ArrivalState = { focusTitle?: boolean; notice?: string } | null
+export type ArrivalState = { focusTitle?: boolean; notice?: string; loggedOut?: boolean } | null
 
 export const noteDeletedNotice = (name: string) => `‘${name}’ 노트를 지웠어요`
 export const noteLeftNotice = (name: string) => `‘${name}’ 노트에서 나갔어요`
