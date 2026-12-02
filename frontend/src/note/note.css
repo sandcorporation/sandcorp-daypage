@@ -3018,7 +3018,7 @@
     background: transparent;
     box-shadow: none;
   }
-  .bottom-area .connection-pill:not(.new-version):not(.pill-alert) .pill-short,
+  .bottom-area .connection-pill:not(.new-version):not(.pill-alert):not(.pill-slow) .pill-short,
   .bottom-area .connection-pill .pill-long,
   .bottom-area .delete-selected > span {
     display: none;
@@ -3028,7 +3028,8 @@
     height: 10px;
   }
   /* 끊김(오프라인·다시 연결 중)은 점만으로 두지 않고 짧은 말을 점 옆에 보인다(#414) */
-  .bottom-area .connection-pill.pill-alert {
+  .bottom-area .connection-pill.pill-alert,
+  .bottom-area .connection-pill.pill-slow {
     display: inline-flex;
     gap: 6px;
     width: auto;
@@ -3038,10 +3039,10 @@
     white-space: nowrap;
   }
   /* 말이 길어 보기 칸이 둘째 줄로 내려가면 줄 맨 앞에 구분선이 홀로 남지 않게 한다 */
-  .bottom-area:has(.pill-alert) .dock-sep {
+  .bottom-area:has(.pill-alert, .pill-slow) .dock-sep {
     display: none;
   }
-  .bottom-area:has(.pill-alert) .status-corner ~ .view-dock {
+  .bottom-area:has(.pill-alert, .pill-slow) .status-corner ~ .view-dock {
     padding-left: 12px;
   }
   /* 새 버전 알림은 점으로 줄이지 않고 눈에 띄게 둔다 */

@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { ConnectionStatus } from './useRealtime'
 
 const LABEL: Record<ConnectionStatus, string> = {
@@ -16,6 +17,9 @@ const SHORT: Record<ConnectionStatus, string> = {
 }
 
 const SYNCING = '맞추는 중…'
+
+/** 처음 연결이 이만큼 길어지면 점만 두지 않고 말을 점 옆에 보인다(#420-5) */
+export const SLOW_CONNECT_MS = 3_000
 
 type Props = {
   status: ConnectionStatus
@@ -41,6 +45,15 @@ function Label({ long, short }: { long: React.ReactNode; short: string }) {
 }
 
 export function ConnectionPill({ status, synced, newVersion = false, onShow }: Props) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    if (status !== 'connecting') return
+    const timer = window.setTimeout(() => setSlow(true), SLOW_CONNECT_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [status])
   const ready = status === 'connected' && synced
   // 쓰던 글은 이미 저장됐으니, 연결이 맞춰진 뒤에만 새로고침을 권한다.
   if (newVersion && ready) {
@@ -64,7 +77,7 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow }: P
   const label = syncing ? SYNCING : LABEL[status]
   return (
     <span className="connection-status">
-      <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
+      <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}${slow && status === "connecting" ? " pill-slow" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
         <span className={`status-dot${tone}`} aria-hidden="true" />
         <Label long={label} short={syncing ? SYNCING : SHORT[status]} />
       </button>
