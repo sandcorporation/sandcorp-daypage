@@ -215,7 +215,7 @@ export function HistoryPage() {
                     aria-current={p.key === selected ? 'true' : undefined}
                     onClick={() => navigate(`/note/${noteId}/history/${p.key}`)}
                   >
-                    <span className="note-card-thumb" aria-hidden="true" />
+                    {/* 그림 미리보기가 없는데 그림 자리 상자만 있으면 그림이 빠진 것처럼 보인다: 날짜·쓴 사람·획 수만 보인다 */}
                     <span>
                       <span className="history-date">
                         {formatShortDate(p.date)}
