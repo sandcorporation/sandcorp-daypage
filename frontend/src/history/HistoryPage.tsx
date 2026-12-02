@@ -210,7 +210,8 @@ export function HistoryPage() {
           <h1 ref={titleRef} className="hand" tabIndex={-1}>
             아직 지난 페이지가 없어요
           </h1>
-          <p>새 페이지가 열리는 시각(기본 밤 12시)이 지나면 쓰던 페이지가 이곳에 보관돼요.</p>
+          {/* 노트의 실제 시각을 말한다. 기본(0시)은 「기본 밤 12시」 그대로다(#452-18) */}
+          <p>새 페이지가 열리는 시각({note.sealHour ? `${String(note.sealHour).padStart(2, '0')}:00` : '기본 밤 12시'})이 지나면 쓰던 페이지가 이곳에 보관돼요.</p>
         </main>
       ) : (
         <main className="history-main">

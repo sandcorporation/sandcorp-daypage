@@ -313,3 +313,16 @@ test('첫 불러오기 실패는 제목만 보이고, 「다시 시도」가 또
   await userEvent.click(button)
   expect(await screen.findByText('아직 연결되지 않았어요')).toHaveAttribute('role', 'status')
 })
+
+test.each([
+  [0, '기본 밤 12시'],
+  [23, '23:00'],
+  [7, '07:00'],
+])('빈 기록 안내는 노트의 새 페이지 시각(%i시)을 말한다(#452-18)', async (sealHour, said) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => (url === '/api/notes/n1' ? json({ ...note, sealHour }) : url === '/api/notes/n1/pages' ? json([]) : new Response('{}', { status: 404 }))),
+  )
+  open()
+  expect(await screen.findByText(`새 페이지가 열리는 시각(${said})이 지나면 쓰던 페이지가 이곳에 보관돼요.`)).toBeInTheDocument()
+})
