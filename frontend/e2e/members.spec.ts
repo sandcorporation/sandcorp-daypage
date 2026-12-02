@@ -129,8 +129,8 @@ for (const size of [
     // Tab으로 가도 보이는 곳으로 오고, 노트 화면은 밀리지 않는다. 모든 단추가 눌리는 자리에 온다
     await dialog.evaluate((el) => el.scrollTo(0, 0))
     await dialog.getByRole('combobox', { name: /정원/ }).focus()
-    const buttons = await dialog.getByRole('button').count()
-    for (let i = 0; i < buttons; i++) {
+    const stops = await dialog.locator('button, input[type="text"]').count()
+    for (let i = 0; i < stops; i++) {
       await page.keyboard.press('Tab')
       expect(await page.evaluate(`(${reachable})(document.activeElement)`)).toBe(true)
     }

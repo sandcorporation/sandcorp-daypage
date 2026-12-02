@@ -120,9 +120,11 @@ def reopen_note(staff: User, note: Note) -> None:
 
 
 def kick(note: Note, member: NoteMember) -> None:
-    """참여자를 내보낸다. 노트 안 닉네임·색을 남겨 두어 다시 허용 목록에 보이고, 다시 허용하면 그대로 돌아온다."""
+    """참여자를 내보낸다. 노트 안 닉네임·색(과 만든 사람의 메모)을 남겨 두어 다시 허용 목록에 보이고, 다시 허용하면 그대로 돌아온다."""
     with transaction.atomic():
-        NoteBan.objects.get_or_create(note=note, user_id=member.user_id, defaults={"nickname": member.nickname, "color": member.color})
+        NoteBan.objects.get_or_create(
+            note=note, user_id=member.user_id, defaults={"nickname": member.nickname, "color": member.color, "memo": member.memo},
+        )
         member.delete()
     broadcast.send_after_commit(user_group(member.user_id), {"type": "member.kicked", "note": note.id})
 

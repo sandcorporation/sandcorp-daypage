@@ -5,11 +5,12 @@ import { MemberList } from './MemberList'
 type Call = { url: string; method: string }
 
 function member(id: number, nickname: string, isOwner = false) {
-  return { id, nickname, color: '#2a47b0', isOwner, lastVisitedAt: '2026-10-20T02:00:00Z' }
+  return { id, nickname, color: '#2a47b0', isOwner, lastVisitedAt: '2026-10-20T02:00:00Z', memo: '' }
 }
 
-function mockServer({ others = [] as string[], failKick = false } = {}) {
+function mockServer({ others = [] as string[], failKick = false, failMemo = false } = {}) {
   const calls: Call[] = []
+  const memoBodies: string[] = []
   let members = [
     member(1, '노란 감자', true),
     member(2, '푸른 고래'),
@@ -22,6 +23,14 @@ function mockServer({ others = [] as string[], failKick = false } = {}) {
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     if (method === 'GET') return json({ members, kicked })
+    if (method === 'PUT') {
+      if (failMemo) return new Response(JSON.stringify({ detail: '메모 안 돼요' }), { status: 400 })
+      const id = Number(url.split('/').at(-2))
+      const { memo } = JSON.parse(init.body as string) as { memo: string }
+      members = members.map((m) => (m.id === id ? { ...m, memo } : m))
+      memoBodies.push(memo)
+      return json({ memo })
+    }
     if (url.endsWith('/kick')) {
       if (failKick) return new Response(JSON.stringify({ detail: '안 돼요' }), { status: 400 })
       const id = Number(url.split('/').at(-2))
@@ -38,7 +47,7 @@ function mockServer({ others = [] as string[], failKick = false } = {}) {
   const change = (next: (now: typeof members) => typeof members) => {
     members = next(members)
   }
-  return Object.assign(calls, { change })
+  return Object.assign(calls, { change, memoBodies })
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -223,4 +232,66 @@ test('목록의 줄은 색 이름과 접속 중을 낭독기에 읽어 준다(#4
   expect(whale).toHaveTextContent('푸른 고래, 파랑, 접속 중')
   expect(screen.getByText(/노란 감자/).closest('li')).toHaveTextContent('노란 감자만든 사람, 파랑')
   expect(screen.getByText(/노란 감자/).closest('li')).not.toHaveTextContent('접속 중')
+})
+
+const memoBox = (name = '푸른 고래') => screen.findByRole('textbox', { name: `${name} 메모` })
+
+test('만든 사람은 참여자 줄에 메모를 쓰고 고친다. 만든 사람 줄에는 칸이 없다(#435)', async () => {
+  const calls = mockServer()
+  const onNotice = vi.fn()
+  const view = render(<MemberList noteId="n1" memberCount={2} onNotice={onNotice} />)
+  const box = await memoBox()
+  expect(screen.getAllByRole('textbox')).toHaveLength(1)
+  expect(box).toHaveAttribute('placeholder', '메모')
+  expect(box).toHaveAttribute('maxlength', '40')
+
+  await userEvent.type(box, '  아침  단골 {Enter}')
+  await waitFor(() => expect(box).toHaveValue('아침 단골'))
+  expect(calls.find((c) => c.method === 'PUT')?.url).toBe('/api/notes/n1/members/2/memo')
+  expect(onNotice).toHaveBeenCalledWith('메모를 저장했어요')
+  await userEvent.tab()
+  expect(calls.memoBodies).toEqual(['아침 단골'])
+
+  // 다시 열면 저장한 글이 보이고, 지우면 빈 글을 보낸다
+  view.unmount()
+  render(<MemberList noteId="n1" memberCount={2} onNotice={onNotice} />)
+  const again = await memoBox()
+  expect(again).toHaveValue('아침 단골')
+  await userEvent.clear(again)
+  await userEvent.tab()
+  await waitFor(() => expect(calls.memoBodies).toEqual(['아침 단골', '']))
+})
+
+test('고치던 메모의 Escape는 되돌리기만 하고 창까지 가지 않는다(#435)', async () => {
+  const calls = mockServer()
+  const onKey = vi.fn()
+  window.addEventListener('keydown', onKey)
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  const box = await memoBox()
+  await userEvent.type(box, '임시')
+  onKey.mockClear()
+  await userEvent.keyboard('{Escape}')
+  expect(box).toHaveValue('')
+  expect(onKey).not.toHaveBeenCalled()
+  await userEvent.keyboard('{Escape}')
+  expect(onKey).toHaveBeenCalledTimes(1)
+  expect(calls.memoBodies).toEqual([])
+  window.removeEventListener('keydown', onKey)
+})
+
+test('칸을 벗어나지 않은 채 목록이 닫혀도 고친 메모는 보낸다(#435)', async () => {
+  const calls = mockServer()
+  const view = render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  await userEvent.type(await memoBox(), '저녁 손님')
+  view.unmount()
+  await waitFor(() => expect(calls.memoBodies).toEqual(['저녁 손님']))
+})
+
+test('메모 저장에 실패하면 이유를 보이고 쓴 글을 남긴다(#435)', async () => {
+  mockServer({ failMemo: true })
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  const box = await memoBox()
+  await userEvent.type(box, '단골{Enter}')
+  expect(await screen.findByRole('alert')).toHaveTextContent('메모 안 돼요')
+  expect(box).toHaveValue('단골')
 })

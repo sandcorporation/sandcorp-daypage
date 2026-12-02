@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
+import { MemberMemo } from './MemberMemo'
 import { colorName } from './people'
 
-type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string }
+type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string; memo: string }
 type Kicked = { id: number; nickname: string; at: string }
 type Members = { members: Member[]; kicked: Kicked[] }
 
@@ -24,7 +25,7 @@ type Props = {
 }
 
 /**
- * 만든 사람이 보는 참여자 목록. 참여자를 내보내면 접속해 있어도 바로 나가고, 다시 허용할 때까지 들어오지 못한다.
+ * 만든 사람이 보는 참여자 목록. 줄마다 자기만 보는 메모를 붙인다(#435). 참여자를 내보내면 접속해 있어도 바로 나가고, 다시 허용할 때까지 들어오지 못한다.
  * 내보내기는 한 번 더 확인한다. 성공한 뒤 초점은 제목에 둔다: 다음 사람의 단추에 두면 Enter 연타가 그 사람까지 건드린다(#433).
  */
 export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: Props) {
@@ -131,6 +132,20 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
     }
   }
 
+  async function saveMemo(id: number, memo: string) {
+    setError(null)
+    try {
+      await api(`/api/notes/${noteId}/members/${id}/memo`, { method: 'PUT', body: JSON.stringify({ memo }) })
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : '메모를 저장하지 못했어요')
+      return false
+    }
+    onNotice('메모를 저장했어요')
+    // 다시 읽으면 저장 전에 보낸 늦은 응답은 버려진다
+    await load()
+    return true
+  }
+
   if (!data) return <p className="member-help">{error ?? '참여자를 불러오는 중…'}</p>
   return (
     <div className="member-list" ref={listRef}>
@@ -193,6 +208,9 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
                   내보내기
                 </button>
               ))}
+            {!m.isOwner && (
+              <MemberMemo label={`${m.nickname} 메모`} saved={m.memo} onSave={(memo) => saveMemo(m.id, memo)} />
+            )}
           </li>
         ))}
       </ul>
