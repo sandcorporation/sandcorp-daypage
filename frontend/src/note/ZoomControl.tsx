@@ -13,14 +13,15 @@ type Props = { scale: number; zoom: Zoom; onZoom: (zoom: Zoom) => void }
 export function ZoomControl({ scale, zoom, onZoom }: Props) {
   const atMin = scale <= STEPS[0]
   const atMax = scale >= STEPS[STEPS.length - 1]
+  const percent = `${Math.round(scale * 100)}%`
   return (
     <div className="zoom-control" role="group" aria-label="확대·축소">
       {/* 끝에 닿아도 disabled를 쓰지 않는다: 누르던 초점이 body로 빠진다 */}
       <button type="button" aria-label="축소" onClick={() => atMin || onZoom(stepZoom(scale, -1))} aria-disabled={atMin || undefined}>
         −
       </button>
-      <button type="button" aria-label="폭에 맞추기" title="폭에 맞추기" aria-pressed={zoom === 'fit'} onClick={() => onZoom('fit')}>
-        {Math.round(scale * 100)}%
+      <button type="button" aria-label={`${percent} — 폭에 맞추기`} title="폭에 맞추기" aria-pressed={zoom === 'fit'} onClick={() => onZoom('fit')}>
+        {percent}
       </button>
       <button
         type="button"

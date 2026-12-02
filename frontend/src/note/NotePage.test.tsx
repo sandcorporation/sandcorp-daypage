@@ -1222,7 +1222,7 @@ describe('새 페이지 알림', () => {
     press('Digit0')
     said('화면에 맞췄어요')
     fireEvent.click(screen.getByRole('button', { name: '확대' }))
-    said(screen.getByRole('button', { name: '폭에 맞추기' }).textContent!)
+    said(screen.getByRole('button', { name: /폭에 맞추기$/ }).textContent!)
   })
 
   test('글 상자 밖에 있을 때 장이 바뀌면 단축키는 그대로다(#272)', async () => {
