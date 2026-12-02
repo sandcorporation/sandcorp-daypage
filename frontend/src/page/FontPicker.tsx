@@ -133,7 +133,6 @@ export function FontPicker({ font, onFont }: Props) {
         aria-expanded={open}
         onPointerDown={keepFocus}
         onClick={() => setOpen((v) => !v)}
-        style={{ fontFamily: current.family }}
       >
         가
         <span className="tool-label" aria-hidden="true">글꼴</span>

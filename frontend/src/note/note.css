@@ -867,8 +867,12 @@
   position: relative;
 }
 .font-btn {
-  font-size: 24px;
+  font-size: 20px;
   color: var(--accent);
+}
+/* 글꼴 견본은 펼친 목록에서만. 단추는 시스템 글꼴로 읽힌다(#443) */
+.font-btn .tool-label {
+  font-size: 12px;
 }
 .font-menu {
   position: absolute;
