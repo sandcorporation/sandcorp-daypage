@@ -4,6 +4,8 @@
  *
  * history 모양: 가드가 서 있으면 `[… 앞 화면, 노트, 가드]` 로 맨 위가 가드(같은 주소·같은 위치 번호의 항목)다.
  * 뒤로를 누르면 가드가 걷히고 노트에 머문다. 묻는 동안에는 가드가 늘 맨 위여야 해서 `askingBack` 에 들어가며 다시 얹는다.
+ * 뒤로 떠날 때는 먼저 가드 항목의 표시를 지운다(#424). 걷힌 가드 항목은 앞쪽(앞으로)에 남는데, 표시가 남아 있으면
+ * 앞으로로 돌아온 노트가 그것을 새로고침 흔적으로 읽고 다시 걷어 되튕긴다.
  */
 
 export type GuardMode =
@@ -43,17 +45,25 @@ export type GuardEvent =
   | { type: 'leave'; first: boolean }
   /** 노트가 열릴 때 history 맨 위에 가드 표시가 이미 있다(새로고침으로 남은 것) */
   | { type: 'mountWithGuard' }
+  /** 떠난 화면이 bfcache 에서 되살아났다(pageshow `persisted`). 내려가지도 올라오지도 않아 상태가 떠난 때에 멈춰 있다(#424) */
+  | { type: 'resume' }
+  /** 앱이 스스로 노트를 떠난다(노트 지우기·나가기). 묻지 않고 가드를 걷는다(#425-1) */
+  | { type: 'appLeave' }
 
 export type GuardEffect =
   /** 가드를 맨 위에 얹는다(이미 있으면 얹지 않는다) */
   | { type: 'pushGuard' }
   /** 맨 위 가드를 걷는다(없으면 아무것도 안 한다). 끝난 뒤에 다음 effect 를 실행한다 */
   | { type: 'dropGuard' }
-  /** history 에서 `n` 칸 뒤로 간다 */
+  /** 맨 위 가드 항목의 표시를 지운다(주소·라우터 상태는 그대로) */
+  | { type: 'unmarkGuard' }
+  /** history 에서 `n` 칸 뒤로 간다. 도착한 뒤에 다음 effect 를 실행한다 */
   | { type: 'back'; n: number }
   | { type: 'navigate'; to: string; replace: boolean }
   /** 이 탭을 떠날 때 브라우저의 「떠나시겠어요?」 확인을 다시 띄우지 않는다 */
   | { type: 'suppressBeforeUnload' }
+  /** 꺼 둔 확인을 다시 켠다 */
+  | { type: 'allowBeforeUnload' }
 
 export type GuardStep = { state: GuardState; effects: GuardEffect[] }
 
@@ -95,10 +105,10 @@ export function next(state: GuardState, event: GuardEvent): GuardStep {
         }
       }
       if (mode === 'askingBack') {
-        // 가드와 노트 항목을 지나 앞 화면으로. 앞 화면이 없으면(첫 항목) 첫 화면으로 바꿔 간다
+        // 가드와 노트 항목을 지나 앞 화면으로. 앞 화면이 없으면(첫 항목) 노트 항목으로 돌아간 뒤 첫 화면으로 바꿔 간다
         const effects: GuardEffect[] = event.first
-          ? [DROP, { type: 'navigate', to: '/', replace: true }]
-          : [{ type: 'suppressBeforeUnload' }, { type: 'back', n: 2 }]
+          ? [{ type: 'unmarkGuard' }, { type: 'back', n: 1 }, { type: 'navigate', to: '/', replace: true }]
+          : [{ type: 'suppressBeforeUnload' }, { type: 'unmarkGuard' }, { type: 'back', n: 2 }]
         return { state: { ...state, mode: 'leaving' }, effects }
       }
       return stay(state)
@@ -106,6 +116,16 @@ export function next(state: GuardState, event: GuardEvent): GuardStep {
       // 보낼 것이 없는데 가드가 남아 있으면(새로고침) 걷는다. 있으면 그대로 맨 위에 선 가드다
       if (mode === 'idle' && !state.on) return stay(state, [DROP])
       return stay(state)
+    case 'resume': {
+      // 상태를 처음으로 돌리고 지금 `on` 으로 다시 무장한다. 꺼 둔 떠나기 확인도 켠다(#424)
+      const allow: GuardEffect = { type: 'allowBeforeUnload' }
+      return state.on
+        ? { state: { mode: 'armed', on: true, link: null }, effects: [allow, PUSH] }
+        : { state: GUARD_START, effects: [allow] }
+    }
+    case 'appLeave':
+      if (mode === 'leaving') return stay(state)
+      return { state: { ...state, mode: 'leaving' }, effects: [DROP] }
   }
 }
 

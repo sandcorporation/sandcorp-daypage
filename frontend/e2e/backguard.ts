@@ -122,3 +122,18 @@ export async function backGuardFirstEntry(page: Page) {
   await expect(page).toHaveURL(/\/$/)
   await expect(dialog).toHaveCount(0)
 }
+
+/** #424 첫 항목 노트에서 떠난 뒤 「앞으로」: 노트가 열려 머물고(남은 가드 항목에 되튕기지 않고) 뒤로 한 번에 첫 화면이다 */
+export async function backGuardForwardAfterLeave(page: Page) {
+  await offlineStroke(page, { fromHome: false })
+  const dialog = page.getByRole('alertdialog', { name: GUARD_TITLE })
+  await page.goBack()
+  await dialog.getByRole('button', { name: '떠나기' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await page.context().setOffline(false)
+  await page.goForward()
+  await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨 · 자동 저장')
+  await expect(page).toHaveURL(/\/note\//)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/$/)
+}

@@ -92,7 +92,7 @@ import { usePeerNotices } from "./usePeerNotices";
 import { useNewVersion } from "./useNewVersion";
 import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
-import { dropLeaveGuard, useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
+import { useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
 import { useOnline } from "../useOnline";
 import { useRolledNotice, type LeftPage } from "./useRolledNotice";
 import type { NoteDetail } from "./types";
@@ -666,6 +666,7 @@ export function NotePage({ initial }: Props) {
   useLeaveWarning(unsent > 0);
   const online = useOnline();
   const leaveGuard = useInAppLeaveGuard(unsent > 0);
+  const { leaveApp } = leaveGuard;
   // ‘다시 연결’ 단추는 화면과 함께 사라지므로 노트로 돌아오면 제목에 초점을 둔다
   const rejoined = useRef(false);
   useEffect(() => {
@@ -1002,7 +1003,7 @@ export function NotePage({ initial }: Props) {
     setDeleting(true);
     try {
       await api<void>(`/api/notes/${note.id}`, { method: "DELETE" });
-      await dropLeaveGuard(); // 떠난 뒤 뒤로 가기가 가드 항목에 걸리지 않게
+      await leaveApp();
       navigate("/", {
         state: { ...ARRIVE_AT_TITLE.state, notice: noteDeletedNotice(note.name) },
       });
@@ -1011,13 +1012,13 @@ export function NotePage({ initial }: Props) {
       setConfirmDelete(false);
       show("노트를 지우지 못했어요");
     }
-  }, [note.id, note.name, navigate, show]);
+  }, [note.id, note.name, navigate, show, leaveApp]);
 
   const leaveNote = useCallback(async () => {
     setLeaving(true);
     try {
       await api<void>(`/api/notes/${note.id}/leave`, { method: "POST" });
-      await dropLeaveGuard();
+      await leaveApp();
       navigate("/", {
         state: { ...ARRIVE_AT_TITLE.state, notice: noteLeftNotice(note.name) },
       });
@@ -1027,7 +1028,7 @@ export function NotePage({ initial }: Props) {
       // 서버가 답하지 못한 실패(fetch가 던진 TypeError)는 연결이 끊긴 것이다
       show(e instanceof ApiError ? e.message : "연결이 끊겨 나가지 못했어요. 다시 연결되면 눌러 주세요");
     }
-  }, [note.id, note.name, navigate, show]);
+  }, [note.id, note.name, navigate, show, leaveApp]);
 
   const share = useCallback(async () => {
     try {

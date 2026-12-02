@@ -305,6 +305,53 @@ describe('useInAppLeaveGuard 의 뒤로 가드', () => {
     unmount()
   })
 
+  test('떠나기: 첫 항목이면 앞으로 닿는 가드 항목이 남지 않는다(#424)', async () => {
+    window.history.replaceState({ idx: 0, key: 'n', usr: null }, '', '/note/n1')
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    await act(async () => { window.history.forward() })
+    await waitFor(() => expect(window.location.pathname).toBe('/note/n1'))
+    expect(guarded()).toBe(false)
+  })
+
+  test('떠난 화면이 bfcache 에서 되살아나면 확인을 다시 켜고 가드를 얹는다(#424)', async () => {
+    withPrev()
+    const { result } = renderHook(
+      ({ on }) => {
+        useLeaveWarning(on)
+        return useInAppLeaveGuard(on)
+      },
+      { wrapper, initialProps: { on: true } },
+    )
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/prev'))
+    expect(leaving()).toBe(false)
+    await act(async () => { window.history.forward() })
+    await waitFor(() => expect(window.location.pathname).toBe('/note/n1'))
+    const restored = new Event('pageshow')
+    Object.defineProperty(restored, 'persisted', { value: true })
+    act(() => void window.dispatchEvent(restored))
+    expect(leaving()).toBe(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    expect(result.current.target).toBeNull()
+  })
+
+  test('앱이 스스로 떠날 때(노트 지우기·나가기)는 가드를 걷은 뒤에 끝난다(#425-1)', async () => {
+    withPrev()
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await act(() => result.current.leaveApp())
+    expect(guarded()).toBe(false)
+    expect(window.location.pathname).toBe('/note/n1')
+  })
+
   test('변경이 사라지면 가드를 걷고 묻지 않는다', async () => {
     const { result, rerender } = renderGuard(true)
     await waitFor(() => expect(guarded()).toBe(true))

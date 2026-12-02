@@ -197,10 +197,16 @@ export function inAppLeaveTarget(e: MouseEvent, here: Location): string | null {
 const GUARD_MARK = 'daypageLeaveGuard'
 const isGuard = () => (window.history.state as Record<string, unknown> | null)?.[GUARD_MARK] === true
 
-/** 라우터가 history.state 에 두는 위치 번호(첫 항목은 0). 읽을 수 없으면 첫 항목으로 본다(갈 앞 화면을 믿지 못하니 첫 화면으로 보낸다). */
+/**
+ * 노트 앞에 뒤로 갈 화면이 없는가(가드가 맨 위일 때 부른다). 라우터 위치 번호(history.state 의 idx, 첫 항목은 0)가 0이어도
+ * 같은 출처의 다른 문서(운영자 화면 등)가 앞에 있으면 거기로 간다(#424). Navigation API 의 항목은 같은 출처만 이어서 세므로
+ * 가드(맨 위)·노트·앞 화면이면 위치가 2다. API 가 없으면 위치 번호만 본다(갈 앞 화면을 믿지 못하니 첫 화면으로 보낸다).
+ */
 const isFirstEntry = () => {
   const idx = (window.history.state as { idx?: unknown } | null)?.idx
-  return typeof idx !== 'number' || idx === 0
+  if (typeof idx === 'number' && idx > 0) return false
+  const { navigation } = window as { navigation?: { currentEntry: { index: number } | null } }
+  return (navigation?.currentEntry?.index ?? 0) < 2
 }
 
 /** 가드 항목을 걷으려고 보낸 뒤로가 아직 끝나지 않았다(그 popstate 는 사용자의 뒤로가 아니다) */
@@ -214,22 +220,36 @@ export function forgetPendingGuardDrop() {
   popping = null
 }
 
-/** 맨 위 가드 항목을 걷는다. 가드가 없으면 바로 끝난다. 이 일이 일으키는 popstate 는 가드가 무시한다. */
-export function dropLeaveGuard(): Promise<void> {
-  if (popping) return popping
-  if (!isGuard()) return Promise.resolve()
-  popping = new Promise<void>((done) => {
-    // popstate 가 끝내 오지 않아도(history 가 이미 처음이었던 때 등) 이동·가드를 영영 막지 않는다
+/** `n` 칸 뒤로 가서 그 popstate 가 올 때까지 기다린다 */
+function goBack(n: number): Promise<void> {
+  return new Promise<void>((done) => {
+    // popstate 가 끝내 오지 않아도(history 가 이미 처음이었던 때, 다른 문서로 간 때 등) 이동·가드를 영영 막지 않는다
     const giveUp = window.setTimeout(finish, DROP_TIMEOUT_MS)
     function finish() {
       window.clearTimeout(giveUp)
       window.removeEventListener('popstate', finish)
       done()
-      // 같은 popstate 를 받는 다른 가드(막 다시 붙은 것)가 이것을 사용자의 뒤로로 읽지 않게, 그 사건이 다 돈 뒤에 푼다
-      setTimeout(() => (popping = null), 0)
     }
     window.addEventListener('popstate', finish, { once: true })
-    window.history.back()
+    window.history.go(-n)
+  })
+}
+
+/** 맨 위 가드 항목의 표시를 지운다. 같은 상태를 이어받아 라우터의 위치 키는 그대로다 */
+function unmarkGuard() {
+  if (!isGuard()) return
+  const rest = { ...(window.history.state as Record<string, unknown>) }
+  delete rest[GUARD_MARK]
+  window.history.replaceState(rest, '')
+}
+
+/** 맨 위 가드 항목을 걷는다. 가드가 없으면 바로 끝난다. 이 일이 일으키는 popstate 는 가드가 무시한다. */
+export function dropLeaveGuard(): Promise<void> {
+  if (popping) return popping
+  if (!isGuard()) return Promise.resolve()
+  popping = goBack(1).then(() => {
+    // 같은 popstate 를 받는 다른 가드(막 다시 붙은 것)가 이것을 사용자의 뒤로로 읽지 않게, 그 사건이 다 돈 뒤에 푼다
+    setTimeout(() => (popping = null), 0)
   })
   return popping
 }
@@ -249,11 +269,11 @@ export function useInAppLeaveGuard(on: boolean) {
     navigateRef.current = navigate
   }, [navigate])
 
-  const dispatch = useCallback((event: GuardEvent) => {
+  const dispatch = useCallback((event: GuardEvent): Promise<void> => {
     const step = next(stateRef.current, event)
     stateRef.current = step.state
     setState(step.state)
-    void (async () => {
+    return (async () => {
       for (const effect of step.effects) {
         switch (effect.type) {
           case 'pushGuard': {
@@ -269,14 +289,20 @@ export function useInAppLeaveGuard(on: boolean) {
           case 'dropGuard':
             await dropLeaveGuard()
             break
+          case 'unmarkGuard':
+            unmarkGuard()
+            break
           case 'back':
-            window.history.go(-effect.n)
+            await goBack(effect.n)
             break
           case 'navigate':
             void navigateRef.current(effect.to, { replace: effect.replace })
             break
           case 'suppressBeforeUnload':
             suppressUnload = true
+            break
+          case 'allowBeforeUnload':
+            suppressUnload = false
             break
         }
       }
@@ -285,32 +311,41 @@ export function useInAppLeaveGuard(on: boolean) {
 
   useEffect(() => {
     const here = window.location.pathname + window.location.search
-    if (isGuard()) dispatch({ type: 'mountWithGuard' })
+    if (isGuard()) void dispatch({ type: 'mountWithGuard' })
     const onClick = (e: MouseEvent) => {
       if (stateRef.current.mode !== 'armed') return
       const to = inAppLeaveTarget(e, window.location)
       if (to === null) return
       e.preventDefault()
-      dispatch({ type: 'link', to })
+      void dispatch({ type: 'link', to })
     }
     const onPop = () => {
       if (popping || isGuard()) return
       // 다른 화면으로 건너뛴 뒤로(여러 칸)는 라우터가 노트를 내린다. 여기서 가드를 얹지 않는다
       if (window.location.pathname + window.location.search !== here) return
-      dispatch({ type: 'userPop' })
+      void dispatch({ type: 'userPop' })
+    }
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) void dispatch({ type: 'resume' })
     }
     document.addEventListener('click', onClick, true)
     window.addEventListener('popstate', onPop)
+    window.addEventListener('pageshow', onPageShow)
     return () => {
       document.removeEventListener('click', onClick, true)
       window.removeEventListener('popstate', onPop)
+      window.removeEventListener('pageshow', onPageShow)
       suppressUnload = false
       if (stateRef.current.mode !== 'leaving') void dropLeaveGuard()
     }
   }, [dispatch])
-  useEffect(() => dispatch({ type: on ? 'on' : 'off' }), [on, dispatch])
+  useEffect(() => {
+    void dispatch({ type: on ? 'on' : 'off' })
+  }, [on, dispatch])
 
-  const stay = useCallback(() => dispatch({ type: 'stay' }), [dispatch])
-  const leave = useCallback(() => dispatch({ type: 'leave', first: isFirstEntry() }), [dispatch])
-  return { target: guardTarget(state), stay, leave }
+  const stay = useCallback(() => void dispatch({ type: 'stay' }), [dispatch])
+  const leave = useCallback(() => void dispatch({ type: 'leave', first: isFirstEntry() }), [dispatch])
+  /** 앱이 스스로 노트를 떠나기 전에 부른다. 가드가 걷힌 뒤에 끝난다(떠난 뒤 뒤로 가기가 가드 항목에 걸리지 않게) */
+  const leaveApp = useCallback(() => dispatch({ type: 'appLeave' }), [dispatch])
+  return { target: guardTarget(state), stay, leave, leaveApp }
 }

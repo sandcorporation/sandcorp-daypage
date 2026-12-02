@@ -23,6 +23,10 @@ const STAY: GuardEvent = { type: 'stay' }
 const LEAVE: GuardEvent = { type: 'leave', first: false }
 const LEAVE_FIRST: GuardEvent = { type: 'leave', first: true }
 const MOUNT: GuardEvent = { type: 'mountWithGuard' }
+const RESUME: GuardEvent = { type: 'resume' }
+const APP_LEAVE: GuardEvent = { type: 'appLeave' }
+const UNMARK: GuardEffect = { type: 'unmarkGuard' }
+const ALLOW: GuardEffect = { type: 'allowBeforeUnload' }
 
 // [이름, 상태, 사건, 다음 상태, effects]
 const TABLE: [string, GuardState, GuardEvent, GuardState, GuardEffect[]][] = [
@@ -62,9 +66,9 @@ const TABLE: [string, GuardState, GuardEvent, GuardState, GuardEffect[]][] = [
   // leave
   ['idle + leave → 무시', idle, LEAVE, idle, []],
   ['armed + leave → 무시', armed, LEAVE, armed, []],
-  ['askingBack + leave → leaving, 확인을 끄고 가드와 노트 두 칸 뒤로(#417)', askBack, LEAVE, leaving, [SUPPRESS, { type: 'back', n: 2 }]],
-  ['askingBack + off + leave → 같다', askBackOff, LEAVE, { ...leaving, on: false }, [SUPPRESS, { type: 'back', n: 2 }]],
-  ['askingBack + leave(첫 항목) → 가드를 걷고 첫 화면으로 바꿔 간다(#418)', askBack, LEAVE_FIRST, leaving, [DROP, { type: 'navigate', to: '/', replace: true }]],
+  ['askingBack + leave → leaving, 확인을 끄고 가드와 노트 두 칸 뒤로(#417)', askBack, LEAVE, leaving, [SUPPRESS, UNMARK, { type: 'back', n: 2 }]],
+  ['askingBack + off + leave → 같다', askBackOff, LEAVE, { ...leaving, on: false }, [SUPPRESS, UNMARK, { type: 'back', n: 2 }]],
+  ['askingBack + leave(첫 항목) → 표시를 지우고 노트 항목으로 돌아가 첫 화면으로 바꿔 간다(#418 #424)', askBack, LEAVE_FIRST, leaving, [UNMARK, { type: 'back', n: 1 }, { type: 'navigate', to: '/', replace: true }]],
   ['askingLink + leave → 가드를 걷고 그 경로로', askLink, LEAVE, { ...leaving, link: '/x' }, [DROP, { type: 'navigate', to: '/x', replace: false }]],
   ['askingLink + leave(첫 항목) → 첫 항목이어도 링크 경로로', askLink, LEAVE_FIRST, { ...leaving, link: '/x' }, [DROP, { type: 'navigate', to: '/x', replace: false }]],
   ['leaving + leave → 무시', leaving, LEAVE, leaving, []],
@@ -74,6 +78,18 @@ const TABLE: [string, GuardState, GuardEvent, GuardState, GuardEffect[]][] = [
   ['askingBack + mountWithGuard → 그대로', askBack, MOUNT, askBack, []],
   ['askingLink + mountWithGuard → 그대로', askLink, MOUNT, askLink, []],
   ['leaving + mountWithGuard → 그대로', leaving, MOUNT, leaving, []],
+  // resume(bfcache 복귀)
+  ['idle + resume → idle, 확인을 켠다', idle, RESUME, idle, [ALLOW]],
+  ['armed + resume → armed, 가드를 확인해 얹는다', armed, RESUME, armed, [ALLOW, PUSH]],
+  ['askingBack + resume → 창을 닫고 armed 로', askBack, RESUME, armed, [ALLOW, PUSH]],
+  ['askingLink(보낼 것 없음) + resume → idle', askLinkOff, RESUME, idle, [ALLOW]],
+  ['leaving(보낼 것 있음) + resume → 다시 무장한다(#424)', leaving, RESUME, armed, [ALLOW, PUSH]],
+  // appLeave
+  ['idle + appLeave → leaving, 남은 가드를 걷는다', idle, APP_LEAVE, { ...idle, mode: 'leaving' }, [DROP]],
+  ['armed + appLeave → leaving, 가드를 걷는다(#425-1)', armed, APP_LEAVE, leaving, [DROP]],
+  ['askingBack + appLeave → leaving, 가드를 걷는다', askBack, APP_LEAVE, leaving, [DROP]],
+  ['askingLink + appLeave → leaving, 가드를 걷는다', askLink, APP_LEAVE, { ...leaving, link: '/x' }, [DROP]],
+  ['leaving + appLeave → 그대로', leaving, APP_LEAVE, leaving, []],
 ]
 
 test.each(TABLE)('전이표: %s', (_, state, event, want, effects) => {
@@ -84,7 +100,7 @@ test.each(TABLE)('전이표: %s', (_, state, event, want, effects) => {
 
 test('전이표가 모든 (상태 × 사건) 칸을 적었다', () => {
   const modes: GuardMode[] = ['idle', 'armed', 'askingBack', 'askingLink', 'leaving']
-  const events = ['on', 'off', 'link', 'userPop', 'stay', 'leave', 'mountWithGuard']
+  const events = ['on', 'off', 'link', 'userPop', 'stay', 'leave', 'mountWithGuard', 'resume', 'appLeave']
   const have = new Set(TABLE.map(([, st, ev]) => `${st.mode}/${ev.type}`))
   for (const m of modes) for (const e of events) expect(have, `${m}/${e}`).toContain(`${m}/${e}`)
 })
@@ -116,4 +132,19 @@ test('흐름: 창이 뜬 채 뒤로를 거듭 눌러도 창이 남고 가드가 
     expect(r.effects).toEqual([PUSH])
     state = r.state
   }
+})
+
+test('흐름: 떠난 뒤 bfcache 로 되살아나면 다시 무장해, 뒤로에 또 묻는다(#424)', () => {
+  let state = next(next(next(GUARD_START, ON).state, POP).state, LEAVE).state
+  expect(state.mode).toBe('leaving')
+  const resumed = next(state, RESUME)
+  expect(resumed.state.mode).toBe('armed')
+  expect(resumed.effects).toContainEqual(PUSH)
+  state = next(resumed.state, POP).state
+  expect(guardTarget(state)).toBe(BACK_TARGET)
+})
+
+test('흐름: 떠난 뒤 남은 mountWithGuard 는 아무것도 걷지 않는다(#424)', () => {
+  const left = next(next(next(GUARD_START, ON).state, POP).state, LEAVE_FIRST).state
+  expect(next(left, MOUNT).effects).toEqual([])
 })
