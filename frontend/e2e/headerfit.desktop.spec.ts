@@ -26,3 +26,25 @@ test('#192 1280: 머리말이 닉네임 길이와 상관없이 한 줄 높이다
   expect(head.header).toBeLessThan(80)
   expect(head.sub).toBeLessThan(24)
 })
+
+// #430-4 1024 마우스: 긴 닉네임·긴 노트 이름에도 머리말이 한 줄이다
+test.describe('#430 1024', () => {
+  test.use({ viewport: { width: 1024, height: 768 } })
+
+  test('머리말이 한 줄이고 접속 수가 보인다', async ({ page }) => {
+    await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const res = await route.fetch()
+      const body = (await res.json()) as { me: { nickname: string } }
+      await route.fulfill({ response: res, json: { ...body, name: '우리 동네 그림 모임이 함께 쓰는 아주 긴 이름의 노트', me: { ...body.me, nickname: LONG_NICKNAME } } })
+    })
+    await openNote(page)
+    await expect(page.getByText('접속 1', { exact: true })).toBeVisible()
+    const head = await page.evaluate(() => ({
+      header: document.querySelector('.note-header')!.getBoundingClientRect().height,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }))
+    expect(head.header).toBeLessThan(80)
+    expect(head.overflow).toBe(0)
+  })
+})

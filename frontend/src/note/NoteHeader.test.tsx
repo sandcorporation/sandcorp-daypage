@@ -104,8 +104,8 @@ test.each([
   { width: 720, more: '+6' },
   { width: 721, more: '+6' },
   { width: 1023, more: '+6' },
-  { width: 1024, more: '+5' },
-  { width: 1279, more: '+5' },
+  { width: 1024, more: '+6' },
+  { width: 1279, more: '+6' },
   { width: 1280, more: '+5' },
   { width: 1439, more: '+5' },
   { width: 1440, more: '+2' },
@@ -178,6 +178,18 @@ test.each([{ phone: true }, { phone: false }])('자기 닉네임은 글자로 �
   expect(mine.parentElement).toHaveTextContent('나: 말랑한 고양이')
   // 폰에서는 좁은 오른쪽 단추 줄이 아니라 남은 시간 줄에 둔다
   expect(mine.closest('.note-sub') !== null).toBe(phone)
+})
+
+test.each([
+  { width: 390, count: null, mine: true },
+  { width: 768, count: '접속 4', mine: true },
+  { width: 1024, count: '접속 4', mine: false },
+  { width: 1280, count: '지금 접속 4', mine: true },
+])('폭 $width: 접속 수 글은 $count, 머리말의 내 닉네임 $mine (#430-4·8)', ({ width, count, mine }) => {
+  setup(3, width)
+  const button = screen.getByRole('button', { name: '지금 접속 4명 — 목록 보기' })
+  expect(button.querySelector('.avatars-count')?.textContent ?? null).toBe(count)
+  expect(screen.queryByText('말랑한 고양이', { selector: 'b' }) !== null).toBe(mine)
 })
 
 describe('같은 날 둘째 장부터 몇 번째인지 보인다', () => {

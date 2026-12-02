@@ -57,6 +57,12 @@
 .note-title {
   min-width: 0;
 }
+/* 노트 이름이 길어도 단추 줄을 아래로 밀지 않고 이름이 말줄임된다(#430-4) */
+@media (min-width: 1024px) {
+  .note-header-left {
+    flex: 1 1 260px;
+  }
+}
 .note-heading {
   margin: 0;
   font: inherit;
@@ -129,12 +135,24 @@
   align-items: center;
   gap: 10px;
 }
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .note-header {
+    padding-inline: 16px;
+  }
+  .note-header-right {
+    gap: 8px;
+  }
+}
 .avatars {
   --avatar-size: 36px;
-  min-width: calc(var(--avatar-size) + (var(--avatar-slots, 1) - 1) * (var(--avatar-size) - 8px));
+  min-width: calc(var(--avatar-size) + (var(--avatar-slots, 1) - 1) * (var(--avatar-size) - 8px) + var(--count-space, 0px));
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+/* 「접속 nn」 */
+.avatars[data-count='short'] {
+  --count-space: 50px;
 }
 .avatar {
   width: 36px;
