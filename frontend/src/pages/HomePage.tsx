@@ -1,5 +1,5 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { logout, useMe, type MyNote, type Suspension } from '../auth/me'
@@ -98,16 +98,16 @@ function Landing() {
                 <br />- 장 보기 (우유, 계란)
                 <br />- 6시 운동!!
               </p>
-              <svg width="100%" height="340" viewBox="0 0 440 340" fill="none">
-                <path d="M120 103c30 -6 60 -4 92 2" stroke="var(--yellow)" strokeWidth="16" strokeLinecap="round" opacity="0.55" />
+              <svg viewBox="0 0 440 340" fill="none">
+                <path d="M98 130c30 -6 62 -4 94 2" stroke="var(--yellow)" strokeWidth="16" strokeLinecap="round" opacity="0.55" />
                 <path d="M260 60c40-30 110-20 120 30s-50 80-90 60-60-60-30-90z" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
                 <path d="M300 95l14 14 26-30" stroke="var(--accent)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
                 <path d="M60 250c20-30 40 20 60-5s40-25 60 5 40 15 60-10" stroke="var(--orange)" strokeWidth="3" strokeLinecap="round" />
               </svg>
-              <span className="landing-cursor" style={{ left: 330, top: 196, background: 'var(--orange)' }}>
+              <span className="landing-cursor" style={{ '--x': 330, '--y': 196, background: 'var(--orange)' } as CSSProperties}>
                 용감한 고구마
               </span>
-              <span className="landing-cursor" style={{ left: 150, top: 280, background: 'var(--accent)' }}>
+              <span className="landing-cursor" style={{ '--x': 150, '--y': 280, background: 'var(--accent)' } as CSSProperties}>
                 졸린 수달
               </span>
             </div>

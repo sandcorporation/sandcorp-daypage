@@ -18,6 +18,31 @@
   padding: 12px 14px;
   text-decoration: none;
   color: var(--muted);
+  white-space: nowrap;
+}
+.home-nav .btn {
+  white-space: nowrap;
+}
+/* #420-10 좁은 폰: 로고와 이용 방법·카카오 로그인이 한 줄에 선다 */
+@media (max-width: 420px) {
+  .home-header {
+    padding: 16px 12px;
+    gap: 4px 4px;
+    flex-wrap: nowrap;
+  }
+  .home-nav {
+    gap: 0;
+    flex-shrink: 0;
+  }
+  .home-nav-link {
+    font-size: 14px;
+    padding: 12px 6px;
+  }
+  .home-nav .btn {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 13px;
+  }
 }
 
 .landing {
@@ -102,39 +127,48 @@
   display: inline-block;
 }
 .landing-sheet-body {
+  /* #420-11 440×340 무대를 몸통 폭에 맞춰 통째로 줄인다. 글·동그라미·형광펜·이름표가 같은 비율로 움직여 어긋나지 않는다 */
+  container-type: inline-size;
   position: relative;
-  height: 340px;
+  aspect-ratio: 440 / 340;
   overflow: hidden;
   background-image: linear-gradient(#eef0f4 1px, transparent 1px);
-  background-size: 100% 30px;
+  background-size: 100% calc(100cqw / 440 * 30);
+}
+.landing-sheet-body > * {
+  --u: min(1px, calc(100cqw / 440));
 }
 .landing-sheet-body svg {
   position: absolute;
   left: 0;
   top: 0;
+  width: 100%;
+  height: 100%;
 }
 .landing-sheet-title {
   position: absolute;
-  left: 14px;
-  top: 22px;
+  left: calc(var(--u) * 14);
+  top: calc(var(--u) * 22);
   margin: 0;
-  font-size: 34px;
+  font-size: calc(var(--u) * 34);
 }
 .landing-sheet-list {
   position: absolute;
-  left: 22px;
-  top: 76px;
+  left: calc(var(--u) * 22);
+  top: calc(var(--u) * 76);
   margin: 0;
-  font-size: 26px;
-  line-height: 30px;
+  font-size: calc(var(--u) * 26);
+  line-height: calc(var(--u) * 30);
   color: var(--ink-soft);
 }
 .landing-cursor {
   position: absolute;
-  font-size: 12px;
+  left: calc(var(--u) * var(--x));
+  top: calc(var(--u) * var(--y));
+  font-size: calc(var(--u) * 12);
   font-weight: 600;
   color: var(--white);
-  padding: 3px 8px;
+  padding: calc(var(--u) * 3) calc(var(--u) * 8);
   border-radius: 6px;
   white-space: nowrap;
 }
