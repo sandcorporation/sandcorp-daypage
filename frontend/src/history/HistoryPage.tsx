@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import * as Y from 'yjs'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, failureKind } from '../api/client'
 import { useToast } from '../components/Toast'
 import { formatHourRange, formatPageKey, formatPagePeriod, formatShortDate, seqSuffix } from '../note/time'
 import { pageCounts } from './pageCounts'
@@ -42,7 +42,9 @@ export function HistoryPage() {
   const navigate = useNavigate()
   const [note, setNote] = useState<NoteDetail | null>(null)
   const [pages, setPages] = useState<SealedPage[] | null>(null)
-  const [error, setError] = useState<'missing' | 'server' | null>(null)
+  const [error, setError] = useState<'missing' | 'server' | 'offline' | null>(null)
+  // 다시 시도하는 동안에도 못 불러온 화면을 그대로 둔다(#443-14)
+  const [retried, setRetried] = useState<'running' | 'done' | null>(null)
   const [blocked, setBlocked] = useState<{ kind: BlockedKind; detail: string } | null>(null)
   const [full, setFull] = useState<Preview | null>(null)
   const [binding, setBinding] = useState<{ done: number; total: number } | null>(null)
@@ -58,7 +60,7 @@ export function HistoryPage() {
   // 커지면 기록을 다시 읽는다
   const [attempt, setAttempt] = useState(0)
   const retry = useCallback(() => {
-    setError(null)
+    setRetried('running')
     setAttempt((n) => n + 1)
   }, [])
 
@@ -69,6 +71,7 @@ export function HistoryPage() {
       .then(async (n) => {
         const p = await api<SealedPage[]>(`/api/notes/${noteId}/pages`)
         if (cancelled) return
+        setError(null)
         setNote(n)
         setPages(p)
       })
@@ -82,13 +85,15 @@ export function HistoryPage() {
           // 두 요청 사이에 노트가 닫혔으면 정원이 아니라 닫힘을 알린다
           const invite = await loadFullInvite(noteId)
           if (cancelled) return
-          if (invite.kind === 'invite') return setFull(invite.preview)
+          setRetried('done')
+          if (invite.kind === 'invite') return (setError(null), setFull(invite.preview))
           if (invite.kind === 'blocked') return setBlocked({ kind: invite.reason, detail: invite.detail })
           return setError('server')
         }
         const kind = e instanceof ApiError ? blockedKind(e.code) : null
         if (kind) return setBlocked({ kind, detail: (e as ApiError).message })
-        setError(e instanceof ApiError && (e.status === 404 || e.status === 403) ? 'missing' : 'server')
+        setRetried('done')
+        setError(e instanceof ApiError && (e.status === 404 || e.status === 403) ? 'missing' : failureKind(e))
       })
     return () => {
       cancelled = true
@@ -166,7 +171,8 @@ export function HistoryPage() {
   }
 
   if (blocked) return <ErrorScreen kind={blocked.kind} detail={blocked.detail} />
-  if (error) return <ErrorScreen kind={error} onAction={error === 'server' ? retry : undefined} />
+  if (error)
+    return <ErrorScreen kind={error} onAction={error === 'missing' ? undefined : retry} retrying={retried === 'running'} failed={retried === 'done'} />
   if (full)
     return <InvitePage noteId={noteId} noteName={full.name} online={full.online} isFull={full.isFull} loggedIn />
   if (!note || !pages) return <div className="grid-bg" />

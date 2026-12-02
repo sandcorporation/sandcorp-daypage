@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, failureKind } from '../api/client'
 import { useMe } from '../auth/me'
 import { NotePage } from '../note/NotePage'
 import type { NoteDetail } from '../note/types'
@@ -14,7 +14,7 @@ type State =
   | { kind: 'note'; note: NoteDetail }
   | { kind: 'missing' }
   | { kind: 'blocked'; reason: BlockedKind; detail: string }
-  | { kind: 'error' }
+  | { kind: 'error'; failure: 'offline' | 'server' }
 
 export function NoteRoute() {
   const { noteId = '' } = useParams()
@@ -22,17 +22,23 @@ export function NoteRoute() {
   const [state, setState] = useState<State>({ kind: 'loading' })
   // 커지면 노트를 다시 읽는다
   const [attempt, setAttempt] = useState(0)
+  // 다시 시도하는 동안에도 못 불러온 화면을 그대로 둔다(#443-14)
+  const [retried, setRetried] = useState<'running' | 'done' | null>(null)
   const retry = useCallback(() => {
-    setState({ kind: 'loading' })
+    setRetried('running')
     setAttempt((n) => n + 1)
     // 나를 못 불러온 것이면 그것부터. 다 불러온 뒤에 다시 부르면 노트를 두 번 읽는다
-    if (meError) void reload()
+    if (meError) void reload().finally(() => setRetried('done'))
   }, [meError, reload])
 
   useEffect(() => {
     if (!me) return
     let cancelled = false
-    const set = (s: State) => !cancelled && setState(s)
+    const set = (s: State) => {
+      if (cancelled) return
+      setState(s)
+      setRetried((r) => (r === 'running' ? 'done' : r))
+    }
 
     async function load() {
       try {
@@ -50,9 +56,9 @@ export function NoteRoute() {
           const invite = await loadFullInvite(noteId)
           if (invite.kind === 'invite') return set({ kind: 'invite', preview: invite.preview, loggedIn: true })
           if (invite.kind === 'blocked') return set({ kind: 'blocked', reason: invite.reason, detail: invite.detail })
-          return set({ kind: 'error' })
+          return set({ kind: 'error', failure: 'server' })
         }
-        set({ kind: 'error' })
+        set({ kind: 'error', failure: failureKind(e) })
       }
     }
     void load()
@@ -61,7 +67,8 @@ export function NoteRoute() {
     }
   }, [me, noteId, attempt])
 
-  if (meError) return <ErrorScreen kind="server" onAction={retry} />
+  const retryProps = { onAction: retry, retrying: retried === 'running', failed: retried === 'done' }
+  if (meError) return <ErrorScreen kind={failureKind(meError)} {...retryProps} />
   switch (state.kind) {
     case 'loading':
       return <LoadingScreen />
@@ -70,7 +77,7 @@ export function NoteRoute() {
     case 'blocked':
       return <ErrorScreen kind={state.reason} detail={state.detail} />
     case 'error':
-      return <ErrorScreen kind="server" onAction={retry} />
+      return <ErrorScreen kind={state.failure} {...retryProps} />
     case 'invite':
       return (
         <InvitePage

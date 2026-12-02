@@ -1,14 +1,13 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, failureKind } from '../api/client'
 import { logout, useMe, type MyNote, type Suspension } from '../auth/me'
 import { Brand, KakaoIcon, kakaoLoginHref } from '../components/Brand'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { MemberLimitPicker } from '../components/MemberLimitPicker'
 import { useToast } from '../components/Toast'
 import { ARRIVE_AT_TITLE, noteDeletedNotice, useFocusOnArrival, type ArrivalState } from '../components/useFocusOnArrival'
-import { useOnline } from '../useOnline'
 import { ErrorScreen, LoadingScreen } from './ErrorScreen'
 import './home.css'
 
@@ -16,16 +15,16 @@ const SEAL_HOURS = Array.from({ length: 24 }, (_, h) => h)
 
 export function HomePage() {
   const { me, error, reload } = useMe()
-  const online = useOnline()
-  const [retrying, setRetrying] = useState(false)
+  // 다시 시도하는 동안에도 못 불러온 화면을 그대로 둔다(#443-14)
+  const [retried, setRetried] = useState<'running' | 'done' | null>(null)
   const retry = useCallback(() => {
-    setRetrying(true)
-    void reload().finally(() => setRetrying(false))
+    setRetried('running')
+    void reload().finally(() => setRetried('done'))
   }, [reload])
   if (error instanceof ApiError && error.status === 401) return <Landing />
   if (!me) {
-    if (retrying || !error) return <LoadingScreen />
-    return <ErrorScreen kind={online ? 'server' : 'offline'} onAction={retry} />
+    if (!error) return <LoadingScreen />
+    return <ErrorScreen kind={failureKind(error)} onAction={retry} retrying={retried === 'running'} failed={retried === 'done'} />
   }
   return me.authenticated ? (
     <MyNotes notes={me.notes} onChanged={reload} suspension={me.suspension ?? null} />

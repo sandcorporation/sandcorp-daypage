@@ -30,7 +30,7 @@ test('못 불러온 화면은 「다시 시도」를 두고 연결이 돌아오�
   const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
   render(
     <MemoryRouter>
-      <ErrorScreen kind="server" onAction={retry} />
+      <ErrorScreen kind="offline" onAction={retry} />
     </MemoryRouter>,
   )
   // 끊겨서 못 불러온 것이면 서버 탓으로 말하지 않고, 문서를 새로 여는 길도 두지 않는다
@@ -41,8 +41,30 @@ test('못 불러온 화면은 「다시 시도」를 두고 연결이 돌아오�
   onLine.mockReturnValue(true)
   act(() => void window.dispatchEvent(new Event('online')))
   expect(retry).toHaveBeenCalledTimes(2)
-  expect(screen.getByRole('link', { name: '첫 화면으로' })).toBeInTheDocument()
   onLine.mockRestore()
+})
+
+test('#443-14 다시 부르는 중에는 단추가 말하고 또 누를 수 없으며, 실패로 끝나면 한 번 알린다', () => {
+  const retry = vi.fn()
+  const screenOf = (props: { retrying?: boolean; failed?: boolean }) => (
+    <MemoryRouter>
+      <ErrorScreen kind="server" onAction={retry} {...props} />
+    </MemoryRouter>
+  )
+  const { rerender } = render(screenOf({}))
+  expect(screen.getByText('서버와 이야기하지 못했어요.')).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('')
+  expect(screen.getByRole('link', { name: '첫 화면으로' })).toBeInTheDocument()
+
+  rerender(screenOf({ retrying: true }))
+  const busy = screen.getByRole('button', { name: '다시 불러오는 중…' })
+  expect(busy).toHaveAttribute('aria-busy', 'true')
+  fireEvent.click(busy)
+  expect(retry).not.toHaveBeenCalled()
+
+  rerender(screenOf({ failed: true }))
+  expect(screen.getByRole('status')).toHaveTextContent('아직 연결되지 않았어요')
+  expect(screen.getByRole('button', { name: '다시 시도' })).not.toHaveAttribute('aria-busy')
 })
 
 test('기다리는 화면(status)은 초점을 가져가지 않는다', () => {

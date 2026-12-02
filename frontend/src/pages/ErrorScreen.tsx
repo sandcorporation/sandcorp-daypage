@@ -63,7 +63,7 @@ const COPY = {
   server: {
     kicker: '앗!',
     title: '문제가 생겼어요',
-    desc: '서버와 이야기하지 못했어요. 잠시 후 새로고침해 주세요.',
+    desc: '서버와 이야기하지 못했어요.',
     action: '다시 시도',
   },
   offline: {
@@ -82,6 +82,10 @@ type Props = {
   href?: string
   /** 있으면 설명 대신 보인다(서버가 알려 준 사유 등) */
   detail?: string
+  /** 「다시 시도」로 다시 불러오는 중 */
+  retrying?: boolean
+  /** 다시 불러왔지만 또 실패했다 */
+  failed?: boolean
 }
 
 /** 운영 조치로 막힌 까닭(서버 code → 화면 종류) */
@@ -93,11 +97,9 @@ export function blockedKind(code: string | undefined): BlockedKind | null {
   return code && code in BLOCKED_KINDS ? BLOCKED_KINDS[code as keyof typeof BLOCKED_KINDS] : null
 }
 
-export function ErrorScreen({ kind, onAction, href, detail }: Props) {
+export function ErrorScreen({ kind, onAction, href, detail, retrying, failed }: Props) {
   const online = useOnline()
-  // 망이 끊겨 못 불러온 것이면 서버 탓으로 말하지 않는다
-  const shown = kind === 'server' && onAction && !online ? 'offline' : kind
-  const copy: { kicker: string; title: string; desc: string; next?: string; action?: string } = COPY[shown]
+  const copy: { kicker: string; title: string; desc: string; next?: string; action?: string } = COPY[kind]
   // 못 불러온 채 연결이 돌아오면 저절로 다시 불러온다(#420-4)
   const retry = kind === 'server' || kind === 'offline' ? onAction : undefined
   useEffect(() => {
@@ -135,11 +137,17 @@ export function ErrorScreen({ kind, onAction, href, detail }: Props) {
         </a>
       ) : onAction && copy.action ? (
         <>
-          <button type="button" className="btn btn-primary btn-lg invite-cta" onClick={onAction}>
-            {copy.action}
+          <button type="button" className="btn btn-primary btn-lg invite-cta" aria-busy={retrying || undefined} onClick={() => retrying || onAction()}>
+            {retrying ? '다시 불러오는 중…' : copy.action}
           </button>
+          {/* 영역은 늘 둔다: 다시 시도가 실패로 끝날 때마다 한 번 읽힌다 */}
+          {retry && (
+            <p role="status" className={failed && !retrying ? 'invite-retry' : 'visually-hidden'}>
+              {failed && !retrying ? '아직 연결되지 않았어요' : ''}
+            </p>
+          )}
           {/* 홈에서도 뜨니 문서를 새로 연다. 오프라인이면 문서를 못 받으니 이 길을 두지 않는다 */}
-          {retry && online && (
+          {retry && online && kind !== 'offline' && (
             <Link to="/" reloadDocument className="btn btn-lg invite-cta invite-cta-next">
               첫 화면으로
             </Link>

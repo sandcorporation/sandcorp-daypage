@@ -69,7 +69,19 @@ describe('오프라인으로 첫 화면을 열면(#420-4)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
     renderHome()
     await userEvent.click(await screen.findByRole('button', { name: '다시 시도' }))
-    expect(await screen.findByRole('heading', { name: '인터넷 연결이 끊겼어요' })).toBeInTheDocument()
+    expect(await screen.findByText('아직 연결되지 않았어요')).toHaveAttribute('role', 'status')
+    expect(screen.getByRole('heading', { name: '인터넷 연결이 끊겼어요' })).toBeInTheDocument()
+  })
+
+  // #443-14 분류는 navigator.onLine 이 아니라 요청이 어떻게 실패했는지로
+  test.each([
+    ['onLine 이 참인데 요청이 망에서 실패', async () => Promise.reject(new TypeError('Failed to fetch')), '인터넷 연결이 끊겼어요'],
+    ['서버가 502', async () => new Response('', { status: 502 }), '문제가 생겼어요'],
+  ])('%s', async (_, fetcher, title) => {
+    setOnLine(true)
+    vi.stubGlobal('fetch', vi.fn(fetcher))
+    renderHome()
+    expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
   })
 })
 

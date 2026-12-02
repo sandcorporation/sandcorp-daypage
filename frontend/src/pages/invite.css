@@ -87,3 +87,10 @@
   line-height: 1.6;
   color: var(--muted-2);
 }
+
+/* 「다시 시도」가 또 실패했을 때(#443-14) */
+.invite-retry {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
