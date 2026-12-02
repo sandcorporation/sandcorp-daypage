@@ -6,9 +6,9 @@
 
 | 옛 e2e | 단언 | 새 시험 |
 |---|---|---|
-| `membermemo.desktop.spec.ts:5` | 주인이 칸에 쓰고 Enter → 「메모 저장」 알림 | `src/note/MemberList.test.tsx:250` |
-| 〃 | 창을 닫았다 다시 열어도(새로고침) 쓴 글이 남는다 | `src/note/MemberList.test.tsx:250`(다시 열기), `backend/tests/test_member_memo.py:32` |
-| 〃 | 참여자 화면에는 메모 칸·메모 글이 없다 | `src/note/MemberLimitControl.test.tsx:157`(새로 씀), `backend/tests/test_member_memo.py:63`(응답에 안 실림) |
+| `membermemo.desktop.spec.ts:5` | 주인이 칸에 쓰고 Enter → 「메모 저장」 알림 | #454 로 기능 걷힘(주인 참여자 메모 #435 를 걷어 단언도 사라진다) |
+| 〃 | 창을 닫았다 다시 열어도(새로고침) 쓴 글이 남는다 | #454 로 기능 걷힘 |
+| 〃 | 참여자 화면에는 메모 칸·메모 글이 없다 | #454 로 기능 걷힘 |
 | `focusfirst.desktop.spec.ts:5` | 내보낸 뒤 Enter 를 더 눌러도 둘째 사람은 그대로(초점은 목록 제목) | `src/note/MemberList.test.tsx:131` |
 | `focusfirst.desktop.spec.ts:25` | 새 페이지 시각 창은 열리면 시각 선택 칸에 초점 | `src/note/SealHourControl.test.tsx:44` |
 | 〃 | 건의 창은 열리면 「건의 내용」 칸에 초점 | `src/suggest/SuggestButton.test.tsx:87`(새로 씀) |
