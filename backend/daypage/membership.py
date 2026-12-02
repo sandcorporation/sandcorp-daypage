@@ -3,7 +3,7 @@
 from django.db import IntegrityError, connection, transaction
 
 from . import broadcast, clock
-from .models import Note, NoteMember, User
+from .models import Note, NoteBan, NoteMember, User
 from .nicknames import pick_color, pick_nickname
 
 
@@ -45,6 +45,35 @@ def join(note: Note, user: User) -> NoteMember:
         except IntegrityError:
             continue
     raise RuntimeError("참여자 배정에 실패했어요")
+
+
+def leave(note: Note, member: NoteMember) -> None:
+    """참여자가 스스로 노트에서 나간다. 내보낸 것이 아니라 차단 기록은 없다: 같은 링크로 다시 들어오면 새 참여자로 받는다.
+    노트를 만든 사람은 나갈 수 없다(부르는 쪽이 거른다). 접속해 있는 같은 사람의 탭은 바로 닫는다."""
+    member.delete()
+    broadcast.send_after_commit(f"user.{member.user_id}", {"type": "member.left", "note": note.id})
+    announce_info(note.id)
+
+
+def readmit(ban: NoteBan) -> NoteMember | None:
+    """다시 허용한 사람을 내보내기 전의 닉네임·색 그대로 참여자로 되돌린다(#192). 차단 기록은 지운다.
+    정원이 찼거나 그 닉네임을 지금 다른 참여자가 쓰면 되돌리지 못한다(None): 차단만 풀리고 다시 들어올 때 새로 받는다."""
+    with transaction.atomic():
+        locked = Note.objects.select_for_update().get(pk=ban.note_id)
+        ban.delete()
+        if NoteMember.objects.filter(note=locked, user_id=ban.user_id).exists():
+            return None
+        taken = list(NoteMember.objects.filter(note=locked).values_list("nickname", "color"))
+        if locked.member_limit is not None and len(taken) >= locked.member_limit:
+            return None
+        if any(n == ban.nickname for n, _ in taken):
+            return None
+        return NoteMember.objects.create(
+            note=locked,
+            user_id=ban.user_id,
+            nickname=ban.nickname,
+            color=ban.color or pick_color([c for _, c in taken]),
+        )
 
 
 # 머리말 알림의 판. 노트 행을 잠근 채 받으므로 판이 큰 알림이 더 나중에 읽은(더 새) 값이다(#222).

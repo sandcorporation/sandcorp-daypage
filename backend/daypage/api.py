@@ -188,6 +188,8 @@ MAX_MEMBER_LIMIT = 1000
 class CreateNoteIn(Schema):
     name: str | None = None
     memberLimit: int | None = None
+    # 새 페이지 시각(KST 0~23시, 봉인 시각). 없으면 0시
+    sealHour: int | None = None
 
 
 def clean_limit(limit: int | None) -> int | None:
@@ -198,6 +200,15 @@ def clean_limit(limit: int | None) -> int | None:
     if limit > MAX_MEMBER_LIMIT:
         raise ApiError(400, "invalid_limit", f"정원은 {MAX_MEMBER_LIMIT}명까지예요.")
     return limit
+
+
+def clean_seal_hour(hour: int | None) -> int:
+    """봉인 시각(KST 0~23시). 없으면 0시."""
+    if hour is None:
+        return 0
+    if not 0 <= hour <= 23:
+        raise ApiError(400, "bad_seal_hour", "봉인 시각은 0시부터 23시 사이예요.")
+    return hour
 
 
 def clean_name(name: str | None) -> str:
@@ -211,7 +222,10 @@ def clean_name(name: str | None) -> str:
 def create_note(request, body: CreateNoteIn):
     moderation.check_user(request.user)
     note = Note.objects.create(
-        name=clean_name(body.name), owner=request.user, member_limit=clean_limit(body.memberLimit)
+        name=clean_name(body.name),
+        owner=request.user,
+        member_limit=clean_limit(body.memberLimit),
+        seal_hour=clean_seal_hour(body.sealHour),
     )
     membership.join(note, request.user)
     return {"id": note.id, "url": share_url(note.id)}
@@ -307,9 +321,7 @@ def update_note(request, note_id: str, body: UpdateNoteIn):
             note.member_limit = limit
         rescheduled = None
         if body.sealHour is not None:
-            if not 0 <= body.sealHour <= 23:
-                raise ApiError(400, "bad_seal_hour", "봉인 시각은 0시부터 23시 사이예요.")
-            note.seal_hour = body.sealHour
+            note.seal_hour = clean_seal_hour(body.sealHour)
             rescheduled = pages.reschedule_open_page(note)
         note.save()
         if body.name is not None or "memberLimit" in body.model_fields_set:
@@ -548,6 +560,16 @@ def note_members(request, note_id: str):
     }
 
 
+@api.post("/notes/{note_id}/leave")
+def leave_note(request, note_id: str):
+    """참여자가 스스로 노트에서 나간다. 같은 링크로 다시 들어올 수 있다. 만든 사람은 나갈 수 없다(노트 지우기만)."""
+    note = member_note(request, note_id)
+    if note.owner_id == request.user.id:
+        raise ApiError(400, "owner_cannot_leave", "노트를 만든 사람은 나갈 수 없어요. 노트를 지우면 모두에게서 사라져요.")
+    membership.leave(note, NoteMember.objects.get(note=note, user=request.user))
+    return HttpResponse(status=204)
+
+
 @api.post("/notes/{note_id}/members/{member_id}/kick")
 def kick_member(request, note_id: str, member_id: int):
     """참여자를 내보낸다. 접속해 있으면 바로 끊고, 다시 허용할 때까지 들어오지 못한다."""
@@ -562,9 +584,10 @@ def kick_member(request, note_id: str, member_id: int):
 
 @api.delete("/notes/{note_id}/kicked/{ban_id}")
 def allow_again(request, note_id: str, ban_id: int):
-    """내보낸 사람을 다시 들어올 수 있게 한다(다시 들어오면 새 닉네임을 받는다)."""
+    """내보낸 사람을 다시 들어올 수 있게 한다. 내보내기 전의 닉네임·색으로 참여자에 되돌린다(정원이 찼거나 그 닉네임을
+    다른 참여자가 쓰면 차단만 풀고, 다시 들어올 때 새로 받는다)."""
     note = owned_note(request, note_id)
-    get_object_or_404(NoteBan, pk=ban_id, note=note).delete()
+    membership.readmit(get_object_or_404(NoteBan, pk=ban_id, note=note))
     # 참여 수는 그대로지만, 열어 둔 참여자 창이 「내보낸 사람」 목록을 다시 읽게 한다
     membership.announce_info(note.id)
     return HttpResponse(status=204)

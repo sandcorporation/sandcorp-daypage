@@ -14,6 +14,7 @@
 - 4403: 운영자가 정지한 사용자(moderation.py). 다시 접속하지 않는다.
 - 4410: 운영자가 닫은 노트. 다시 접속하지 않는다.
 - 4411: 노트를 만든 사람이 내보낸 참여자. 다시 접속하지 않는다.
+- 4412: 참여자가 스스로 노트에서 나갔다(다른 탭의 연결). 다시 접속하지 않는다. 같은 링크로 다시 들어올 수 있다.
 
 수용 인원이 차면 연결을 연 채 대기열에 세운다(admission.py). 대기자는 문서·커서 대신 메시지 101(queued)을
 받다가, 차례가 오면 같은 연결에서 평소 입장(방 참가, sync step1)이 이어진다.
@@ -54,6 +55,7 @@ CLOSE_TOO_SLOW = 1013
 CLOSE_SUSPENDED = 4403
 CLOSE_CLOSED = 4410
 CLOSE_KICKED = 4411
+CLOSE_LEFT = 4412
 
 # y-websocket 메시지 종류 0(sync)·1(awareness) 외의 Daypage 전용 메시지.
 # 텍스트 프레임은 y-websocket 클라이언트가 바이너리로 읽다 깨지므로 바이너리로 보낸다.
@@ -715,6 +717,11 @@ class PageConsumer(AsyncWebsocketConsumer):
     async def user_suspended(self, event) -> None:
         """운영자가 이 사용자를 정지했다."""
         await self.close(code=CLOSE_SUSPENDED)
+
+    async def member_left(self, event) -> None:
+        """이 사용자가 스스로 노트에서 나갔다(같은 사람의 다른 탭 연결도 닫는다, 다른 노트 연결은 그대로)."""
+        if event.get("note") == self.note_id:
+            await self.close(code=CLOSE_LEFT)
 
     async def member_kicked(self, event) -> None:
         """노트를 만든 사람이 이 사용자를 내보냈다(다른 노트 연결은 그대로)."""
