@@ -293,7 +293,8 @@ for (const size of LANDSCAPE) {
     test.use({ viewport: size.viewport, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
     for (const [dock, dockName] of [['left', '왼쪽'], ['top', '위']] as const) {
-      test(`#299 ${size.name} ${dockName} 도구 막대: 단추마다 막대를 밀어 닿을 수 있다`, async ({ page }) => {
+      // 같은 준비(크기·막대 자리)의 두 단언을 한 시험으로 묶었다(#437): 단추마다 닿을 수 있다 → 글꼴 목록이 막대에 잘리지 않고 눌린다
+      test(`#299 ${size.name} ${dockName} 도구 막대: 단추마다 막대를 밀어 닿을 수 있고, 글꼴 목록이 막대에 잘리지 않고 눌린다`, async ({ page }) => {
         await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
         await openNote(page)
         await page.screenshot({ path: `test-results/shots-299/toolbar-${dock}-${size.name}.png` })
@@ -313,11 +314,7 @@ for (const size of LANDSCAPE) {
             .map((b) => b.getAttribute('aria-label')),
         )
         expect(unreachable).toEqual([])
-      })
 
-      test(`#299 ${size.name} ${dockName} 도구 막대: 글꼴 목록이 막대에 잘리지 않고 눌린다`, async ({ page }) => {
-        await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
-        await openNote(page)
         await page.getByRole('button', { name: /^글씨/ }).first().tap()
         const font = page.getByRole('button', { name: /^글꼴:/ })
         await font.evaluate((b) => b.scrollIntoView({ block: 'nearest', inline: 'nearest' }))

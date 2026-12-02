@@ -201,10 +201,8 @@ async function withHeldSocket(page: Page) {
 // #312 끊긴 채 바꾼 서식이 봉인을 넘기면, 다시 연결된 길(옛 소켓이 살아 있어 100·106이 오든, 새 연결이 4409로 거절되든)과
 // 관계없이 매번 「지난 페이지에 들어가지 않은 것이 있어요」로 센다. 소켓은 열린 채 틀만 묶여 있다가 온라인이 되는 순간 풀려, 옛 연결의
 // 100·106과 online 사건의 새 연결(4409로 거절)이 경주한다(고치기 전에는 옛 연결을 바로 닫아 알림 없이 사라졌다).
-for (const size of [
-  { name: '1280', viewport: { width: 1280, height: 800 } },
-  { name: '390', viewport: { width: 390, height: 844 } },
-]) {
+// 폭은 이 흐름의 결과(알림 글)와 무관해(배치를 보는 단언이 없다) 1280 하나만 돈다(#437: 390 쪽 5판은 같은 단언의 되풀이였다).
+for (const size of [{ name: '1280', viewport: { width: 1280, height: 800 } }]) {
   test.describe(`#312 오프라인 서식 → 봉인 → 온라인 (${size.name})`, () => {
     test.use({ viewport: size.viewport })
     for (let round = 1; round <= 5; round++) {

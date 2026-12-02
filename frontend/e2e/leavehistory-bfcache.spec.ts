@@ -11,7 +11,8 @@ test.use({ channel: 'chromium', launchOptions: { ignoreDefaultArgs: ['--disable-
 const OTHER: Before = { kind: 'document', path: '/robots.txt' }
 type Marked = Window & { kept?: boolean; persisted?: boolean }
 
-for (const { width, use } of WIDTHS) {
+// bfcache 는 폰 브라우저에서 더 흔해 390 하나로 본다(1280 판은 같은 단언의 되풀이였다, #437).
+for (const { width, use } of WIDTHS.filter((w) => w.width === 390)) {
   test.describe(`${width}`, () => {
     test.use(use)
 

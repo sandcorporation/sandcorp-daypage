@@ -13,11 +13,12 @@ const CASES: [name: string, before: Before, leftTo: RegExp][] = [
   ['다른 문서', { kind: 'document', path: '/api/client-config' }, /\/api\/client-config$/],
 ]
 
+// 폭마다 다른 것은 입력 방식(터치·마우스)뿐이고 history 동작은 같아, 표 전체는 1280에서만 돈다(#437). 390은 앞 항목 「없음」 줄만 남겨 폰에서도 같은 결과임을 본다.
 for (const { width, use } of WIDTHS) {
   test.describe(`${width}`, () => {
     test.use(use)
 
-    for (const [name, before, leftTo] of CASES) {
+    for (const [name, before, leftTo] of width === 390 ? CASES.slice(0, 1) : CASES) {
       /** 끊긴 채 「떠나기」를 골라 도착한 뒤. 노트를 내린 다음이라 그 뒤의 이동을 위해 연결을 되살린다 */
       async function left(page: Page) {
         const browserDialogs: string[] = []
