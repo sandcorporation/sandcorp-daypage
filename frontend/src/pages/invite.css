@@ -52,17 +52,16 @@
   inset: 0;
   filter: blur(1.5px);
 }
-.invite-preview span {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 8px;
-  font-size: 12px;
-  color: var(--muted-2);
-}
 .invite-cta {
   margin-top: 24px;
   width: 100%;
+  /* 좁은 폰에서도 단추 글이 두 줄로 끊기지 않게 */
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .invite-cta {
+    font-size: 16px;
+  }
 }
 .invite-full {
   margin-top: 24px;

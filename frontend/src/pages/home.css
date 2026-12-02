@@ -139,8 +139,9 @@
 }
 .landing-sticker {
   position: absolute;
+  /* 위 오른쪽에 두면 「n명 함께 쓰는 중」을 가린다 */
   right: -6px;
-  top: -18px;
+  bottom: -18px;
   background: var(--yellow);
   font-size: 24px;
   padding: 6px 14px;
