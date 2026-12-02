@@ -2,6 +2,7 @@ import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
+import { useOnline } from '../useOnline'
 import './invite.css'
 
 const COPY = {
@@ -62,6 +63,12 @@ const COPY = {
     kicker: '앗!',
     title: '문제가 생겼어요',
     desc: '서버와 이야기하지 못했어요. 잠시 후 새로고침해 주세요.',
+  },
+  offline: {
+    kicker: '앗!',
+    title: '인터넷 연결이 끊겼어요',
+    desc: '연결이 돌아오면 바로 다시 불러와요.',
+    action: '다시 시도',
   },
 } as const
 
@@ -136,8 +143,10 @@ export function MessageCard({
   useEffect(() => {
     if (role === 'alert') titleRef.current?.focus()
   }, [role])
+  // 오프라인이면 손글씨·본문 웹폰트가 조각으로만 받아져 글꼴이 섞인다(#420-2). 한 시스템 글꼴로 그린다
+  const online = useOnline()
   return (
-    <div className="grid-bg invite">
+    <div className={online ? 'grid-bg invite' : 'grid-bg invite font-system'}>
       <header className="invite-header">
         <Brand />
       </header>

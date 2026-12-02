@@ -21,7 +21,7 @@ export function useMe() {
   const [error, setError] = useState<unknown>(null)
 
   const reload = useCallback(() => {
-    api<Me>('/api/me')
+    return api<Me>('/api/me')
       .then((m) => {
         setMe(m)
         setError(null)
@@ -29,7 +29,7 @@ export function useMe() {
       .catch(setError)
   }, [])
 
-  useEffect(reload, [reload])
+  useEffect(() => void reload(), [reload])
 
   return { me, error, reload }
 }

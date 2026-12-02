@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { ARRIVE_AT_TITLE } from '../components/useFocusOnArrival'
@@ -36,6 +36,41 @@ test('/api/me가 500이면 문제가 생겼어요 화면을 보여준다', async
   mockMeStatus(500)
   renderHome()
   expect(await screen.findByRole('heading', { name: '문제가 생겼어요' })).toBeInTheDocument()
+})
+
+describe('오프라인으로 첫 화면을 열면(#420-4)', () => {
+  const setOnLine = (v: boolean) => vi.spyOn(window.navigator, 'onLine', 'get').mockReturnValue(v)
+  afterEach(() => vi.restoreAllMocks())
+
+  test('서버 오류가 아니라 인터넷 연결이 끊겼다고 알리고, 다시 연결되면 저절로 홈이 그려진다', async () => {
+    setOnLine(false)
+    let up = false
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (!up) throw new TypeError('Failed to fetch')
+        return new Response(JSON.stringify({ authenticated: true, notes: [] }), { headers: { 'Content-Type': 'application/json' } })
+      }),
+    )
+    renderHome()
+    expect(await screen.findByRole('heading', { name: '인터넷 연결이 끊겼어요' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '다시 시도' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '문제가 생겼어요' })).not.toBeInTheDocument()
+    // 글꼴은 한 시스템 글꼴로 그린다(#420-2)
+    expect(document.querySelector('.font-system')).not.toBeNull()
+    up = true
+    setOnLine(true)
+    act(() => void window.dispatchEvent(new Event('online')))
+    expect(await screen.findByRole('heading', { name: '새 노트 만들기' })).toBeInTheDocument()
+  })
+
+  test('다시 시도를 눌러도 아직 끊겨 있으면 같은 화면에 남는다', async () => {
+    setOnLine(false)
+    vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+    renderHome()
+    await userEvent.click(await screen.findByRole('button', { name: '다시 시도' }))
+    expect(await screen.findByRole('heading', { name: '인터넷 연결이 끊겼어요' })).toBeInTheDocument()
+  })
 })
 
 test('/api/me가 401이면 공개 첫 화면을 보여준다', async () => {

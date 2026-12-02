@@ -1,5 +1,5 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { logout, useMe, type MyNote, type Suspension } from '../auth/me'
@@ -9,6 +9,7 @@ import { MemberLimitPicker } from '../components/MemberLimitPicker'
 import { useToast } from '../components/Toast'
 import { ARRIVE_AT_TITLE, noteDeletedNotice, useFocusOnArrival, type ArrivalState } from '../components/useFocusOnArrival'
 import { eulReul } from '../josa'
+import { useOnline } from '../useOnline'
 import { ErrorScreen, LoadingScreen } from './ErrorScreen'
 import './home.css'
 
@@ -16,8 +17,23 @@ const SEAL_HOURS = Array.from({ length: 24 }, (_, h) => h)
 
 export function HomePage() {
   const { me, error, reload } = useMe()
+  const online = useOnline()
+  const [retrying, setRetrying] = useState(false)
+  const retry = useCallback(() => {
+    setRetrying(true)
+    void reload().finally(() => setRetrying(false))
+  }, [reload])
+  // 못 불러온 채 연결이 돌아오면 저절로 다시 불러온다(#420-4)
+  useEffect(() => {
+    if (!error) return
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [error, retry])
   if (error instanceof ApiError && error.status === 401) return <Landing />
-  if (!me) return error ? <ErrorScreen kind="server" /> : <LoadingScreen />
+  if (!me) {
+    if (retrying || !error) return <LoadingScreen />
+    return online ? <ErrorScreen kind="server" /> : <ErrorScreen kind="offline" onAction={retry} />
+  }
   return me.authenticated ? (
     <MyNotes notes={me.notes} onChanged={reload} suspension={me.suspension ?? null} />
   ) : (

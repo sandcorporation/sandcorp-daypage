@@ -93,6 +93,7 @@ import { useNewVersion } from "./useNewVersion";
 import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
 import { dropLeaveGuard, useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
+import { useOnline } from "../useOnline";
 import { useRolledNotice, type LeftPage } from "./useRolledNotice";
 import type { NoteDetail } from "./types";
 import "./note.css";
@@ -663,6 +664,7 @@ export function NotePage({ initial }: Props) {
     blocked: fatal !== null || queuePosition !== null,
   });
   useLeaveWarning(unsent > 0);
+  const online = useOnline();
   const leaveGuard = useInAppLeaveGuard(unsent > 0);
   // ‘다시 연결’ 단추는 화면과 함께 사라지므로 노트로 돌아오면 제목에 초점을 둔다
   const rejoined = useRef(false);
@@ -1351,7 +1353,7 @@ export function NotePage({ initial }: Props) {
           busyLabel="나가는 중…"
           onConfirm={leaveNote}
           onCancel={() => setConfirmLeave(false)}
-          systemFont={unsent > 0}
+          systemFont={unsent > 0 || !online}
         >
           <p>
             {unsent > 0 ? "보낸 것은" : "내가 그린 것은"} 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
@@ -1373,9 +1375,9 @@ export function NotePage({ initial }: Props) {
           onCancel={leaveGuard.stay}
           systemFont
         >
-          <p>보낸 것은 노트에 남아요. 연결이 끊긴 동안 쓴 것이에요.</p>
+          <p>보낸 것은 노트에 그대로 남아요.</p>
           {unsent > 0 ? (
-            <p className="dialog-warn">보내지 못한 {unsent}개는 떠나면 사라져요</p>
+            <p className="dialog-warn">연결이 끊긴 동안 쓴 {unsent}개는 아직 못 보내서 떠나면 사라져요</p>
           ) : (
             <p>그사이 모두 보냈어요.</p>
           )}

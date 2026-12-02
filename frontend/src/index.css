@@ -234,7 +234,11 @@ button {
   padding: 24px;
 }
 .dialog-system,
-.dialog-system button {
+.dialog-system button,
+.font-system,
+.font-system .hand,
+.font-system button,
+.font-system a {
   font-family: var(--sans-system);
 }
 .dialog h2 {
