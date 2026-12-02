@@ -1876,13 +1876,13 @@
     padding: 0 5px;
     white-space: nowrap;
   }
-  /* 360·390 폭에서도 단추 줄이 한 줄에 든다(#420-7): 단추 사이 간격은 단추 자신의 여백이 맡고, 360 에서는 알약도 조금 좁힌다 */
+  /* 360·390 폭에서도 단추 줄이 한 줄에 든다(#420-7): 단추 사이 간격은 단추 자신의 여백이 맡고, 알약도 조금 좁힌다 */
   @media (max-width: 400px) {
     .note-header-right {
       gap: 0;
     }
   }
-  @media (max-width: 380px) {
+  @media (max-width: 400px) {
     .note-header .member-badge {
       font-size: 11px;
       padding: 0 3px;

@@ -26,8 +26,8 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
   const isNarrow = useMediaQuery('(max-width: 1023px)') || isPhone
   // 1280~1439에서 얼굴 여섯이 자리를 넓게 잡으면 닉네임·노트 이름 길이에 따라 머리말이 두 줄로 불어난다(#192): 얼굴은 셋까지
   const isMedium = useMediaQuery('(max-width: 1439px)')
-  // 360·390 폭에서는 얼굴 하나와 「+n」(#420-7): 둘이면 단추 줄이 한 줄에 들지 않는다
-  const isTiny = useMediaQuery('(max-width: 400px)')
+  // 360 폭에서는 얼굴 하나와 「+n」(#420-7): 둘이면 단추 줄이 한 줄에 들지 않는다. 390 은 앞의 둘(spec S38a)
+  const isTiny = useMediaQuery('(max-width: 380px)')
   const faces = isTiny ? 1 : isNarrow ? 2 : isMedium ? 3 : 6
   const me = (
     <span className="me-label">

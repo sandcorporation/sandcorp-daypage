@@ -62,10 +62,9 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 test.each([
-  // 390 폭 폰은 얼굴 하나와 「+N」: 둘이면 단추 줄이 한 줄에 들지 않는다(#420-7)
-  { phone: true, others: 1, faces: 1, more: '+1' },
-  { phone: true, others: 2, faces: 1, more: '+2' },
-  { phone: true, others: 8, faces: 1, more: '+8' },
+  { phone: true, others: 1, faces: 2, more: null },
+  { phone: true, others: 2, faces: 2, more: '+1' },
+  { phone: true, others: 8, faces: 2, more: '+7' },
   { phone: false, others: 5, faces: 6, more: null },
   { phone: false, others: 8, faces: 6, more: '+3' },
 ])('지금 접속: 폰=$phone, 나 말고 $others → 얼굴 $faces, 나머지 $more', ({ phone, others, faces, more }) => {
@@ -75,12 +74,18 @@ test.each([
   else expect(group.querySelector('.avatar-more')).toBeNull()
 })
 
+test('360 폭 폰은 얼굴 하나와 「+N」이다: 둘이면 단추 줄이 한 줄에 들지 않는다(#420-7)', () => {
+  const group = setup(3, 360)
+  expect(group.querySelectorAll('.avatar:not(.avatar-more)')).toHaveLength(1)
+  expect(within(group).getByText('+3')).toHaveClass('avatar-more')
+})
+
 test('#246 얼굴 묶음은 +N 유무와 상관없이 목록 단추 하나이고, 얼굴의 툴팁은 닉네임(자기는 「(나)」)이다', () => {
   const group = setup(3, true)
-  expect([...group.querySelectorAll('.avatar:not(.avatar-more)')].map((el) => el.getAttribute('title'))).toEqual(['말랑한 고양이(나)'])
+  expect([...group.querySelectorAll('.avatar:not(.avatar-more)')].map((el) => el.getAttribute('title'))).toEqual(['말랑한 고양이(나)', '졸린 수달0'])
   const button = within(group).getByRole('button', { name: '지금 접속 4명 — 목록 보기' })
   expect(within(group).getAllByRole('button')).toEqual([button])
-  expect(button).toHaveTextContent('+3')
+  expect(button).toHaveTextContent('+2')
   expect(button).toHaveAttribute('aria-haspopup', 'dialog')
   expect(button).toHaveAttribute('aria-expanded', 'false')
 })
