@@ -282,14 +282,17 @@ describe('작은 화면 아래 알약(#395)', () => {
     expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
   })
 
-  test('화면 고정 중에는 핀치가 막히므로 배율 줄을 보이고, 풀면 숨긴다(#425)', async () => {
+  test('화면 고정 중에는 핀치가 막히므로 「돌리기·배율」이 배율까지 펼치고, 풀면 숨긴다(#425·#428)', async () => {
     renderNote()
     const area = document.querySelector<HTMLElement>('.bottom-area')!
     const lock = within(area).getByRole('button', { name: /^화면 고정/ })
     await userEvent.click(lock)
+    expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
+    await userEvent.click(within(area).getByRole('button', { name: '돌리기·배율' }))
     expect(within(area).getByRole('group', { name: '확대·축소' })).toBeInTheDocument()
     await userEvent.click(lock)
     expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
+    expect(within(area).getByRole('button', { name: '돌리기' })).toBeInTheDocument()
   })
 
   test('연결 점을 누르면 상태 문구를 알림으로 보이고, 바뀐 상태는 읽어 준다', async () => {

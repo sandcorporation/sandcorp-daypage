@@ -3032,7 +3032,7 @@
 /* 작은 화면: 연결 점·새 소식·건의 | 손가락·고정·더해 고르기·돌리기를 왼쪽 아래 알약 하나로(#395).
    알약 48px = 버튼 40px + 위아래 4px. 테두리는 높이를 늘리지 않게 그림자 고리로 그린다.
    두 칸(.status-corner·.view-dock)은 상자 그대로 알약 안에 나란히 서고(바닥 높이를 재는 쪽이 칸의 사각형을 쓴다),
-   안쪽 4px은 칸이 가진다. 배율 줄은 화면 고정 중에만 있다(#425). */
+   안쪽 4px은 칸이 가진다. 배율 조작은 화면 고정 중에만 「돌리기」가 함께 펼친다(#425·#428). */
 .dock-sep,
 .rotate-toggle {
   display: none;
@@ -3115,18 +3115,11 @@
   .bottom-area :is(.pill-alert, .pill-slow) .pill-short {
     max-width: 7.2em;
   }
-  .bottom-area .zoom-control {
-    gap: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  /* 말이 길거나 배율 줄이 더해져 보기 칸이 둘째 줄로 내려가면 줄 맨 앞에 구분선이 홀로 남지 않게 한다 */
-  .bottom-area:has(.pill-alert, .pill-slow, .zoom-control) .dock-sep {
+  /* 말이 길어 보기 칸이 둘째 줄로 내려가면 줄 맨 앞에 구분선이 홀로 남지 않게 한다 */
+  .bottom-area:has(.pill-alert, .pill-slow) .dock-sep {
     display: none;
   }
-  .bottom-area:has(.pill-alert, .pill-slow, .zoom-control) .status-corner ~ .view-dock {
+  .bottom-area:has(.pill-alert, .pill-slow) .status-corner ~ .view-dock {
     padding-left: 12px;
   }
   /* 새 버전 알림은 점으로 줄이지 않고 눈에 띄게 둔다 */
@@ -3161,12 +3154,35 @@
     cursor: pointer;
   }
   /* 펼친 돌리기 알약: 알약 위, 오른쪽 끝을 큰 알약에 맞춘다. 화면 왼쪽 밖으로 나가면 RotateControl이 민다 */
-  .rotate-dock .rotate-control {
+  /* 배율을 함께 펼치는 동안에는 지금 배율을 아이콘 아래에 보인다 */
+  .bottom-area .rotate-toggle:has(.rotate-percent) {
+    grid-auto-rows: min-content;
+    align-content: center;
+  }
+  .rotate-percent {
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+  }
+  /* 펼친 동안에는 아래 알림(.toast, z-index 100)이 버튼을 가리지 않게 막대를 위로 올린다 */
+  .bottom-area:has(.rotate-popup) {
+    z-index: 101;
+  }
+  .rotate-popup {
     position: absolute;
     right: -4px;
     bottom: calc(100% + 12px);
     transform: translateX(var(--rotate-shift, 0px));
     z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    width: max-content;
+  }
+  .rotate-popup :is(.rotate-control, .zoom-control) {
+    padding: 4px;
+    background: var(--white);
     border: 0;
     box-shadow:
       0 0 0 1px var(--line-soft),

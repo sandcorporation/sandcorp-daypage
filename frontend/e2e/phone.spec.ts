@@ -83,12 +83,13 @@ for (const width of [375, 390, 412]) {
   })
 }
 
-test('#425 360 화면 고정 중에는 배율 줄로 확대하고, 아래 단추가 모두 화면 안에서 눌린다', async ({ page }) => {
+test('#425·#428 360 화면 고정 중에는 「돌리기·배율」로 펼쳐 확대하고, 아래 단추가 모두 화면 안에서 눌린다', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 })
   await openNote(page)
   const zoom = page.getByRole('group', { name: '확대·축소' })
-  await expect(zoom).toHaveCount(0)
   await page.getByRole('button', { name: /^화면 고정/ }).tap()
+  await expect(zoom).toHaveCount(0)
+  await page.getByRole('button', { name: '돌리기·배율' }).tap()
   const fit = zoom.getByRole('button', { name: '화면에 맞추기' })
   const before = parseInt(await fit.innerText(), 10)
   await zoom.getByRole('button', { name: '확대' }).tap()
@@ -96,3 +97,17 @@ test('#425 360 화면 고정 중에는 배율 줄로 확대하고, 아래 단추
   const blocked = await blockedAll(page.locator('.status-corner button:visible, .view-dock button:visible'))
   expect(blocked.filter((b) => b.reason)).toEqual([])
 })
+
+for (const width of [360, 390]) {
+  for (const locked of [false, true]) {
+    test(`#428 ${width} 화면 고정 ${locked ? '켬' : '끔'} + 오프라인: 아래 막대는 한 줄이다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 780 })
+      await openNote(page)
+      if (locked) await page.getByRole('button', { name: /^화면 고정/ }).tap()
+      await page.context().setOffline(true)
+      await expect(page.getByRole('button', { name: /^오프라인/ })).toBeVisible()
+      // 알약 한 줄은 버튼 40px + 위아래 4px
+      expect((await page.locator('.bottom-area').boundingBox())!.height).toBe(48)
+    })
+  }
+}

@@ -1339,10 +1339,11 @@ export function NotePage({ initial }: Props) {
             onRotate={rotate}
             onMirror={flip}
             onReset={resetView}
+            // 작은 화면은 배율 줄을 두지 않는다. 핀치·단축키 확대는 그대로다(#395).
+            // 화면 고정 중에는 핀치도 막히므로 그때만 「돌리기」와 함께 펼친다(#425·#428)
+            zoom={phone && viewLock ? { percent: Math.round(scale * 100), control: <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} /> } : undefined}
           />
-          {/* 작은 화면은 배율 줄을 두지 않는다. 핀치·단축키 확대는 그대로다(#395).
-              화면 고정 중에는 핀치도 막히므로 그때만 둔다(#425) */}
-          {(!phone || viewLock) && <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />}
+          {!phone && <ZoomControl scale={scale} zoom={zoom} onZoom={chooseZoom} />}
           {viewNews}
           {peerNews}
         </div>
