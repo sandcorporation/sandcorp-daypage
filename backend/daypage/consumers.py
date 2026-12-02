@@ -202,7 +202,8 @@ class PageConsumer(AsyncWebsocketConsumer):
         self.note_id = kwargs["note_id"]
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            return await self.close(code=CLOSE_UNAUTHORIZED)
+            # 거절 판정은 member_state.connection_code 한 곳을 지난다(로그인이 없으면 4401)
+            return await self.close(code=member_state.connection_code(authenticated=False, is_member=False, is_banned=False))
         key = kwargs["key"]
         try:
             pages.parse_key(key)
