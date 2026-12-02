@@ -768,6 +768,32 @@
   font-weight: 600;
   color: #b91c1c;
 }
+/* 새 페이지 시각 고르기: 라벨은 member-help 크기, 선택 칸은 정원 선택 칸(.field select)과 같은 모양 */
+.member-limit-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.member-limit-row select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--line);
+  background: var(--white);
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+}
+.member-limit-row select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .member-save {
   width: 100%;
   margin-top: 12px;
