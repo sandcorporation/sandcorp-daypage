@@ -1,11 +1,22 @@
 import { expect, test } from '@playwright/test'
 import { openNote } from './helpers'
 
-// #192 1280 마우스: 닉네임이 길어도 머리말이 한 줄 높이를 지킨다(얼굴 자리를 셋까지만 잡는다). 닉네임은 칸마다 무작위다.
+// 서버가 주는 닉네임 중 가장 긴 꼴(가장 긴 형용사 + 가장 긴 이름씨 + 번호, backend/daypage/nicknames.py)
+const LONG_NICKNAME = '보송보송한 고슴도치 12'
+
+// #192 1280 마우스: 닉네임이 길어도 머리말이 한 줄 높이를 지킨다(얼굴 자리를 셋까지만 잡는다). 닉네임은 서버가 무작위로
+// 주므로 노트를 읽는 응답의 닉네임을 가장 긴 쪽으로 고정해 심는다.
 test.use({ viewport: { width: 1280, height: 800 } })
 
 test('#192 1280: 머리말이 닉네임 길이와 상관없이 한 줄 높이다', async ({ page }) => {
+  await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    const res = await route.fetch()
+    const body = (await res.json()) as { me: { nickname: string } }
+    await route.fulfill({ response: res, json: { ...body, me: { ...body.me, nickname: LONG_NICKNAME } } })
+  })
   await openNote(page)
+  await expect(page.getByText(LONG_NICKNAME).first()).toBeAttached()
   const head = await page.evaluate(() => ({
     header: document.querySelector('.note-header')!.getBoundingClientRect().height,
     sub: document.querySelector('.note-sub')!.getBoundingClientRect().height,
