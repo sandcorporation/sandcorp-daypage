@@ -1,4 +1,5 @@
 import { focusSpot } from '../components/focusSpot'
+import { useAnnouncer } from '../components/useAnnouncer'
 import {
   Fragment,
   useEffect,
@@ -188,6 +189,9 @@ export function PhotoControls({ doc, scale, origin, onPreview, hidden, onRemoved
 function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, inStep }: ControlsProps & { name: string; photo: Photo }) {
   /** 지금 초점이 있는 손잡이에서 화살표로 만든 되돌리기 단계 */
   const step = useRef<UndoStep>(null)
+  const { node: announced, announce } = useAnnouncer()
+  /** 화살표를 놓을 때 한 번 읽어 줄 결과(누르고 있는 동안은 읽지 않는다, #434-22) */
+  const nudged = useRef<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<PhotoDrag | null>(null)
   const start = useRef<{
@@ -295,12 +299,20 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
     e.preventDefault()
     e.stopPropagation()
     const { x, y, width, height } = next
+    nudged.current = kind === 'move' ? `${name} 위치 ${x},${y}` : `${name} 크기 ${Math.round((width / PAGE_WIDTH) * 100)}%`
     if (x === photo.x && y === photo.y && width === photo.width && height === photo.height) return
     step.current = inStep(step.current, () => updatePhoto(doc, photo.id, { x, y, width, height }, origin))
   }
 
   function endStep() {
     step.current = null
+    nudged.current = null
+  }
+
+  function sayNudged(e: ReactKeyboardEvent<HTMLElement>) {
+    if (!ARROWS[e.key] || nudged.current === null) return
+    announce(nudged.current)
+    nudged.current = null
   }
 
   return (
@@ -318,6 +330,7 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         aria-label={`${name} 옮기기`}
         title="끌어서 옮기기 · 화살표 키로 한 걸음(Shift는 크게)"
         onKeyDown={(e) => nudge('move', e)}
+        onKeyUp={sayNudged}
         onBlur={endStep}
         onPointerDown={(e) => begin('move', e)}
         onPointerMove={move}
@@ -354,12 +367,14 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         aria-label={`${name} 크기 조절`}
         title="끌어서 크기 조절 · 화살표 키로 한 걸음(Shift는 크게)"
         onKeyDown={(e) => nudge('resize', e)}
+        onKeyUp={sayNudged}
         onBlur={endStep}
         onPointerDown={(e) => begin('resize', e)}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={cancel}
       />
+      {announced}
     </div>
   )
 }

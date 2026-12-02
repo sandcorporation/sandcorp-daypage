@@ -118,6 +118,20 @@ test('화살표 바로 뒤의 다른 작업은 따로 되돌린다', () => {
   expect(at('a')).toMatchObject({ x: 108 })
 })
 
+test('화살표를 놓을 때 한 번 옮긴 위치와 바뀐 크기를 알린다(#434-22)', () => {
+  const { press } = setup(photo('a', 1))
+  const release = (name: string, key: string) => fireEvent.keyUp(screen.getByRole('button', { name }), { key })
+  const said = screen.getByRole('status')
+  press('사진 1 옮기기', 'ArrowRight')
+  press('사진 1 옮기기', 'ArrowRight', { repeat: true })
+  expect(said.textContent).toBe('')
+  release('사진 1 옮기기', 'ArrowRight')
+  expect(said).toHaveTextContent('사진 1 위치 116,100')
+  press('사진 1 크기 조절', 'ArrowRight')
+  release('사진 1 크기 조절', 'ArrowRight')
+  expect(said).toHaveTextContent(`사진 1 크기 ${Math.round((308 / PAGE_WIDTH) * 100)}%`)
+})
+
 describe('받지 못한 사진', () => {
   test('원본을 못 받으면 깨진 그림 대신 숨기고, 받으면 다시 보인다', () => {
     const doc = new Y.Doc()
