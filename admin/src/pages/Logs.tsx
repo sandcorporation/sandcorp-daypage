@@ -43,7 +43,11 @@ export function Logs() {
               <td>{r.staffId === null ? '—' : `#${r.staffId}`}</td>
               <td>{ACTION[r.action] ?? r.action}</td>
               <td className="wrap">
-                {r.noteId && <a href={`#notes/${r.noteId}`}>{r.noteName ?? r.noteId}</a>}
+                {r.noteId && (
+                  <a href={`#notes/${r.noteId}`} className="clamp" title={r.noteName ?? r.noteId}>
+                    {r.noteName ?? r.noteId}
+                  </a>
+                )}
                 {r.targetUserId !== null && <a href={`#users/${r.targetUserId}`}>사용자 #{r.targetUserId}</a>}
               </td>
               <td className="wrap">{r.detail || '—'}</td>
