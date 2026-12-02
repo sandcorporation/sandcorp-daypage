@@ -116,9 +116,12 @@
   color: var(--muted-2);
 }
 .countdown {
-  color: var(--orange-deep);
+  color: var(--muted);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.countdown.is-soon {
+  color: var(--orange-deep);
 }
 .note-header-right {
   /* 둘째 줄로 내려가도 오른쪽에 붙인다(머리말 팝오버는 버튼의 오른쪽 끝에서 왼쪽으로 열린다) */

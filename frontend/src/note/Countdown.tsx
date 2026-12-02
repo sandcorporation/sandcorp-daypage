@@ -8,6 +8,9 @@ type Props = {
   clockOffset: number
 }
 
+/** 이만큼(ms) 안으로 남으면 눈에 띄는 색으로 알린다. 그 전에는 늘 빨갛지 않게 차분한 색 */
+export const SOON_MS = 60 * 60 * 1000
+
 export function Countdown({ until, clockOffset }: Props) {
   const [now, setNow] = useState(() => Date.now() + clockOffset)
 
@@ -16,5 +19,6 @@ export function Countdown({ until, clockOffset }: Props) {
     return () => window.clearInterval(timer)
   }, [clockOffset])
 
-  return <span className="countdown">새 페이지까지 {formatCountdown(millisUntil(until, now))}</span>
+  const left = millisUntil(until, now)
+  return <span className={left < SOON_MS ? 'countdown is-soon' : 'countdown'}>새 페이지까지 {formatCountdown(left)}</span>
 }
