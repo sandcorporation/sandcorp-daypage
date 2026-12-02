@@ -233,7 +233,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
               <button
                 type="button"
                 className="member-kick"
-                aria-label={`${k.nickname}${k.memo && `(${k.memo})`} 다시 허용`}
+                aria-label={`${k.nickname}${k.memo ? `(${k.memo})` : ''} 다시 허용`}
                 data-focus-key={`allow:${k.id}`}
                 disabled={busy}
                 onClick={() =>
