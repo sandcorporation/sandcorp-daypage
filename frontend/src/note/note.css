@@ -3341,7 +3341,10 @@
     display: inline-flex;
     gap: 4px;
     width: auto;
-    padding: 0 6px 0 8px;
+    /* 「오프라인」↔「다시 연결 중…」이 바뀌어도 폭이 흔들리지 않는다(#443) */
+    min-width: 96px;
+    justify-content: center;
+    padding: 0 4px 0 6px;
     font-size: 11px;
     font-weight: 700;
     line-height: 1.25;
@@ -3357,7 +3360,7 @@
     display: none;
   }
   .bottom-area:has(.pill-alert, .pill-slow) .status-corner ~ .view-dock {
-    padding-left: 12px;
+    padding-left: 8px;
   }
   /* 새 버전 알림은 점으로 줄이지 않고 눈에 띄게 둔다 */
   .bottom-area .connection-pill.new-version {

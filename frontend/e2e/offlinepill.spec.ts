@@ -63,3 +63,29 @@ test('#442 390 집중 모드에서는 끊긴 동안만 연결 알약이 남는�
   await page.context().setOffline(false)
   await expect(pill).toHaveCount(0)
 })
+
+// #443-16 소켓만 끊겨 다시 붙는 동안: 말이 「다시 연결 중…」 그대로이고 알약 폭이 흔들리지 않으며 한 줄이다
+for (const width of [360, 390]) {
+  test(`#443-16 ${width} 다시 붙는 동안 알약 말과 폭이 그대로고 아래 막대는 한 줄이다`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 })
+    let down = false
+    const sockets: { close: () => Promise<void> }[] = []
+    await page.routeWebSocket(/\/ws\/notes\//, (socket) => {
+      if (down) return void socket.close()
+      socket.connectToServer()
+      sockets.push(socket)
+    })
+    await openNote(page)
+    const pill = page.locator('.connection-pill')
+    await expect(pill).toContainText('실시간 연결됨 · 자동 저장')
+    down = true
+    await Promise.all(sockets.map((s) => s.close()))
+    await expect(pill.locator('.pill-short')).toHaveText('다시 연결 중…')
+    const first = (await pill.boundingBox())!.width
+    expect((await page.locator('.bottom-area').boundingBox())!.height).toBeLessThanOrEqual(52)
+    // offline 사건이 와도 폭은 같다
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+    await expect(pill.locator('.pill-short')).toContainText('오프라인')
+    expect((await pill.boundingBox())!.width).toBe(first)
+  })
+}

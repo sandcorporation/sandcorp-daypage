@@ -860,6 +860,19 @@ describe('새 페이지 알림', () => {
       p.emit('status', [{ status: 'disconnected' }])
     })
 
+  // #443-16 한 번 연결됐던 뒤에는 새로 붙는 연결도 「연결 중」(3초 점)으로 돌아가지 않는다
+  test('새 연결을 만들어 다시 붙는 동안에도 「다시 연결하는 중」이 그대로다', async () => {
+    renderNote()
+    connect()
+    const before = latest()
+    drop(1006)
+    await act(async () => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(latest()).not.toBe(before))
+    expect(pill()).toBe(DOWN)
+    act(() => latest().emit('status', [{ status: 'connecting' }]))
+    expect(pill()).toBe(DOWN)
+  })
+
   test('page_rolled로 장이 바뀌면 live 영역에는 새 페이지 알림 하나만 나간다(#212)', async () => {
     vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? { ...NEXT, sealHour: 2 } : {}))
     renderNote()

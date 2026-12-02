@@ -149,6 +149,8 @@ export function useRealtime({
   /** 맞춰진 연결이 있었고 그 뒤로 진짜 끊김이 없었다. 이럴 때만 교체를 조용히 넘긴다. */
   const healthy = useRef(false)
   const connectedKey = useRef(pageKey)
+  /** 한 번 연결됐던 장. 같은 장에 새로 붙는 연결(provider)이 「처음 연결 중」으로 돌아가지 않게 한다(#443) */
+  const connectedPage = useRef<string | null>(null)
   // 장이 바뀌는 render에서 놓지 않은 끌기를 걷는다: effect 때는 앞 장의 손잡이가 이미 사라진 뒤다(#280)
   const shownKey = useRef(pageKey)
   const dropped = useRef(0)
@@ -207,7 +209,8 @@ export function useRealtime({
   useEffect(() => {
     // 같은 브라우저의 다른 탭과 직접 주고받지 않고 항상 서버를 거친다(서버가 봉인·권한을 판단).
     const p = new WebsocketProvider(wsBaseUrl(noteId), pageKey, doc, { disableBc: true, maxBackoffTime: 5000 })
-    let everConnected = false
+    const here = `${noteId}/${pageKey}`
+    const again = () => connectedPage.current === here
     const book = ledger.current
     book.live = false
     const tell = (event: CarryEvent) => {
@@ -299,16 +302,16 @@ export function useRealtime({
     setProvider(p)
     setSynced(false)
     setQueuePosition(null)
-    setStatus(generation > 0 ? 'reconnecting' : 'connecting')
+    setStatus(generation > 0 || again() ? 'reconnecting' : 'connecting')
 
     const onStatus = ({ status: s }: { status: 'connected' | 'disconnected' | 'connecting' }) => {
       if (s === 'connected') {
-        everConnected = true
+        connectedPage.current = here
         setStatus('connected')
       } else if (s === 'connecting') {
         syncedHere = false
         book.live = false
-        setStatus(everConnected ? 'reconnecting' : 'connecting')
+        setStatus(again() ? 'reconnecting' : 'connecting')
       } else {
         syncedHere = false
         book.live = false
