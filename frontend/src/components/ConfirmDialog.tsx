@@ -13,6 +13,11 @@ type Props = {
   onCancel: () => void
   /** 닫을 때 창을 연 단추가 사라졌으면 대신 초점을 둘 자리 */
   fallbackFocus?: () => HTMLElement | null
+  /**
+   * 끊긴 채 뜨는 창용: 시스템 글꼴로 그린다. 웹폰트는 한글을 조각으로 나눠 받아서, 오프라인에서는 아직 받지 못한
+   * 조각의 글자만 대체 글꼴로 나와 한 문장에 글꼴이 섞인다.
+   */
+  systemFont?: boolean
 }
 
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
@@ -21,7 +26,7 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * 되돌릴 수 없는 일을 하기 전에 묻는 창. 실수로 누르지 않도록 처음 포커스는 취소에 둔다.
  * 열려 있는 동안 Tab은 창 안에서 돌고, 닫히면 초점을 창을 연 단추로 돌려준다.
  */
-export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '취소', busy = false, busyLabel = '지우는 중…', onConfirm, onCancel, fallbackFocus }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '취소', busy = false, busyLabel = '지우는 중…', onConfirm, onCancel, fallbackFocus, systemFont = false }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // 부르는 쪽이 그릴 때마다 새 함수를 넘겨도 초점 효과는 열릴 때와 닫힐 때만 돈다.
@@ -74,7 +79,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '�
         onCancel()
       }}
     >
-      <div ref={dialogRef} className="dialog card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" tabIndex={-1}>
+      <div ref={dialogRef} className={systemFont ? 'dialog card dialog-system' : 'dialog card'} role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" tabIndex={-1}>
         <h2 id="confirm-title">{title}</h2>
         <div className="dialog-body">{children}</div>
         <div className="dialog-actions">

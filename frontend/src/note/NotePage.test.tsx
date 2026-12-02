@@ -1371,6 +1371,7 @@ describe('떠나기 전 확인', () => {
     draw()
     await userEvent.click(history())
     const dialog = screen.getByRole('alertdialog', { name: '아직 보내지 못한 변경이 있어요' })
+    expect(dialog).toHaveTextContent('보내지 못한 1개는 떠나면 사라져요')
     expect(screen.getByRole('button', { name: '머무르기' })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(dialog).not.toBeInTheDocument()
@@ -1399,7 +1400,11 @@ describe('떠나기 전 확인', () => {
     offline()
     draw()
     await openLeave()
-    expect(screen.getByRole('alert')).toHaveTextContent('아직 보내지 못한 변경이 사라져요')
+    expect(screen.getByRole('alert')).toHaveTextContent('보내지 못한 1개는 사라져요')
+    // 보낸 것은 남는다고 따로 말해 사라진다는 줄과 부딪치지 않게 한다(#415-8)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('보낸 것은 노트에 그대로 남아요')
+    // 끊긴 채 뜨는 창은 조각으로 받는 웹폰트 대신 시스템 글꼴로 그린다(#415-7)
+    expect(screen.getByRole('alertdialog')).toHaveClass('dialog-system')
   })
 
   test('보낸 것만 있으면 나가기 창에 사라진다는 경고를 보이지 않는다(#407)', async () => {
@@ -1408,7 +1413,8 @@ describe('떠나기 전 확인', () => {
     drawAndConfirm()
     await openLeave()
     expect(screen.getByRole('alertdialog')).toBeInTheDocument()
-    expect(screen.queryByText('아직 보내지 못한 변경이 사라져요')).not.toBeInTheDocument()
+    expect(screen.queryByText(/보내지 못한 \d+개는 사라져요/)).not.toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).not.toHaveClass('dialog-system')
   })
 
   test('나가는 동안 확인 단추는 「나가는 중…」을 보인다(#408)', async () => {

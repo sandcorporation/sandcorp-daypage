@@ -45,9 +45,14 @@ export function unsentAfter(state: Unsent, event: UnsentEvent): Unsent {
   }
 }
 
+/** 서버에 닿았다고 확인되지 않은 내 변경 수. 화면이 노트를 쓰는 중이 아니면 0 */
+export function unsentCount(state: Unsent, screen: UnsentScreen): number {
+  return !screen.switching && !screen.readOnly && !screen.blocked ? Math.max(0, state.edits - state.confirmed) : 0
+}
+
 /** 탭을 떠나려 할 때 확인을 받을지 */
 export function warnOnLeave(state: Unsent, screen: UnsentScreen): boolean {
-  return state.edits > state.confirmed && !screen.switching && !screen.readOnly && !screen.blocked
+  return unsentCount(state, screen) > 0
 }
 
 /**
@@ -86,7 +91,8 @@ export function listenForAnswers(provider: WebsocketProvider, onAnswer: () => vo
  * 차례대로 처리하고, 그때까지 받은 편집이 커밋된 뒤에 받은 차례대로 답(step2)을 보내므로, 답이 오면 step1보다 먼저
  * 보낸 내 갱신은 모두 저장됐다.
  */
-export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null, live: boolean, screen: UnsentScreen): boolean {
+/** 보내지 못한 변경 수(없으면 0) */
+export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null, live: boolean, screen: UnsentScreen): number {
   const [state, dispatch] = useReducer(
     (s: { doc: Y.Doc; unsent: Unsent }, e: UnsentEvent | { type: 'doc'; doc: Y.Doc }) =>
       e.type === 'doc' ? { doc: e.doc, unsent: UNSENT_START } : { ...s, unsent: unsentAfter(s.unsent, e) },
@@ -147,7 +153,7 @@ export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null,
   // 문서를 바꾼 effect 뒤에 돌아야 새 문서의 첫 상태를 지금 연결 상태로 잇는다
   useEffect(() => dispatch({ type: 'live', live }), [live, doc])
 
-  return state.doc === doc && warnOnLeave(state.unsent, screen)
+  return state.doc === doc ? unsentCount(state.unsent, screen) : 0
 }
 
 /** 참인 동안만 브라우저의 「떠나시겠어요?」 확인을 건다. 거짓이면 리스너가 없다. */

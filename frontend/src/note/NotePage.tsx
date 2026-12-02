@@ -661,8 +661,8 @@ export function NotePage({ initial }: Props) {
     readOnly: false,
     blocked: fatal !== null || queuePosition !== null,
   });
-  useLeaveWarning(unsent);
-  const leaveGuard = useInAppLeaveGuard(unsent);
+  useLeaveWarning(unsent > 0);
+  const leaveGuard = useInAppLeaveGuard(unsent > 0);
   // ‘다시 연결’ 단추는 화면과 함께 사라지므로 노트로 돌아오면 제목에 초점을 둔다
   const rejoined = useRef(false);
   useEffect(() => {
@@ -1348,14 +1348,15 @@ export function NotePage({ initial }: Props) {
           busyLabel="나가는 중…"
           onConfirm={leaveNote}
           onCancel={() => setConfirmLeave(false)}
+          systemFont={unsent > 0}
         >
           <p>
-            내가 그린 것은 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
+            {unsent > 0 ? "보낸 것은" : "내가 그린 것은"} 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
             수 있고, 그때는 새 닉네임을 받아요.
           </p>
-          {unsent && (
+          {unsent > 0 && (
             <p className="dialog-warn" role="alert">
-              아직 보내지 못한 변경이 사라져요
+              보내지 못한 {unsent}개는 사라져요
             </p>
           )}
         </ConfirmDialog>
@@ -1367,8 +1368,14 @@ export function NotePage({ initial }: Props) {
           cancelLabel="머무르기"
           onConfirm={leaveGuard.leave}
           onCancel={leaveGuard.stay}
+          systemFont
         >
-          <p>연결이 끊긴 동안 쓴 것이에요. 떠나면 사라져요.</p>
+          <p>보낸 것은 노트에 남아요. 연결이 끊긴 동안 쓴 것이에요.</p>
+          {unsent > 0 ? (
+            <p className="dialog-warn">보내지 못한 {unsent}개는 떠나면 사라져요</p>
+          ) : (
+            <p>그사이 모두 보냈어요.</p>
+          )}
         </ConfirmDialog>
       )}
       {confirmClear !== null && (

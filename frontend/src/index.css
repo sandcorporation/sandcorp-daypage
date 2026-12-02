@@ -20,6 +20,7 @@
 
   --sans: 'Gothic A1', 'Gothic A1 Fallback', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
   --hand: 'Nanum Pen Script', 'Nanum Pen Script Fallback', cursive;
+  --sans-system: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans CJK KR', 'Noto Sans KR', system-ui, sans-serif;
 
   font-family: var(--sans);
   color: var(--ink);
@@ -231,6 +232,10 @@ button {
   width: 100%;
   max-width: 420px;
   padding: 24px;
+}
+.dialog-system,
+.dialog-system button {
+  font-family: var(--sans-system);
 }
 .dialog h2 {
   margin: 0 0 10px;

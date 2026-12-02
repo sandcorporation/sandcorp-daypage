@@ -6,7 +6,7 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protoc
 import * as Y from 'yjs'
 import { addStroke } from '../page/doc'
 import { FakeProvider } from '../test/fakeProvider'
-import { BACK_TARGET, CHECK_AFTER_MS, inAppLeaveTarget, useInAppLeaveGuard, UNSENT_START, unsentAfter, useLeaveWarning, useUnsentChanges, warnOnLeave, type Unsent, type UnsentEvent } from './unsent'
+import { BACK_TARGET, CHECK_AFTER_MS, inAppLeaveTarget, useInAppLeaveGuard, UNSENT_START, unsentAfter, unsentCount, useLeaveWarning, useUnsentChanges, warnOnLeave, type Unsent, type UnsentEvent } from './unsent'
 
 // #250 끊긴 채 쓴 것이 있으면 탭을 떠나기 전에 묻는다. 서버에 닿으면(다시 맞추면) 묻지 않는다.
 // #258 맞춰진 동안 그린 것도 서버가 받았다고 확인될 때까지는 남은 것이다(소켓이 말없이 죽었을 수 있다).
@@ -42,6 +42,12 @@ test.each(TABLE.map(([name, events, warn]) => [name, warn, events] as const))('�
   expect(warnOnLeave(run(events), NOTE)).toBe(warn)
 })
 
+test('보내지 못한 변경은 개수로 센다: 끊긴 채 낸 갱신 수, 다시 맞추면 0(#415-6)', () => {
+  expect(unsentCount(run([LIVE, DOWN, LOCAL, LOCAL, LOCAL]), NOTE)).toBe(3)
+  expect(unsentCount(run([LIVE, DOWN, LOCAL, LIVE]), NOTE)).toBe(0)
+  expect(unsentCount(run([LIVE, DOWN, LOCAL, LOCAL]), { ...NOTE, readOnly: true })).toBe(0)
+})
+
 test.each<[string, Partial<typeof NOTE>]>([
   ['장 교체 중', { switching: true }],
   ['읽기 전용', { readOnly: true }],
@@ -65,8 +71,8 @@ function setup() {
   const hook = renderHook(
     ({ doc, live }: { doc: Y.Doc; live: boolean }) => {
       const unsent = useUnsentChanges(doc, provider, live, NOTE)
-      useLeaveWarning(unsent)
-      return unsent
+      useLeaveWarning(unsent > 0)
+      return unsent > 0
     },
     { initialProps: { doc, live: true } },
   )
