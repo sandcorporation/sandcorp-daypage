@@ -12,7 +12,8 @@ for (const width of [360, 390]) {
     const bar = page.getByRole('navigation', { name: '도구' })
     await expect(bar).toHaveAttribute('data-more', 'end')
     // #434 오른쪽 끝의 「›」는 막대 안쪽 오른쪽 끝에 붙어 선다
-    expect(await bar.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('›')
+    const more = bar.getByRole('button', { name: '도구 더 보기' })
+    await expect(more).toBeVisible()
     // #434 이름을 감춘 막대에서 「설정 있음」 세모는 단추 아래 귀퉁이에 선다
     expect(await bar.locator('.tool-corner').first().evaluate((el) => getComputedStyle(el).bottom)).toBe('5px')
     const cut = await bar.evaluate((el) => {
@@ -28,6 +29,10 @@ for (const width of [360, 390]) {
     const box = (await bar.boundingBox())!
     await hands.fingerTap({ x: box.x + 40, y: box.y + 25 })
     expect(await bar.getAttribute('data-swipe')).toBeNull()
+    // #452-21 「›」를 누르면 막대가 밀린다. 앞의 탭이 연 도구 창은 먼저 닫는다
+    await page.keyboard.press('Escape')
+    await more.tap()
+    await expect.poll(() => bar.evaluate((el) => el.scrollLeft), { timeout: 2_000 }).toBeGreaterThan(100)
   })
 }
 

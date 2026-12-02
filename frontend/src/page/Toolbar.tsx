@@ -833,6 +833,23 @@ export function Toolbar(props: Props) {
           <span className="tool-label" aria-hidden="true">집중 모드</span>
         </button>
       )}
+      {/* 폰에서 옆으로 넘칠 때만 보이는 「›」(#434, #452-21). 키보드는 초점이 막대를 밀어 주니(revealFocused) Tab 순서에 넣지 않는다.
+          끝까지 밀면 사라져, 초점을 가져가지 않는다 */}
+      <button
+        type="button"
+        className="toolbar-more"
+        aria-label="도구 더 보기"
+        title="도구 더 보기"
+        tabIndex={-1}
+        data-keeps-editing=""
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          const bar = e.currentTarget.parentElement!
+          bar.scrollBy({ left: bar.clientWidth * 0.8, behavior: 'smooth' })
+        }}
+      >
+        ›
+      </button>
       {announced}
     </nav>
     </PopoverSideContext.Provider>

@@ -1391,29 +1391,36 @@
     right: 5px;
     bottom: 5px;
   }
-  /* 흐림만으로는 더 있는 줄 몰라 오른쪽 끝에 「›」를 겹친다(#434). 자리를 차지하지 않게 폭만큼 당긴다 */
-  .toolbar[data-more-axis='x'][data-more~='end']::after {
-    content: '›';
-    content: '›' / '';
+  /* 흐림만으로는 더 있는 줄 몰라 오른쪽 끝에 「›」를 겹친다(#434). 자리를 차지하지 않게 폭만큼 당긴다. 누르면 밀린다(#452-21).
+     폭 20px 은 끝 칸 가운데를 덮지 않는 만큼이다 */
+  .toolbar[data-more-axis='x'][data-more~='end'] .toolbar-more {
+    display: flex;
     position: sticky;
     right: -4px;
-    flex: 0 0 14px;
-    margin-left: -16px;
-    display: flex;
+    z-index: 1;
+    flex: 0 0 20px;
+    align-self: stretch;
+    margin-left: -22px;
+    padding: 0;
+    border: 0;
     align-items: center;
     justify-content: center;
     background: var(--white);
     color: var(--ink);
+    font-family: inherit;
     font-size: 20px;
     font-weight: 800;
-    pointer-events: none;
+    cursor: pointer;
   }
   .toolbar[data-more-axis='x'][data-more='end'] {
-    mask-image: linear-gradient(to right, #000 calc(100% - 48px), var(--more-dim) calc(100% - 16px), #000 calc(100% - 16px));
+    mask-image: linear-gradient(to right, #000 calc(100% - 52px), var(--more-dim) calc(100% - 20px), #000 calc(100% - 20px));
   }
   .toolbar[data-more-axis='x'][data-more='start end'] {
-    mask-image: linear-gradient(to right, var(--more-dim), #000 var(--more-fade), #000 calc(100% - 48px), var(--more-dim) calc(100% - 16px), #000 calc(100% - 16px));
+    mask-image: linear-gradient(to right, var(--more-dim), #000 var(--more-fade), #000 calc(100% - 52px), var(--more-dim) calc(100% - 20px), #000 calc(100% - 20px));
   }
+}
+.toolbar-more {
+  display: none;
 }
 /* 이름이 있는 단추의 「설정 있음」 세모는 이름과 겹치지 않게 아이콘 옆에 둔다 */
 .tool-btn:has(.tool-label) .tool-corner {
