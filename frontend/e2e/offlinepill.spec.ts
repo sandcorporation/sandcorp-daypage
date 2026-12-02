@@ -47,3 +47,19 @@ for (const width of [360, 390]) {
     await page.context().setOffline(false)
   })
 }
+
+test('#442 390 집중 모드에서는 끊긴 동안만 연결 알약이 남는다', async ({ page }) => {
+  await openNote(page)
+  const pill = page.locator('.connection-pill')
+  await expect(pill).toContainText('실시간 연결됨 · 자동 저장')
+  await page.getByRole('button', { name: '집중 모드' }).click()
+  await expect(pill).toHaveCount(0)
+  await page.context().setOffline(true)
+  await expect(pill.locator('.pill-short')).toBeVisible()
+  await expect(page.getByRole('button', { name: '새 소식' })).toHaveCount(0)
+  const box = (await pill.boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(844)
+  await page.context().setOffline(false)
+  await expect(pill).toHaveCount(0)
+})

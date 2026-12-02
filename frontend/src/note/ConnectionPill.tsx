@@ -28,6 +28,8 @@ type Props = {
   newVersion?: boolean
   /** 점 버튼을 누르면 상태 문구를 알림으로 보인다(작은 화면은 점만 보이고 손가락에는 title이 뜨지 않는다) */
   onShow?: (text: string) => void
+  /** 집중 모드: 끊긴 동안만 알약을 남긴다(상태를 읽어 주는 자리는 늘 있다, #442) */
+  quiet?: boolean
 }
 
 /** 긴 말과 짧은 말을 함께 두고 화면에 따라 하나만 보인다(이름은 버튼의 aria-label). */
@@ -44,7 +46,7 @@ function Label({ long, short }: { long: React.ReactNode; short: React.ReactNode 
   )
 }
 
-export function ConnectionPill({ status, synced, newVersion = false, onShow }: Props) {
+export function ConnectionPill({ status, synced, newVersion = false, onShow, quiet = false }: Props) {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (status !== 'connecting') return
@@ -55,8 +57,10 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow }: P
     }
   }, [status])
   const ready = status === 'connected' && synced
+  const down = status === 'offline' || status === 'reconnecting' || (status === 'connecting' && slow)
+  const hidden = quiet && !down
   // 쓰던 글은 이미 저장됐으니, 연결이 맞춰진 뒤에만 새로고침을 권한다.
-  if (newVersion && ready) {
+  if (newVersion && ready && !quiet) {
     return (
       <button
         type="button"
@@ -76,23 +80,25 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow }: P
   const alert = status === 'offline' || status === 'reconnecting'
   const label = syncing ? SYNCING : LABEL[status]
   return (
-    <span className="connection-status">
-      <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}${slow && status === "connecting" ? " pill-slow" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
-        <span className={`status-dot${tone}`} aria-hidden="true" />
-        <Label
-          long={label}
-          short={
-            syncing ? SYNCING : status === 'offline' ? (
-              // 폰의 아래 막대에는 뒤 말까지 한 줄로 안 들어가 「오프라인」만 보인다. 전체 말은 눌러서 본다(#434)
-              <>
-                오프라인<span className="pill-tail">{SHORT.offline.slice('오프라인'.length)}</span>
-              </>
-            ) : (
-              SHORT[status]
-            )
-          }
-        />
-      </button>
+    <span className={`connection-status${hidden ? ' is-quiet' : ''}`}>
+      {!hidden && (
+        <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}${slow && status === "connecting" ? " pill-slow" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
+          <span className={`status-dot${tone}`} aria-hidden="true" />
+          <Label
+            long={label}
+            short={
+              syncing ? SYNCING : status === 'offline' ? (
+                // 폰의 아래 막대에는 뒤 말까지 한 줄로 안 들어가 「오프라인」만 보인다. 전체 말은 눌러서 본다(#434)
+                <>
+                  오프라인<span className="pill-tail">{SHORT.offline.slice('오프라인'.length)}</span>
+                </>
+              ) : (
+                SHORT[status]
+              )
+            }
+          />
+        </button>
+      )}
       {/* 바뀐 상태를 읽어 준다(점만 보이는 화면에서도) */}
       <span className="visually-hidden" role="status" aria-live="polite">
         {label}

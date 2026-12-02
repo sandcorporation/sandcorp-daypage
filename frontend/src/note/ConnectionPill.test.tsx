@@ -23,3 +23,31 @@ test('연결되면 다시 점만 남는다', () => {
   rerender(<ConnectionPill status="connected" synced />)
   expect(screen.getByRole('button', { name: '실시간 연결됨 · 자동 저장' })).not.toHaveClass('pill-slow')
 })
+
+// #442 집중 모드: 끊긴 동안(연결 중 3초 넘음·다시 연결·오프라인)만 알약이 남는다
+test.each([
+  ['reconnecting', '연결이 끊겼어요 · 다시 연결하는 중…'],
+  ['offline', '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요'],
+] as const)('집중 모드에서도 %s 알약은 보인다', (status, label) => {
+  render(<ConnectionPill status={status} synced={false} quiet />)
+  expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+})
+
+test('집중 모드: 연결 중은 3초를 넘어야 보이고, 연결되면 다시 숨는다', () => {
+  vi.useFakeTimers()
+  const { rerender } = render(<ConnectionPill status="connecting" synced={false} quiet />)
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  act(() => void vi.advanceTimersByTime(SLOW_CONNECT_MS - 1))
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  act(() => void vi.advanceTimersByTime(1))
+  expect(screen.getByRole('button', { name: '연결하는 중…' })).toBeInTheDocument()
+  rerender(<ConnectionPill status="connected" synced quiet />)
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  // 상태를 읽어 주는 자리는 남아 있어 「연결됨」이 읽힌다
+  expect(screen.getByRole('status')).toHaveTextContent('실시간 연결됨 · 자동 저장')
+})
+
+test('집중 모드에서 연결돼 있으면 새 버전 알림도 숨긴다', () => {
+  render(<ConnectionPill status="connected" synced newVersion quiet />)
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+})

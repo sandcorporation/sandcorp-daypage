@@ -693,6 +693,15 @@
 .connection-status {
   display: inline-flex;
 }
+/* 집중 모드에서 연결돼 있으면 자리를 비운다. 상태를 읽어 주는 자리는 살아 있어야 해 display:none 은 쓰지 않는다(#442) */
+.status-corner:has(.is-quiet) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  padding: 0;
+}
 .connection-pill {
   white-space: nowrap;
   display: inline-flex;
@@ -3245,14 +3254,17 @@
   .bottom-area .status-corner {
     padding-right: 0;
   }
-  .status-corner ~ .view-dock {
+  .bottom-area .status-corner:has(.is-quiet) {
+    padding: 0;
+  }
+  .status-corner:not(:has(.is-quiet)) ~ .view-dock {
     padding-left: 0;
   }
   /* 누른 뒤 탭 강조 사각형이 남지 않게 한다(눌림·펼침은 버튼 색으로 보인다) */
   .bottom-area button {
     -webkit-tap-highlight-color: transparent;
   }
-  .status-corner ~ .view-dock > .dock-sep {
+  .status-corner:not(:has(.is-quiet)) ~ .view-dock > .dock-sep {
     display: block;
     flex: 0 0 1px;
     height: 24px;

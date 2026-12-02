@@ -246,6 +246,25 @@ test('집중 모드를 켜면 머리글·아래 칩이 숨고 전체 화면을 �
   expect(screen.queryByRole('button', { name: '링크 공유' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '새 소식' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '확대' })).toBeInTheDocument()
+  // #442 연결돼 있으면 알약도 숨고, 끊기면 알약만 돌아온다
+  const pill = () => document.querySelector('.connection-pill')
+  act(() => {
+    latest().emit('status', [{ status: 'connected' }])
+    latest().emit('sync', [true])
+  })
+  expect(pill()).not.toBeInTheDocument()
+  act(() => {
+    latest().emit('sync', [false])
+    latest().emit('status', [{ status: 'disconnected' }])
+  })
+  expect(pill()).toHaveAccessibleName('연결이 끊겼어요 · 다시 연결하는 중…')
+  expect(screen.queryByRole('button', { name: '새 소식' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '건의하기' })).not.toBeInTheDocument()
+  act(() => {
+    latest().emit('status', [{ status: 'connected' }])
+    latest().emit('sync', [true])
+  })
+  expect(pill()).not.toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   expect(screen.getByRole('button', { name: '링크 공유' })).toBeInTheDocument()
 })

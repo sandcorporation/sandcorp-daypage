@@ -1318,20 +1318,24 @@ export function NotePage({ initial }: Props) {
       </div>
       <LongPressName />
       <BottomArea>
-        {!focus && (
-          <div className="status-corner">
-            {/* 장 교체로 다시 붙는 동안은 알약을 그대로 둔다(알림은 새 페이지 알림 하나, #212) */}
-            <ConnectionPill
-              status={switching ? "connected" : status}
-              synced={switching || synced}
-              newVersion={newVersion}
-              onShow={show}
-            />
-            <NewsButton />
-            <SuggestButton noteId={note.id} context={suggestionContext} />
-            <ShortcutsButton open={keysOpen} onOpen={setKeysOpen} />
-          </div>
-        )}
+        {/* 집중 모드에서는 끊긴 동안의 연결 알약만 남긴다(#442) */}
+        <div className="status-corner">
+          {/* 장 교체로 다시 붙는 동안은 알약을 그대로 둔다(알림은 새 페이지 알림 하나, #212) */}
+          <ConnectionPill
+            status={switching ? "connected" : status}
+            synced={switching || synced}
+            newVersion={newVersion}
+            onShow={show}
+            quiet={focus}
+          />
+          {!focus && (
+            <>
+              <NewsButton />
+              <SuggestButton noteId={note.id} context={suggestionContext} />
+              <ShortcutsButton open={keysOpen} onOpen={setKeysOpen} />
+            </>
+          )}
+        </div>
         <div className="view-dock" data-keeps-editing="">
           {/* 작은 화면에서 한 알약에 모일 때 상태 쪽과 보기 쪽을 가르는 금(#395) */}
           <span className="dock-sep" aria-hidden="true" />
