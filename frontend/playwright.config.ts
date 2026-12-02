@@ -16,6 +16,7 @@ const workers = Number(process.env.E2E_WORKERS ?? (ci ? Math.max(1, Math.floor(a
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   // 시험 하나 3초(앞뒤 걸이 포함), 재시도 없음. 넘으면 한도를 올리지 않고 원인을 줄인다(test-speed-budget).
   timeout: 3_000,
   retries: 0,
@@ -32,7 +33,7 @@ export default defineConfig({
     actionTimeout: 2_000,
   },
   projects: [
-    { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium' }, testIgnore: /(desktop|serial)\.spec/ },
+    { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium', deviceScaleFactor: 1 }, testIgnore: /(desktop|serial)\.spec/ },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /desktop\.spec/ },
     {
       // 서버를 끊고 잇는 칸: 한 번에 하나씩. 웹소켓이 다시 붙고(뒤로 물러나며 재시도) 백엔드가 다시 뜨는 데 몇 초가 들어 한도를 20초로 연다.
