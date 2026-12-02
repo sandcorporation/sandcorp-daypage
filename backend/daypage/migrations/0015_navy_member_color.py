@@ -6,9 +6,17 @@ from django.db import migrations
 OLD, NEW = '#1D4ED8', '#172554'
 
 
-def forward(apps, schema_editor):
+def _repaint(apps, before, after):
     for name in ('NoteMember', 'NoteBan'):
-        apps.get_model('daypage', name).objects.filter(color=OLD).update(color=NEW)
+        apps.get_model('daypage', name).objects.filter(color=before).update(color=after)
+
+
+def forward(apps, schema_editor):
+    _repaint(apps, OLD, NEW)
+
+
+def backward(apps, schema_editor):
+    _repaint(apps, NEW, OLD)
 
 
 class Migration(migrations.Migration):
@@ -18,5 +26,5 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
-        migrations.RunPython(forward, migrations.RunPython.noop),
+        migrations.RunPython(forward, backward),
     ]
