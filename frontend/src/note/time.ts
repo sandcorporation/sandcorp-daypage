@@ -63,11 +63,18 @@ export function formatClock(iso: string): string {
   return `${String(kst.getUTCHours()).padStart(2, '0')}:${String(kst.getUTCMinutes()).padStart(2, '0')}`
 }
 
-/** 하루를 다 채우지 않은 페이지의 시간 범위 `00:00–11:00`. 꼬박 하루면 null. */
+const kstDay = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)
+
+/**
+ * 하루를 다 채우지 않은 페이지의 시간 범위 `00:00–11:00`. 꼬박 하루면 null.
+ * 끝이 시작과 다른 날이면 끝에 날짜를 붙인다(`22:00–12월 2일 21:48`) — 날짜 없이는 22:00부터 21:48까지가 하루 안인지 헷갈린다.
+ */
 export function formatHourRange(openedAt: string, closedAt: string): string | null {
   const ms = new Date(closedAt).getTime() - new Date(openedAt).getTime()
   if (ms === 24 * 3600 * 1000) return null
-  return `${formatClock(openedAt)}–${formatClock(closedAt)}`
+  const endDay = kstDay(closedAt)
+  const endDate = endDay === kstDay(openedAt) ? '' : `${Number(endDay.slice(5, 7))}월 ${Number(endDay.slice(8, 10))}일 `
+  return `${formatClock(openedAt)}–${endDate}${formatClock(closedAt)}`
 }
 
 /** 페이지 키를 `10월 21일 (수) 2번째` 형식으로 */
