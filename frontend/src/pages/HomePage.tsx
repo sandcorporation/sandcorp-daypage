@@ -62,11 +62,14 @@ function Landing() {
 
       <main className="landing">
         <section className="landing-copy">
-          {loggedOut && (
-            <p className="landing-bye" role="status">
-              로그아웃했어요 · <a href={kakaoLoginHref('/')}>다시 로그인</a>
-            </p>
-          )}
+          {/* 글과 함께 새로 생긴 live 영역은 놓치는 낭독기가 있어 영역은 늘 둔다(#452-14) */}
+          <p className={loggedOut ? 'landing-bye' : 'visually-hidden'} role="status">
+            {loggedOut && (
+              <>
+                로그아웃했어요 · <a href={kakaoLoginHref('/')}>다시 로그인</a>
+              </>
+            )}
+          </p>
           <p className="hand landing-kicker">오늘도 한 페이지, 같이 채워요</p>
           <h1 ref={titleRef} tabIndex={-1}>
             링크 하나로 열리는
