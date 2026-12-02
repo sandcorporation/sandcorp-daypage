@@ -624,7 +624,7 @@ def allow_again(request, note_id: str, ban_id: int):
     note = owned_note(request, note_id)
     ban = get_object_or_404(NoteBan, pk=ban_id, note=note)
     memo_lost = membership.readmit(ban) is None and bool(ban.memo)
-    # 참여 수는 그대로지만, 열어 둔 참여자 창이 「내보낸 사람」 목록을 다시 읽게 한다
+    # 되돌리지 못해 참여 수가 그대로여도, 열어 둔 참여자 창이 「내보낸 사람」 목록을 다시 읽게 알린다
     membership.announce_info(note.id)
     return {"memoLost": True} if memo_lost else HttpResponse(status=204)
 

@@ -74,7 +74,7 @@ async def test_kick_member_count_reaches_connected_people():
 
 
 async def test_allowing_again_reaches_connected_people():
-    # 참여 수는 그대로지만, 열어 둔 참여자 창이 「내보낸 사람」 목록을 다시 읽어야 한다(#197)
+    # 다시 허용한 사람은 바로 참여자로 돌아와 수가 늘고(#192), 열어 둔 참여자 창은 「내보낸 사람」 목록을 다시 읽는다(#197)
     owner, note_id, y = await connected_note()
     newcomer = await sync_to_async(login_as)(3)
     await sync_to_async(newcomer.get)(f"/api/notes/{note_id}")
@@ -85,7 +85,7 @@ async def test_allowing_again_reaches_connected_people():
     ban = await NoteBan.objects.aget(note_id=note_id)
     res = await sync_to_async(owner.delete)(f"/api/notes/{note_id}/kicked/{ban.pk}")
     assert res.status_code == 204
-    assert await next_info(y.ws) == {"name": "이름 없는 노트", "memberCount": 2, "memberLimit": 4}
+    assert await next_info(y.ws) == {"name": "이름 없는 노트", "memberCount": 3, "memberLimit": 4}
     await y.close()
 
 
