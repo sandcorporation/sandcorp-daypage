@@ -3098,12 +3098,17 @@
   .bottom-area .connection-pill.pill-alert,
   .bottom-area .connection-pill.pill-slow {
     display: inline-flex;
-    gap: 6px;
+    gap: 4px;
     width: auto;
-    padding: 0 12px 0 14px;
-    font-size: 13px;
+    padding: 0 6px 0 8px;
+    font-size: 11px;
     font-weight: 700;
-    white-space: nowrap;
+    line-height: 1.25;
+    text-align: left;
+  }
+  /* 긴 말은 두 줄로 접어 아래 막대를 한 줄로 둔다(360·390, #425-9) */
+  .bottom-area :is(.pill-alert, .pill-slow) .pill-short {
+    max-width: 7.2em;
   }
   /* 말이 길어 보기 칸이 둘째 줄로 내려가면 줄 맨 앞에 구분선이 홀로 남지 않게 한다 */
   .bottom-area:has(.pill-alert, .pill-slow) .dock-sep {

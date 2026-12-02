@@ -13,7 +13,8 @@ const SHORT: Record<ConnectionStatus, string> = {
   connecting: '연결 중…',
   connected: '연결됨',
   reconnecting: '다시 연결 중…',
-  offline: '오프라인 · 탭 닫지 마세요',
+  // 두 줄로 접힐 때 「오프라인 ·」 뒤에서만 나뉘게 뒤 말은 묶는다
+  offline: '오프라인 · 탭\u00a0닫지\u00a0마세요',
 }
 
 const SYNCING = '맞추는 중…'
