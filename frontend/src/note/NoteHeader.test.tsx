@@ -193,3 +193,9 @@ describe('같은 날 둘째 장부터 몇 번째인지 보인다', () => {
     expect(next.container.querySelector('.note-sub-seq')).toHaveTextContent('2번째 페이지')
   })
 })
+
+test('#410 좁은 화면에서 글자 없이 아이콘만 남는 머리글 단추는 이름을 툴팁(title)으로 가진다', () => {
+  setup(1, 390)
+  expect(screen.getByRole('link', { name: '기록' })).toHaveAttribute('title', '기록')
+  expect(screen.getByRole('button', { name: '링크 공유' })).toHaveAttribute('title', '링크 공유')
+})
