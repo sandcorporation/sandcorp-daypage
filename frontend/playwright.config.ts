@@ -31,6 +31,9 @@ export default defineConfig({
     trace: { mode: 'retain-on-failure', snapshots: false, screenshots: false, sources: false },
     screenshot: 'only-on-failure',
     actionTimeout: 2_000,
+    // 127.0.0.1 말고는 이름 풀이를 바로 실패시킨다(#421): index.html의 구글 글꼴 스타일시트가 load 이벤트를 시험마다 0.3초 넘게 붙잡고,
+    // CI에서는 바깥 망 상태에도 기댄다. 글꼴은 대체 글꼴로 보이며 시험은 그 상태로 도는 것이 기준이다.
+    launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] },
   },
   projects: [
     { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium', deviceScaleFactor: 1 }, testIgnore: /(desktop|serial)\.spec/ },

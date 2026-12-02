@@ -38,9 +38,8 @@ export async function openNote(page: Page, { kakaoId = 9001 }: { kakaoId?: numbe
   const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   const res = await api.post('/api/notes', { data: { name: 'e2e', memberLimit: 2 }, headers: { 'X-CSRFToken': csrf } })
   const { id } = (await res.json()) as { id: string }
-  await page.goto(`/note/${id}`, { waitUntil: 'domcontentloaded' })
+  await page.goto(`/note/${id}`)
   await page.locator('.page-frame').waitFor()
-  await page.evaluate(() => document.fonts.ready)
   return {
     strokes: () =>
       [...doc.getMap<Y.Map<unknown>>('strokes').entries()].map(([sid, m]) => {
