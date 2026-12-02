@@ -249,7 +249,7 @@ export function Toolbar(props: Props) {
   const onCustomWidth = props.onCustomWidth
   // 채색 붓을 들면 굵기 버튼이 채색 굵기(24·48·96·px≤200)를 보인다
   const paintMode = tool === 'paint' && props.onPaintLevel !== undefined
-  const paintLevel = props.paintLevel ?? 1
+  const paintLevel = props.paintLevel ?? 0
   const paintWidthPx = props.paintWidth ?? null
   const [paintOpen, setPaintOpen] = useState(false)
   const paintRef = useRef<HTMLButtonElement>(null)

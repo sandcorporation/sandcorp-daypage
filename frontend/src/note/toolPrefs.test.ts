@@ -88,3 +88,9 @@ test('선택·이동의 올가미로 고르기를 기억하고, 불리언이 아
   expect(DEFAULT_TOOL_PREFS.selectLasso).toBe(false)
   expect(loadToolPrefs(memoryStorage({ 'daypage:tool-prefs': JSON.stringify({ selectLasso: 1 }) })).selectLasso).toBe(false)
 })
+
+test('처음 채색 굵기는 줄 간격 안(가늘게)이고, 저장해 둔 굵기는 그대로다(#452-23)', () => {
+  // 0단계 = 24px(줄 간격 32 안)
+  expect(DEFAULT_TOOL_PREFS.paintLevel).toBe(0)
+  expect(loadToolPrefs(memoryStorage({ 'daypage:tool-prefs': JSON.stringify({ paintLevel: 1 }) })).paintLevel).toBe(1)
+})
