@@ -160,8 +160,28 @@ describe('작은 상자의 손잡이 자리(#425-11)', () => {
   const overlap = (a: ReturnType<typeof boxes>[number], b: ReturnType<typeof boxes>[number]) =>
     a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
-  test('큰 상자는 CSS의 귀퉁이를 그대로 쓴다', () => {
-    expect(handleSpots({ x: 100, y: 100, width: 300, height: 200 }, 1)).toBeNull()
+  // #443-18 큰 사진도 종이 안에 바깥 자리가 있으면 손잡이가 사진을 덮지 않는다
+  test.each([
+    ['가운데', { x: 100, y: 100, width: 300, height: 200 }],
+    ['장 너비를 다 채움', { x: 0, y: 300, width: PAGE_WIDTH, height: 400 }],
+    ['위아래를 다 채우고 옆이 빔', { x: 200, y: 0, width: 400, height: PAGE_HEIGHT }],
+    ['위아래를 다 채우고 왼쪽만 빔', { x: PAGE_WIDTH - 400, y: 0, width: 400, height: PAGE_HEIGHT }],
+    ['위아래를 다 채우고 오른쪽만 빔', { x: 0, y: 0, width: 400, height: PAGE_HEIGHT }],
+  ])('큰 상자(%s)도 손잡이는 상자 밖, 장 안이다', (_, r) => {
+    const all = boxes(handleSpots(r, 1)!)
+    const photoBox = { left: 0, top: 0, right: r.width, bottom: r.height }
+    for (const [i, a] of all.entries()) {
+      expect(overlap(a, photoBox)).toBe(false)
+      expect(r.x + a.left).toBeGreaterThanOrEqual(0)
+      expect(r.y + a.top).toBeGreaterThanOrEqual(0)
+      expect(r.x + a.right).toBeLessThanOrEqual(PAGE_WIDTH)
+      expect(r.y + a.bottom).toBeLessThanOrEqual(PAGE_HEIGHT)
+      for (const b of all.slice(i + 1)) expect(overlap(a, b)).toBe(false)
+    }
+  })
+
+  test('종이 안에 바깥 자리가 없으면 상자 안 귀퉁이(CSS)를 쓴다', () => {
+    expect(handleSpots({ x: 0, y: 0, width: PAGE_WIDTH, height: PAGE_HEIGHT }, 1)).toBeNull()
   })
 
   test('작은 상자는 손잡이가 상자를 덮지 않고 서로도 겹치지 않는다', () => {

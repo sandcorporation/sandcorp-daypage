@@ -3145,6 +3145,10 @@
 .photo-frame.is-dragging {
   border-style: solid;
 }
+/* 종이 안에 바깥 자리가 없어 사진 안에 두는 손잡이는 그림이 비치게 둔다(#443) */
+.photo-frame:not(.has-outside-handles) > button:not(:focus-visible) {
+  opacity: 0.75;
+}
 /* 사진 밖에 둔 손잡이는 테두리를 사진 테두리와 같은 색으로 해 그 사진의 것으로 보이게 한다(#434-14) */
 .photo-frame.has-outside-handles > button {
   border-color: var(--accent);
