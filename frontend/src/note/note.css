@@ -1313,6 +1313,35 @@
   .toolbar[data-more-axis='x'] .tool-label {
     display: none;
   }
+  /* 이름을 감춘 막대의 「설정 있음」 세모는 아이콘 위가 아니라 귀퉁이에 둔다(#434) */
+  .toolbar[data-more-axis='x'] .tool-btn .tool-corner {
+    top: auto;
+    right: 5px;
+    bottom: 5px;
+  }
+  /* 흐림만으로는 더 있는 줄 몰라 오른쪽 끝에 「›」를 겹친다(#434). 자리를 차지하지 않게 폭만큼 당긴다 */
+  .toolbar[data-more-axis='x'][data-more~='end']::after {
+    content: '›';
+    content: '›' / '';
+    position: sticky;
+    right: -4px;
+    flex: 0 0 14px;
+    margin-left: -16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--white);
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 800;
+    pointer-events: none;
+  }
+  .toolbar[data-more-axis='x'][data-more='end'] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), var(--more-dim) calc(100% - 16px), #000 calc(100% - 16px));
+  }
+  .toolbar[data-more-axis='x'][data-more='start end'] {
+    mask-image: linear-gradient(to right, var(--more-dim), #000 var(--more-fade), #000 calc(100% - 48px), var(--more-dim) calc(100% - 16px), #000 calc(100% - 16px));
+  }
 }
 /* 이름이 있는 단추의 「설정 있음」 세모는 이름과 겹치지 않게 아이콘 옆에 둔다 */
 .tool-btn:has(.tool-label) .tool-corner {

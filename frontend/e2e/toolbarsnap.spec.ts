@@ -11,6 +11,10 @@ for (const width of [360, 390]) {
     await openNote(page)
     const bar = page.getByRole('navigation', { name: '도구' })
     await expect(bar).toHaveAttribute('data-more', 'end')
+    // #434 오른쪽 끝의 「›」는 막대 안쪽 오른쪽 끝에 붙어 선다
+    expect(await bar.evaluate((el) => getComputedStyle(el, '::after').content)).toContain('›')
+    // #434 이름을 감춘 막대에서 「설정 있음」 세모는 단추 아래 귀퉁이에 선다
+    expect(await bar.locator('.tool-corner').first().evaluate((el) => getComputedStyle(el).bottom)).toBe('5px')
     const cut = await bar.evaluate((el) => {
       const b = el.getBoundingClientRect()
       const right = b.right - el.clientLeft - 1
