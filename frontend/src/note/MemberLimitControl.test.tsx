@@ -113,3 +113,13 @@ test('저장 요청을 기다리는 동안 단추가 「저장 중…」을 보�
   await act(async () => done())
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
+
+test('참여 창을 열면 초점이 첫 칸으로 간다(주인은 정원 칸, 참여자는 나가기 단추)', async () => {
+  const { unmount } = render(<MemberLimitControl memberCount={3} memberLimit={4} editable onChange={vi.fn(async () => {})} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  expect(screen.getByRole('combobox', { name: /정원/ })).toHaveFocus()
+  unmount()
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onLeave={vi.fn()} onChange={vi.fn(async () => {})} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  expect(screen.getByRole('button', { name: '노트에서 나가기' })).toHaveFocus()
+})

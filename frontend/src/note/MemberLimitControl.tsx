@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss } from '../components/useDismiss'
 import { MemberLimitPicker } from '../components/MemberLimitPicker'
 import { MemberList } from './MemberList'
@@ -40,6 +40,12 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
     setOpen(false)
   }, [])
   useDismiss(ref, open, close, closeAndRefocus)
+
+  // 창을 열면 초점을 첫 칸으로 옮긴다(키보드·낭독기 사용자가 단추에 남아 창 밖을 헤매지 않게)
+  useEffect(() => {
+    if (!open) return
+    ref.current?.querySelector<HTMLElement>('.member-popover :is(select, input, button):not(:disabled)')?.focus()
+  }, [open])
 
   const label = memberLabel(memberCount, memberLimit)
   // 자릿수가 늘어도(9→10명) 배지 폭이 그대로이게, 두 자리일 때의 폭을 잡아 둔다. 폭이 바뀌면 머리글 줄이 바뀔 수 있다
