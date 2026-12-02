@@ -138,6 +138,9 @@ jobs:
       - run: pnpm test
 
   e2e:
+    # 임시 예외(#421, 남은 줄이기는 #437): PR 검사 job 은 3분이 한도인데 이 job 은 캐시 적중 때 230~320초를 오간다(러너 속도)
+    # 지금은 6분(임시, 5분은 두 번 끊김). #437 에서 4분 안으로 줄이면 4로 내리고, 두 run 연속 3분 안이면 이 줄을 지운다.
+    timeout-minutes: 6
     # Playwright e2e 전체(#344): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
@@ -151,13 +154,13 @@ jobs:
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U daypage -d daypage"
-          --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-interval 1s --health-timeout 5s --health-retries 20
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
         ports: ["6379:6379"]
         options: >-
           --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 20
+          --health-interval 1s --health-timeout 5s --health-retries 20
     env:
       POSTGRES_HOST: 127.0.0.1
       POSTGRES_PORT: "5432"
@@ -191,7 +194,25 @@ jobs:
           key: pnpm-${{ runner.os }}-frontend-${{ hashFiles('frontend/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-frontend-
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      # 브라우저는 playwright 판별로 캐시한다(#421). 적중이면 받기를 건너뛰고 시스템 의존성만 깐다.
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      # 적중이면 러너 이미지에 시스템 라이브러리가 이미 있는지 먼저 본다. 모자랄 때만 apt로 깐다.
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: |
+          # 헤드리스 셸과 전체 Chromium(bfcache 같은 것은 전체에서만 돈다)을 둘 다 본다
+          missing=0
+          for bin in ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome; do
+            [ -x "$bin" ] && ldd "$bin" | grep -q 'not found' && missing=1
+          done
+          if [ "$missing" = 1 ]; then pnpm exec playwright install-deps chromium; fi
       - run: pnpm e2e
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
