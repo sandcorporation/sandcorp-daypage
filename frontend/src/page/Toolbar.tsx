@@ -283,8 +283,31 @@ export function Toolbar(props: Props) {
     update()
     const observer = new ResizeObserver(update)
     observer.observe(el)
-    const onScroll = () => markOverflow(el)
+    // 손가락으로 미는 동안(관성 포함)만 data-swipe를 달아 CSS가 칸 경계에 붙게 한다(#415-13). 키보드·코드가 단추를 보이려고
+    // 옮기는 스크롤에는 스냅을 걸지 않는다: 끝에 맞춘 그 자리를 칸 시작으로 되돌려 단추가 가려진다(#324).
+    let touching = false
+    let settle: number | undefined
+    const rest = () => {
+      window.clearTimeout(settle)
+      settle = window.setTimeout(() => delete el.dataset.swipe, 200)
+    }
+    const onTouchStart = () => {
+      touching = true
+      window.clearTimeout(settle)
+      el.dataset.swipe = ''
+    }
+    const onTouchEnd = () => {
+      touching = false
+      rest()
+    }
+    const onScroll = () => {
+      markOverflow(el)
+      if (!touching && el.dataset.swipe !== undefined) rest()
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('touchstart', onTouchStart, { passive: true })
+    el.addEventListener('touchend', onTouchEnd, { passive: true })
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true })
     // 단추가 늘거나 줄어도(사진 단추 등) 막대 크기는 그대로일 수 있다
     const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onScroll)
     children?.observe(el, { childList: true })
@@ -292,6 +315,10 @@ export function Toolbar(props: Props) {
       observer.disconnect()
       children?.disconnect()
       el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('touchstart', onTouchStart)
+      el.removeEventListener('touchend', onTouchEnd)
+      el.removeEventListener('touchcancel', onTouchEnd)
+      window.clearTimeout(settle)
       root.style.removeProperty('--note-toolbar-w')
       root.style.removeProperty('--note-toolbar-h')
     }
