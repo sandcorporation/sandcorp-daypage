@@ -30,17 +30,17 @@ const COPY = {
     action: '다시 들어가기',
   },
   closed: {
-    kicker: '잠시만요',
+    kicker: '안타깝지만',
     title: '닫힌 노트예요',
     desc: '운영 정책에 따라 이 노트는 닫혔어요.',
   },
   suspended: {
-    kicker: '잠시만요',
+    kicker: '안타깝지만',
     title: '이용이 정지된 계정이에요',
     desc: '정지가 끝나면 다시 노트를 쓸 수 있어요.',
   },
   kicked: {
-    kicker: '잠시만요',
+    kicker: '안타깝지만',
     title: '이 노트에 들어갈 수 없어요',
     desc: '노트를 만든 사람이 이 노트에서 내보냈어요.',
     next: '다시 허용되면 이 링크로 들어올 수 있어요.',
