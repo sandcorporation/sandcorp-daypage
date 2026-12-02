@@ -52,7 +52,7 @@ export function NoteName({ name, editable, onRename }: Props) {
     return () => document.removeEventListener('pointerdown', onDown, true)
   }, [editing])
 
-  if (!editable) return <span className="note-name">{name}</span>
+  if (!editable) return <span className="note-name" title={name}>{name}</span>
 
   if (!editing) {
     return (
@@ -60,6 +60,8 @@ export function NoteName({ name, editable, onRename }: Props) {
         ref={buttonRef}
         type="button"
         className="note-name note-name-btn"
+        // 폭이 좁으면 이름이 …로 잘린다. 마우스에는 전체 이름을 툴팁으로 보인다
+        title={name}
         onClick={() => {
           setDraft(name)
           setEditing(true)

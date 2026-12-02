@@ -44,3 +44,11 @@ test('참여자에게는 이름이 글자로만 보인다', () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
   expect(screen.getByText('공용')).toBeInTheDocument()
 })
+
+test('잘릴 수 있는 이름은 마우스에 전체 이름을 툴팁으로 보인다(바꿀 수 있든 없든)', () => {
+  const name = '아주 긴 이름을 가진 우리집 공용 그림일기 노트 둘째 권'
+  const { rerender } = render(<NoteName name={name} editable onRename={async () => {}} />)
+  expect(screen.getByRole('button', { name: /노트 이름 바꾸기/ })).toHaveAttribute('title', name)
+  rerender(<NoteName name={name} editable={false} onRename={async () => {}} />)
+  expect(screen.getByText(name)).toHaveAttribute('title', name)
+})
