@@ -1,7 +1,7 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import * as Y from 'yjs'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { PhotoControls, PhotoImages } from './PhotoLayer'
+import { handleSpots, PhotoControls, PhotoImages } from './PhotoLayer'
 import { addPhoto, deletePhoto, readPhotos, type Photo } from './photos'
 import { useUndo } from './useUndo'
 
@@ -130,5 +130,49 @@ describe('받지 못한 사진', () => {
     fireEvent.load(img)
     expect(img).not.toHaveAttribute('data-broken')
     expect(screen.queryByRole('img', { name: '사진을 잠시 못 불러와요' })).toBeNull()
+  })
+})
+
+describe('작은 상자의 손잡이 자리(#425-11)', () => {
+  const SIZES = { grip: [28, 36], remove: [32, 32], handle: [22, 22] } as const
+  const boxes = (spots: NonNullable<ReturnType<typeof handleSpots>>) =>
+    (['grip', 'remove', 'handle'] as const).map((k) => ({
+      left: spots[k].left,
+      top: spots[k].top,
+      right: spots[k].left + SIZES[k][0],
+      bottom: spots[k].top + SIZES[k][1],
+    }))
+  const overlap = (a: ReturnType<typeof boxes>[number], b: ReturnType<typeof boxes>[number]) =>
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+
+  test('큰 상자는 CSS의 귀퉁이를 그대로 쓴다', () => {
+    expect(handleSpots({ x: 100, y: 100, width: 300, height: 200 }, 1)).toBeNull()
+  })
+
+  test('작은 상자는 손잡이가 상자를 덮지 않고 서로도 겹치지 않는다', () => {
+    const [width, height, scale] = [100, 70, 0.25]
+    const all = boxes(handleSpots({ x: 600, y: 600, width, height }, scale)!)
+    const photoBox = { left: 0, top: 0, right: width * scale, bottom: height * scale }
+    for (const [i, a] of all.entries()) {
+      expect(overlap(a, photoBox)).toBe(false)
+      for (const b of all.slice(i + 1)) expect(overlap(a, b)).toBe(false)
+    }
+  })
+
+  test.each([
+    [0, 0],
+    [PAGE_WIDTH - 100, 0],
+    [0, PAGE_HEIGHT - 70],
+    [PAGE_WIDTH - 100, PAGE_HEIGHT - 70],
+  ])('장 귀퉁이(%i, %i)에서도 손잡이가 장 안에 있고 서로 겹치지 않는다', (x, y) => {
+    const scale = 0.25
+    const all = boxes(handleSpots({ x, y, width: 100, height: 70 }, scale)!)
+    for (const [i, a] of all.entries()) {
+      expect(x * scale + a.left).toBeGreaterThanOrEqual(0)
+      expect(y * scale + a.top).toBeGreaterThanOrEqual(0)
+      expect(x * scale + a.right).toBeLessThanOrEqual(PAGE_WIDTH * scale)
+      expect(y * scale + a.bottom).toBeLessThanOrEqual(PAGE_HEIGHT * scale)
+      for (const b of all.slice(i + 1)) expect(overlap(a, b)).toBe(false)
+    }
   })
 })

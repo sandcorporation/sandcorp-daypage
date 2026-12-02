@@ -134,6 +134,42 @@ export function dragResult(kind: 'move' | 'resize', p: Photo, dx: number, dy: nu
   return { id: p.id, x: p.x, y: p.y, width, height: Math.round(width * ratio) }
 }
 
+/** 화면에서 이보다 작은 상자는 손잡이가 사진을 가리므로 밖에 둔다(#425-11) */
+const SMALL_WIDTH = 96
+const SMALL_HEIGHT = 80
+/** 손잡이의 화면 크기(note.css의 .photo-grip·.photo-remove·.photo-handle과 같다) */
+const GRIP = { width: 28, height: 36 }
+const REMOVE = { width: 32, height: 32 }
+const HANDLE = { width: 22, height: 22 }
+
+type Spot = { left: number; top: number }
+
+/**
+ * 작은 상자의 손잡이 자리(상자 왼쪽 위에서 잰 화면 px, 크면 null = CSS의 상자 안 귀퉁이).
+ * 세 귀퉁이 바깥에 두고, 장 밖으로 나가 잘리는 쪽은 장 안으로 당긴다.
+ */
+export function handleSpots(r: { x: number; y: number; width: number; height: number }, scale: number): { grip: Spot; remove: Spot; handle: Spot } | null {
+  const width = r.width * scale
+  const height = r.height * scale
+  if (width >= SMALL_WIDTH && height >= SMALL_HEIGHT) return null
+  const [atX, atY] = [r.x * scale, r.y * scale]
+  const clampX = (left: number, w: number) => Math.min(Math.max(left, -atX), PAGE_WIDTH * scale - atX - w)
+  const clampY = (top: number, h: number) => Math.min(Math.max(top, -atY), PAGE_HEIGHT * scale - atY - h)
+  const grip: Spot = { left: clampX(-GRIP.width, GRIP.width), top: clampY(-GRIP.height, GRIP.height) }
+  // 장 끝에서 당겨진 손잡이끼리 겹치지 않게: 빼기는 옮기기의 오른쪽, 크기는 빼기의 아래
+  const remove: Spot = {
+    left: clampX(Math.max(width, grip.left + GRIP.width), REMOVE.width),
+    top: clampY(-REMOVE.height, REMOVE.height),
+  }
+  grip.left = Math.min(grip.left, remove.left - GRIP.width)
+  const handle: Spot = {
+    left: clampX(Math.max(width, remove.left), HANDLE.width),
+    top: clampY(Math.max(height, remove.top + REMOVE.height), HANDLE.height),
+  }
+  remove.top = Math.min(remove.top, handle.top - REMOVE.height)
+  return { grip, remove, handle }
+}
+
 /** Shift를 누른 화살표의 걸음 배수 */
 const BIG_STEP = 4
 
@@ -199,6 +235,9 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   } | null>(null)
   const r = drag ?? photo
   const ui = useMemo(() => ({ transform: `scale(${1 / scale})` }), [scale])
+  const spots = handleSpots(r, scale)
+  const placed = (spot: Spot | undefined) =>
+    spot ? { ...ui, left: spot.left / scale, top: spot.top / scale, right: 'auto', bottom: 'auto', transformOrigin: '0 0' } : ui
 
   const view = usePageViewTransform()
   const fingerScrolls = useFingerScrolls()
@@ -307,7 +346,7 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         type="button"
         data-page-ui=""
         className="photo-grip"
-        style={ui}
+        style={placed(spots?.grip)}
         aria-label={`${name} 옮기기`}
         title="끌어서 옮기기 · 화살표 키로 한 걸음(Shift는 크게)"
         onKeyDown={(e) => nudge('move', e)}
@@ -325,7 +364,7 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         type="button"
         data-page-ui=""
         className="photo-remove"
-        style={ui}
+        style={placed(spots?.remove)}
         aria-label={`${name} 빼기`}
         title={`${name} 빼기`}
         onPointerDown={(e) => e.stopPropagation()}
@@ -342,7 +381,7 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         type="button"
         data-page-ui=""
         className="photo-handle"
-        style={ui}
+        style={placed(spots?.handle)}
         aria-label={`${name} 크기 조절`}
         title="끌어서 크기 조절 · 화살표 키로 한 걸음(Shift는 크게)"
         onKeyDown={(e) => nudge('resize', e)}
