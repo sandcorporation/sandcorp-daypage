@@ -212,6 +212,11 @@ button {
   color: var(--white);
 }
 
+.dialog-warn {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
 .dialog-backdrop {
   position: fixed;
   inset: 0;

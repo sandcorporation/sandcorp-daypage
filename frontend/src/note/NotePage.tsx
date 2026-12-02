@@ -1342,6 +1342,7 @@ export function NotePage({ initial }: Props) {
           title={`‘${note.name}’에서 나갈까요?`}
           confirmLabel="나가기"
           busy={leaving}
+          busyLabel="나가는 중…"
           onConfirm={leaveNote}
           onCancel={() => setConfirmLeave(false)}
         >
@@ -1349,6 +1350,11 @@ export function NotePage({ initial }: Props) {
             내가 그린 것은 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
             수 있고, 그때는 새 닉네임을 받아요.
           </p>
+          {unsent && (
+            <p className="dialog-warn" role="alert">
+              아직 보내지 못한 변경이 사라져요
+            </p>
+          )}
         </ConfirmDialog>
       )}
       {leaveGuard.target !== null && (

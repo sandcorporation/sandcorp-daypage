@@ -99,3 +99,18 @@ test('Escape는 뒤에 열린 창까지 닫지 않는다', async () => {
   expect(outer).not.toHaveBeenCalled()
   window.removeEventListener('keydown', outer)
 })
+
+test('처리하는 동안 확인 단추는 busyLabel을 보이고, 없으면 「지우는 중…」이다(#408)', () => {
+  const { rerender } = render(
+    <ConfirmDialog title="나갈까요?" confirmLabel="나가기" busy busyLabel="나가는 중…" onConfirm={() => {}} onCancel={() => {}}>
+      <p>x</p>
+    </ConfirmDialog>,
+  )
+  expect(button('나가는 중…')).toBeDisabled()
+  rerender(
+    <ConfirmDialog title="지울까요?" confirmLabel="삭제" busy onConfirm={() => {}} onCancel={() => {}}>
+      <p>x</p>
+    </ConfirmDialog>,
+  )
+  expect(button('지우는 중…')).toBeDisabled()
+})

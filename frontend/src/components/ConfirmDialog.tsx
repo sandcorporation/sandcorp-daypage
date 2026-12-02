@@ -7,6 +7,8 @@ type Props = {
   /** 그대로 두는 단추의 말(기본 「취소」) */
   cancelLabel?: string
   busy?: boolean
+  /** 처리하는 동안 확인 단추에 보일 말(기본 「지우는 중…」) */
+  busyLabel?: string
   onConfirm: () => void
   onCancel: () => void
   /** 닫을 때 창을 연 단추가 사라졌으면 대신 초점을 둘 자리 */
@@ -19,7 +21,7 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * 되돌릴 수 없는 일을 하기 전에 묻는 창. 실수로 누르지 않도록 처음 포커스는 취소에 둔다.
  * 열려 있는 동안 Tab은 창 안에서 돌고, 닫히면 초점을 창을 연 단추로 돌려준다.
  */
-export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '취소', busy = false, onConfirm, onCancel, fallbackFocus }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '취소', busy = false, busyLabel = '지우는 중…', onConfirm, onCancel, fallbackFocus }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // 부르는 쪽이 그릴 때마다 새 함수를 넘겨도 초점 효과는 열릴 때와 닫힐 때만 돈다.
@@ -80,7 +82,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '�
             {cancelLabel}
           </button>
           <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
-            {busy ? '지우는 중…' : confirmLabel}
+            {busy ? busyLabel : confirmLabel}
           </button>
         </div>
       </div>

@@ -1388,6 +1388,38 @@ describe('떠나기 전 확인', () => {
     expect(screen.getByText('기록 화면')).toBeInTheDocument()
   })
 
+  const openLeave = async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+  }
+
+  test('보내지 못한 변경이 있는 채 나가기 창을 열면 사라진다고 빨갛게 알린다(#407)', async () => {
+    renderRoutes()
+    live()
+    offline()
+    draw()
+    await openLeave()
+    expect(screen.getByRole('alert')).toHaveTextContent('아직 보내지 못한 변경이 사라져요')
+  })
+
+  test('보낸 것만 있으면 나가기 창에 사라진다는 경고를 보이지 않는다(#407)', async () => {
+    renderRoutes()
+    live()
+    drawAndConfirm()
+    await openLeave()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.queryByText('아직 보내지 못한 변경이 사라져요')).not.toBeInTheDocument()
+  })
+
+  test('나가는 동안 확인 단추는 「나가는 중…」을 보인다(#408)', async () => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => {}))
+    renderRoutes()
+    await openLeave()
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(screen.getByRole('button', { name: '나가는 중…' })).toBeDisabled()
+    expect(screen.queryByText('지우는 중…')).not.toBeInTheDocument()
+  })
+
   test('온라인에서 그리고 「기록」을 누르면 묻지 않고 바로 간다', async () => {
     renderRoutes()
     live()
