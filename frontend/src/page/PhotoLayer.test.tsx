@@ -165,10 +165,12 @@ describe('작은 상자의 손잡이 자리(#425-11)', () => {
     [PAGE_WIDTH - 100, 0],
     [0, PAGE_HEIGHT - 70],
     [PAGE_WIDTH - 100, PAGE_HEIGHT - 70],
-  ])('장 귀퉁이(%i, %i)에서도 손잡이가 장 안에 있고 서로 겹치지 않는다', (x, y) => {
+  ])('장 귀퉁이(%i, %i)에서도 손잡이가 장 안에 있고 상자도 서로도 덮지 않는다', (x, y) => {
     const scale = 0.25
     const all = boxes(handleSpots({ x, y, width: 100, height: 70 }, scale)!)
+    const photoBox = { left: 0, top: 0, right: 100 * scale, bottom: 70 * scale }
     for (const [i, a] of all.entries()) {
+      expect(overlap(a, photoBox)).toBe(false)
       expect(x * scale + a.left).toBeGreaterThanOrEqual(0)
       expect(y * scale + a.top).toBeGreaterThanOrEqual(0)
       expect(x * scale + a.right).toBeLessThanOrEqual(PAGE_WIDTH * scale)

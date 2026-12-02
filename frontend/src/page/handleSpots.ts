@@ -12,7 +12,7 @@ export type Spot = { left: number; top: number }
 
 /**
  * 작은 상자의 손잡이 자리(상자 왼쪽 위에서 잰 화면 px, 크면 null = CSS의 상자 안 귀퉁이).
- * 세 귀퉁이 바깥에 두고, 장 밖으로 나가 잘리는 쪽은 장 안으로 당긴다.
+ * 세 귀퉁이 바깥에 두고, 장 밖으로 나가 잘리는 쪽은 장 안으로 당긴다. 당기다 상자를 덮게 되면(장 귀퉁이) 셋을 아래나 위에 한 줄로 둔다(#428).
  */
 export function handleSpots(r: { x: number; y: number; width: number; height: number }, scale: number): { grip: Spot; remove: Spot; handle: Spot } | null {
   const width = r.width * scale
@@ -33,5 +33,17 @@ export function handleSpots(r: { x: number; y: number; width: number; height: nu
     top: clampY(Math.max(height, remove.top + REMOVE.height), HANDLE.height),
   }
   remove.top = Math.min(remove.top, handle.top - REMOVE.height)
-  return { grip, remove, handle }
+  const covers = (spot: Spot, size: { width: number; height: number }) =>
+    spot.left < width && spot.left + size.width > 0 && spot.top < height && spot.top + size.height > 0
+  if (!covers(grip, GRIP) && !covers(remove, REMOVE) && !covers(handle, HANDLE)) return { grip, remove, handle }
+
+  // 아래에 자리가 있으면 상자 바로 아래, 없으면 바로 위
+  const below = atY + height + GRIP.height <= PAGE_HEIGHT * scale
+  const left = clampX(0, GRIP.width + REMOVE.width + HANDLE.width)
+  const at = (x: number, h: number): Spot => ({ left: x, top: clampY(below ? height : -h, h) })
+  return {
+    grip: at(left, GRIP.height),
+    remove: at(left + GRIP.width, REMOVE.height),
+    handle: at(left + GRIP.width + REMOVE.width, HANDLE.height),
+  }
 }
