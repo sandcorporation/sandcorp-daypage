@@ -10,7 +10,7 @@ import {
 } from 'react'
 import * as Y from 'yjs'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { handleSpots, type Spot } from './handleSpots'
+import { frameBorder, handleSpots, type Spot } from './handleSpots'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
 import { pageDeltaOf } from './viewTransform'
@@ -201,8 +201,11 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   const r = drag ?? photo
   const ui = useMemo(() => ({ transform: `scale(${1 / scale})` }), [scale])
   const spots = handleSpots(r, scale)
+  const border = frameBorder(scale)
   const placed = (spot: Spot | undefined) =>
-    spot ? { ...ui, left: spot.left / scale, top: spot.top / scale, right: 'auto', bottom: 'auto', transformOrigin: '0 0' } : ui
+    spot
+      ? { ...ui, left: spot.left / scale - border, top: spot.top / scale - border, right: 'auto', bottom: 'auto', transformOrigin: '0 0' }
+      : ui
 
   const view = usePageViewTransform()
   const fingerScrolls = useFingerScrolls()
@@ -303,9 +306,9 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   return (
     <div
       ref={rootRef}
-      className={`photo-frame${drag ? ' is-dragging' : ''}`}
+      className={`photo-frame${drag ? ' is-dragging' : ''}${spots ? ' has-outside-handles' : ''}`}
       data-photo-id={photo.id}
-      style={{ left: r.x, top: r.y, width: r.width, height: r.height, borderWidth: 2 / scale }}
+      style={{ left: r.x, top: r.y, width: r.width, height: r.height, borderWidth: border }}
     >
       <button
         type="button"
@@ -336,7 +339,8 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         onClick={(e) => {
           // 단추는 사진과 함께 사라진다
           focusSpot(e.currentTarget.closest<HTMLElement>('.page-viewport'))
-          deletePhoto(doc, photo.id, origin)
+          // 알림의 「되돌리기」가 이 빼기만 되살리게 따로 한 단계로 둔다(#434-14)
+          inStep(null, () => deletePhoto(doc, photo.id, origin))
           onRemoved?.()
         }}
       >

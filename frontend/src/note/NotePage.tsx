@@ -1309,7 +1309,7 @@ export function NotePage({ initial }: Props) {
               origin={origin}
               onPreview={setPhotoDrag}
               hidden={hiddenPhotos}
-              onRemoved={() => show("사진을 뺐어요")}
+              onRemoved={() => show("사진을 뺐어요", { label: "되돌리기", onClick: undo })}
               inStep={history.inStep}
             />
           )}

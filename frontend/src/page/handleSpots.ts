@@ -8,6 +8,12 @@ const GRIP = { width: 28, height: 36 }
 const REMOVE = { width: 32, height: 32 }
 const HANDLE = { width: 22, height: 22 }
 
+/**
+ * 고른 사진 테두리의 두께(장 좌표, 화면 2px 이하). 손잡이의 CSS 자리는 테두리 안쪽에서 재므로 바깥 자리에서 이만큼 뺀다.
+ * 브라우저가 테두리를 정수 px로 내리므로 미리 내려 두 값이 어긋나지 않게 한다(#434-14).
+ */
+export const frameBorder = (scale: number) => Math.max(1, Math.floor(2 / scale))
+
 export type Spot = { left: number; top: number }
 
 /**

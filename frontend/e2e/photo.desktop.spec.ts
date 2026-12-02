@@ -71,3 +71,31 @@ test('#248 서버가 장의 올리기 횟수를 막으면 서버 문구 그대�
   await expect(toast(page, '오늘 페이지에는 사진을 더 올릴 수 없어요.')).toBeVisible()
   await expect(photosOnPage(page)).toHaveCount(0)
 })
+
+test('#434-14 작은 사진의 바깥 손잡이는 사진 테두리를 조금도 덮지 않고, 빼면 되돌릴 수 있다', async ({ page }) => {
+  await openNote(page)
+  const small = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 100
+    c.height = 70
+    const g = c.getContext('2d')!
+    g.fillStyle = '#c9d6ea'
+    g.fillRect(0, 0, 100, 70)
+    return c.toDataURL('image/png').split(',')[1]
+  })
+  await pick(page, { name: 's.png', mimeType: 'image/png', buffer: Buffer.from(small, 'base64') })
+  await expect(photosOnPage(page)).toHaveCount(1)
+  const frame = page.locator('.photo-frame')
+  await expect(frame).toBeVisible()
+  const box = (await frame.boundingBox())!
+  for (const name of ['옮기기', '빼기', '크기 조절']) {
+    const spot = (await page.locator('.photo-frame').getByRole('button', { name: `사진 1 ${name}` }).boundingBox())!
+    const x = Math.min(spot.x + spot.width, box.x + box.width) - Math.max(spot.x, box.x)
+    const y = Math.min(spot.y + spot.height, box.y + box.height) - Math.max(spot.y, box.y)
+    expect(Math.max(0, x - 0.5) * Math.max(0, y - 0.5), name).toBe(0)
+  }
+  await page.locator('.photo-frame').getByRole('button', { name: '사진 1 빼기' }).click()
+  await expect(photosOnPage(page)).toHaveCount(0)
+  await toast(page, '사진을 뺐어요').getByRole('button', { name: '되돌리기' }).click()
+  await expect(photosOnPage(page)).toHaveCount(1)
+})
