@@ -95,10 +95,13 @@ export function listenForAnswers(provider: WebsocketProvider, onAnswer: () => vo
  * 보낸 내 갱신은 모두 저장됐다.
  */
 /** 저장을 확인하지 못한 변경을 두고 떠날 때의 경고. 확인이 없을 뿐 서버에 닿았을 수 있어 「사라진다」고 단언하지 않는다(#426) */
-export const unsentWarning = (count: number) => `아직 저장을 확인하지 못한 변경 ${count}개가 있어요. 떠나면 사라질 수 있어요`
+/** 수는 Yjs 갱신 수라(글자 하나가 하나) 사람이 아는 단위가 아니어서 말하지 않는다(#443) */
+export const UNSENT_WARNING = '아직 저장을 확인하지 못한 변경이 있어요. 떠나면 사라질 수 있어요'
 
 /** 떠나기 창 제목 */
 export const UNSENT_TITLE = '저장을 확인하지 못한 변경이 있어요'
+/** 창이 뜬 사이에 모두 저장됐을 때의 제목 */
+export const SAVED_TITLE = '모두 저장됐어요'
 
 /**
  * 보내지 못한 변경 수(없으면 0).

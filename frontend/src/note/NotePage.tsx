@@ -95,7 +95,8 @@ import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
 import {
   UNSENT_TITLE,
-  unsentWarning,
+  UNSENT_WARNING,
+  SAVED_TITLE,
   useInAppLeaveGuard,
   useLeaveWarning,
   useUnsentChanges,
@@ -1434,15 +1435,16 @@ export function NotePage({ initial }: Props) {
           </p>
           {unsent > 0 && (
             <p className="dialog-warn" role="alert">
-              {unsentWarning(unsent)}
+              {UNSENT_WARNING}
             </p>
           )}
         </ConfirmDialog>
       )}
       {leaveGuard.target !== null && (
         <ConfirmDialog
-          title={UNSENT_TITLE}
+          title={unsent > 0 ? UNSENT_TITLE : SAVED_TITLE}
           confirmLabel="떠나기"
+          danger={unsent > 0}
           cancelLabel="머무르기"
           onConfirm={() => {
             rememberLeftUnsent(note.id, note.page.key, unsent);
@@ -1451,11 +1453,13 @@ export function NotePage({ initial }: Props) {
           onCancel={leaveGuard.stay}
           systemFont
         >
-          <p>저장을 확인한 것은 노트에 그대로 남아요.</p>
           {unsent > 0 ? (
-            <p className="dialog-warn">{unsentWarning(unsent)}</p>
+            <>
+              <p>저장을 확인한 것은 노트에 그대로 남아요.</p>
+              <p className="dialog-warn">{UNSENT_WARNING}</p>
+            </>
           ) : (
-            <p>그사이 모두 저장됐어요.</p>
+            <p>그린 것은 노트에 그대로 남아요.</p>
           )}
         </ConfirmDialog>
       )}

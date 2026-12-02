@@ -102,7 +102,7 @@ test('#443-5 소켓이 닫힌 진짜 끊김에서 두고 떠나면 묻고, 돌�
   await drawBoth()
   expect(await asksOnUnload(page)).toBe(true)
   await page.goBack()
-  await expect(dialogOf(page)).toContainText('변경 2개')
+  await expect(dialogOf(page)).toContainText('확인하지 못한 변경이 있어요')
   await dialogOf(page).getByRole('button', { name: '떠나기' }).click()
   await expect(page).toHaveURL(/\/$/)
 

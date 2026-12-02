@@ -1489,7 +1489,7 @@ describe('떠나기 전 확인', () => {
     draw()
     await userEvent.click(history())
     const dialog = screen.getByRole('alertdialog', { name: '저장을 확인하지 못한 변경이 있어요' })
-    expect(dialog).toHaveTextContent('아직 저장을 확인하지 못한 변경 1개가 있어요. 떠나면 사라질 수 있어요')
+    expect(dialog).toHaveTextContent('아직 저장을 확인하지 못한 변경이 있어요. 떠나면 사라질 수 있어요')
     expect(screen.getByRole('button', { name: '머무르기' })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(dialog).not.toBeInTheDocument()
@@ -1508,6 +1508,21 @@ describe('떠나기 전 확인', () => {
     expect(await screen.findByText('기록 화면')).toBeInTheDocument()
   })
 
+  // #443-22 창이 뜬 사이에 모두 저장되면 제목과 단추가 그에 맞게 바뀐다
+  test('묻는 창이 뜬 채 다시 맞춰 모두 저장되면 「모두 저장됐어요」와 보통 단추가 된다', async () => {
+    renderRoutes()
+    live()
+    offline()
+    draw()
+    await userEvent.click(history())
+    expect(screen.getByRole('button', { name: '떠나기' })).toHaveClass('btn-danger')
+    live()
+    const dialog = screen.getByRole('alertdialog', { name: '모두 저장됐어요' })
+    expect(dialog).not.toHaveTextContent('사라질 수 있어요')
+    expect(screen.getByRole('button', { name: '떠나기' })).toHaveClass('btn-primary')
+    expect(screen.getByRole('button', { name: '떠나기' })).not.toHaveClass('btn-danger')
+  })
+
   const openLeave = async () => {
     await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
     await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
@@ -1519,7 +1534,7 @@ describe('떠나기 전 확인', () => {
     offline()
     draw()
     await openLeave()
-    expect(screen.getByRole('alert')).toHaveTextContent('아직 저장을 확인하지 못한 변경 1개가 있어요. 떠나면 사라질 수 있어요')
+    expect(screen.getByRole('alert')).toHaveTextContent('아직 저장을 확인하지 못한 변경이 있어요. 떠나면 사라질 수 있어요')
     // 보낸 것은 남는다고 따로 말해 사라진다는 줄과 부딪치지 않게 한다(#415-8)
     expect(screen.getByRole('alertdialog')).toHaveTextContent('저장을 확인한 것은 노트에 그대로 남아요')
     // 끊긴 채 뜨는 창은 조각으로 받는 웹폰트 대신 시스템 글꼴로 그린다(#415-7)

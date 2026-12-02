@@ -49,7 +49,7 @@ export async function leaveWhileOffline(page: Page, before: Before) {
   if (before.kind === 'document') {
     await page.route(`**${before.path}`, (route) => route.fulfill({ contentType: 'text/plain', body: '다른 문서' }))
   }
-  await expect(dialogOf(page)).toContainText('아직 저장을 확인하지 못한 변경 1개가 있어요. 떠나면 사라질 수 있어요')
+  await expect(dialogOf(page)).toContainText('아직 저장을 확인하지 못한 변경이 있어요. 떠나면 사라질 수 있어요')
   // 연결이 돌아오지 않았다. bfcache 에서 되살아난 문서는 끊김 흉내 중에도 navigator.onLine 이 true 라 화면의 연결 표시를 본다
   await expect(page.locator('.connection-pill').first()).not.toContainText('실시간 연결됨')
   await dialogOf(page).getByRole('button', { name: '떠나기' }).click()

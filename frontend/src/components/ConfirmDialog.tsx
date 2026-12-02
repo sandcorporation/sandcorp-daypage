@@ -4,6 +4,8 @@ type Props = {
   title: string
   children: ReactNode
   confirmLabel: string
+  /** 확인 단추를 빨갛게 둔다(되돌릴 수 없는 일). 아니면 보통 주 단추 */
+  danger?: boolean
   /** 그대로 두는 단추의 말(기본 「취소」) */
   cancelLabel?: string
   busy?: boolean
@@ -26,7 +28,7 @@ const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), selec
  * 되돌릴 수 없는 일을 하기 전에 묻는 창. 실수로 누르지 않도록 처음 포커스는 취소에 둔다.
  * 열려 있는 동안 Tab은 창 안에서 돌고, 닫히면 초점을 창을 연 단추로 돌려준다.
  */
-export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '취소', busy = false, busyLabel = '지우는 중…', onConfirm, onCancel, fallbackFocus, systemFont = false }: Props) {
+export function ConfirmDialog({ title, children, confirmLabel, danger = true, cancelLabel = '취소', busy = false, busyLabel = '지우는 중…', onConfirm, onCancel, fallbackFocus, systemFont = false }: Props) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   // 부르는 쪽이 그릴 때마다 새 함수를 넘겨도 초점 효과는 열릴 때와 닫힐 때만 돈다.
@@ -87,7 +89,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '�
           <button ref={cancelRef} type="button" className="btn" onClick={() => !busy && onCancel()} aria-disabled={busy || undefined}>
             {cancelLabel}
           </button>
-          <button type="button" className="btn btn-danger" onClick={() => !busy && onConfirm()} aria-disabled={busy || undefined}>
+          <button type="button" className={danger ? 'btn btn-danger' : 'btn btn-primary'} onClick={() => !busy && onConfirm()} aria-disabled={busy || undefined}>
             {busy ? busyLabel : confirmLabel}
           </button>
         </div>
