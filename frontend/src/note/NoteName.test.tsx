@@ -52,3 +52,10 @@ test('잘릴 수 있는 이름은 마우스에 전체 이름을 툴팁으로 보
   rerender(<NoteName name={name} editable={false} onRename={async () => {}} />)
   expect(screen.getByText(name)).toHaveAttribute('title', name)
 })
+
+test('이름 칸이 열리면 기존 글이 선택돼 있다', async () => {
+  render(<NoteName name="원래 이름" editable onRename={vi.fn(async () => {})} />)
+  await userEvent.click(screen.getByRole('button', { name: /노트 이름 바꾸기/ }))
+  const input = screen.getByLabelText('노트 이름') as HTMLInputElement
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, '원래 이름'.length])
+})

@@ -99,6 +99,8 @@ export function NoteName({ name, editable, onRename }: Props) {
       value={draft}
       maxLength={60}
       autoFocus
+      // 이름 칸을 열면 기존 글이 선택돼 바로 덮어쓸 수 있다(터치에는 Ctrl+A 가 없다)
+      onFocus={(e) => e.currentTarget.select()}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={() => void commit()}
       onKeyDown={onKeyDown}
