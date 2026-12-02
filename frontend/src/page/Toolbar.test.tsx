@@ -588,3 +588,12 @@ describe('폰 폭의 글꼴 목록(#287)', () => {
     expect(button).toHaveFocus()
   })
 })
+
+test('도구 단추는 아이콘 아래 이름을 보이고, 읽는 이름은 그대로다 (#430-9)', () => {
+  setup({ tool: 'select', brush: 'brushpen' })
+  const caption = (name: string) => screen.getByRole('button', { name }).querySelector('.tool-label')
+  expect(caption('펜 (붓펜)')).toHaveTextContent('펜')
+  expect(caption('선택·이동')).toHaveTextContent('선택·이동')
+  expect(caption('되돌리기')).toHaveTextContent('되돌리기')
+  expect(caption('선택·이동')).toHaveAttribute('aria-hidden', 'true')
+})

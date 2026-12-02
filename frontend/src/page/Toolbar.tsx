@@ -398,6 +398,7 @@ export function Toolbar(props: Props) {
                   strokeLinecap="round"
                 />
               </svg>
+              <span className="tool-label" aria-hidden="true">{lastPen === 'highlighter' ? '형광펜' : t.label}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {brushOpen && (
@@ -479,6 +480,7 @@ export function Toolbar(props: Props) {
                 <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                   <path d={t.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
                 </svg>
+                <span className="tool-label" aria-hidden="true">{t.label}</span>
                 <span className="tool-corner" aria-hidden="true" />
               </button>
               {paintOpen && (
@@ -537,6 +539,7 @@ export function Toolbar(props: Props) {
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                 <path d={shapeInfo.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
+              <span className="tool-label" aria-hidden="true">{t.label}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {shapeOpen && (
@@ -569,6 +572,7 @@ export function Toolbar(props: Props) {
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                 <path d={t.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
+              <span className="tool-label" aria-hidden="true">{t.label}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {selectOpen && (
@@ -622,6 +626,7 @@ export function Toolbar(props: Props) {
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
             <path d={t.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
           </svg>
+          <span className="tool-label" aria-hidden="true">{t.label}</span>
         </button>
         ),
       )}
@@ -763,6 +768,7 @@ export function Toolbar(props: Props) {
             <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
               <path d="M11 3l8 4-8 4-8-4zM3 11l8 4 8-4M3 15l8 4 8-4" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
             </svg>
+            <span className="tool-label" aria-hidden="true">레이어</span>
           </button>
           {layersOpen && (
             <ToolPopover title="레이어" anchor={layersRef} align="bottom" onClose={() => setLayersOpen(false)}>
@@ -789,6 +795,7 @@ export function Toolbar(props: Props) {
               <circle cx="8" cy="9" r="1.6" fill="currentColor" />
               <path d="M4 16l4.5-4.5 3 3 2.5-2.5L18 16" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
             </svg>
+            <span className="tool-label" aria-hidden="true">사진</span>
           </button>
           {photosOpen && (
             <ToolPopover title="사진" anchor={photosRef} align="bottom" onClose={() => setPhotosOpen(false)}>
@@ -805,6 +812,7 @@ export function Toolbar(props: Props) {
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M7 5L3 9l4 4M3 9h9a5 5 0 010 10h-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
+        <span className="tool-label" aria-hidden="true">되돌리기</span>
       </button>
       <button type="button" className="tool-btn" aria-label="다시하기" title={`다시하기${keyHint(keymap, 'redo')}`} aria-disabled={!canRedo || undefined} onClick={() => {
         if (!canRedo) return
@@ -814,6 +822,7 @@ export function Toolbar(props: Props) {
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M13 5l4 4-4 4M17 9H8a5 5 0 000 10h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
+        <span className="tool-label" aria-hidden="true">다시하기</span>
       </button>
       {props.onFocus && (
         <button
@@ -831,6 +840,7 @@ export function Toolbar(props: Props) {
               <path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             )}
           </svg>
+          <span className="tool-label" aria-hidden="true">집중 모드</span>
         </button>
       )}
       {announced}
