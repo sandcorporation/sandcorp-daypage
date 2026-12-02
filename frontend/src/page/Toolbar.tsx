@@ -632,6 +632,8 @@ export function Toolbar(props: Props) {
         recentInks={props.recentInks}
         onEyedropper={props.onEyedropper}
       />
+      {/* 「글씨」에서는 굵기가 글에 아무 일도 하지 않아 숨긴다: 글자 크기로 읽혔다(#452-22) */}
+      {tool !== 'text' && (
       <div className="tool-anchor" data-keeps-editing="">
         <button
           ref={widthRef}
@@ -652,7 +654,8 @@ export function Toolbar(props: Props) {
           <span className="tool-corner" aria-hidden="true" />
         </button>
       </div>
-      {widthOpen && (
+      )}
+      {widthOpen && tool !== 'text' && (
         <ToolPopover title={eraserMode ? '지우개' : widthLabel} anchor={widthRef} onClose={() => setWidthOpen(false)} keepsEditing>
           {eraserMode ? (
             <>

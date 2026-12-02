@@ -625,3 +625,9 @@ describe('터치만 있는 기기의 도구 설명(#443-25)', () => {
     expect(rect.textContent?.includes('Shift')).toBe(!touch)
   })
 })
+
+test('「글씨」 도구에서는 글에 아무 일도 하지 않는 굵기 단추를 두지 않는다(#452-22)', () => {
+  setup({ tool: 'text' })
+  expect(screen.queryByRole('button', { name: /^굵기:/ })).toBeNull()
+  expect(screen.getByRole('button', { name: /^잉크:/ })).toBeInTheDocument()
+})
