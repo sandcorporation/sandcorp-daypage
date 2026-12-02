@@ -23,6 +23,7 @@ import { createTextBoxAt, removeLeftoverEmptyBoxes } from "../page/textbox";
 import { primeKeyboard, releaseKeyboard } from "../page/keyboardProxy";
 import type { Point } from "../page/geometry";
 import { isPageBlank, readTextBoxes, updateTextBox } from "../page/doc";
+import { useReadableEditing } from "./useReadableEditing";
 import { fontOf, newBoxFontSize } from "../page/fonts";
 import { LayerPanel } from "../page/LayerPanel";
 import { useLayerList } from "../page/useLayers";
@@ -750,6 +751,8 @@ export function NotePage({ initial }: Props) {
     const timer = window.setTimeout(refreshToday, Math.max(1000, wait));
     return () => window.clearTimeout(timer);
   }, [note.page.dueAt, clockOffset, refreshToday]);
+
+  useReadableEditing({ doc, boxId: editingBoxId, enabled: phone && !viewLock, zoom, scale, setZoom });
 
   const onEditing = useCallback(
     (boxId: string | null) => {

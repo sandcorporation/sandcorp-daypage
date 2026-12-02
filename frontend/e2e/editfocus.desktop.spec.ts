@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused, rotateButton } from './helpers'
+import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused, rotateButton, lockView } from './helpers'
 
 // #325 글 상자를 쓰다가 보기 단추(돌리기·확대·잉크 색)를 누르면 단추 동작만 하고 그 상자에 계속 쓴다.
 // 「편집 중으로 보이는데 키가 단축키로 가는」 상태가 없다(R 보기 돌리기·E 지우개·F 집중이 먹히지 않는다).
@@ -196,6 +196,7 @@ test.describe('#343 폰 터치 390', () => {
 
   test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어간다', async ({ page }) => {
     const saved = await openNote(page)
+    await lockView(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(frame.x + frame.width * 0.2, frame.y + frame.height / 4)
