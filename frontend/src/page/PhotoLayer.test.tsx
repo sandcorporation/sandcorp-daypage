@@ -1,7 +1,8 @@
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import * as Y from 'yjs'
 import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
-import { handleSpots, PhotoControls, PhotoImages } from './PhotoLayer'
+import { handleSpots } from './handleSpots'
+import { PhotoControls, PhotoImages } from './PhotoLayer'
 import { addPhoto, deletePhoto, readPhotos, type Photo } from './photos'
 import { useUndo } from './useUndo'
 
