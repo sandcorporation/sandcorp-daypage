@@ -69,3 +69,31 @@ test.describe('#434 768', () => {
     await expect(page.getByText('나:')).toHaveCount(0)
   })
 })
+
+// #438 768~820 둘째 장: 부제가 잘리지 않고 접속 단추와 겹치지 않는다
+for (const width of [768, 820]) {
+  test.describe(`#438 ${width}`, () => {
+    test.use({ viewport: { width, height: 1024 } })
+
+    test('둘째 장의 부제가 접속 단추 밑으로 들어가지 않는다', async ({ page }) => {
+      await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const res = await route.fetch()
+        const body = (await res.json()) as { page: object }
+        await route.fulfill({ response: res, json: { ...body, name: '우리 동네 그림 모임이 함께 쓰는 아주 긴 이름의 노트', page: { ...body.page, seq: 2 } } })
+      })
+      await openNote(page)
+      await expect(page.getByText('접속 1', { exact: true })).toBeVisible()
+      const fit = await page.evaluate(() => {
+        const sub = document.querySelector<HTMLElement>('.note-sub')!
+        const countdown = document.querySelector<HTMLElement>('.countdown')!.getBoundingClientRect()
+        const chips = document.querySelector<HTMLElement>('.note-header .avatars')!.getBoundingClientRect()
+        const box = sub.getBoundingClientRect()
+        const apart = (a: DOMRect) => a.right <= chips.left || a.left >= chips.right || a.bottom <= chips.top || a.top >= chips.bottom
+        return { clipped: sub.scrollWidth > sub.clientWidth, sub: apart(box), countdown: apart(countdown), overflow: document.documentElement.scrollWidth - window.innerWidth }
+      })
+      expect(fit).toEqual({ clipped: false, sub: true, countdown: true, overflow: 0 })
+      await expect(page.locator('.countdown')).toHaveText(/^새 페이지까지 \d\d:\d\d:\d\d$/)
+    })
+  })
+}

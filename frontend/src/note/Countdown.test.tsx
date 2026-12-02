@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import { Countdown } from './Countdown'
 
 const MIN = 60_000
@@ -15,7 +15,8 @@ test.each([
   ['곧 닫힌다', 1 * MIN, true],
 ])('%s', (_, left, soon) => {
   const until = new Date(NOW + left).toISOString()
-  render(<Countdown until={until} clockOffset={0} />)
-  const el = screen.getByText(/^새 페이지까지/)
+  const { container } = render(<Countdown until={until} clockOffset={0} />)
+  const el = container.querySelector('.countdown')!
+  expect(el).toHaveTextContent(/^새 페이지까지 \d\d:\d\d:\d\d$/)
   expect(el.classList.contains('is-soon')).toBe(soon)
 })

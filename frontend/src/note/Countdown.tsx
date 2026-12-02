@@ -20,5 +20,11 @@ export function Countdown({ until, clockOffset }: Props) {
   }, [clockOffset])
 
   const left = millisUntil(until, now)
-  return <span className={left < SOON_MS ? 'countdown is-soon' : 'countdown'}>새 페이지까지 {formatCountdown(left)}</span>
+  // 앞말은 좁은 머리말(721~1023)에서 눈에서만 숨긴다: 낭독기는 늘 「새 페이지까지 hh:mm:ss」로 읽는다(#438)
+  return (
+    <span className={left < SOON_MS ? 'countdown is-soon' : 'countdown'}>
+      <span className="countdown-label">새 페이지까지 </span>
+      {formatCountdown(left)}
+    </span>
+  )
 }

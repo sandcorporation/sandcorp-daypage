@@ -538,9 +538,9 @@ test('만든 사람에게만 새 페이지 시각 버튼이 보이고, 봉인 �
   act(() => latest().emit('sync', [true]))
   expect(screen.getByRole('button', { name: '새 페이지 00:00' })).toBeInTheDocument()
   // 서버 시각 15:00, 봉인 예정 다음 날 00:00 → 약 9시간
-  expect(screen.getByText(/새 페이지까지 0[89]:/)).toBeInTheDocument()
+  expect(document.querySelector('.countdown')).toHaveTextContent(/새 페이지까지 0[89]:/)
   act(() => latest().receive(104, { type: 'note_page', key: '2026-10-15', dueAt: '2026-10-15T18:00:00+09:00', sealHour: 18 }))
-  expect(screen.getByText(/새 페이지까지 0[23]:/)).toBeInTheDocument()
+  expect(document.querySelector('.countdown')).toHaveTextContent(/새 페이지까지 0[23]:/)
   expect(screen.getByRole('button', { name: '새 페이지 18:00' })).toBeInTheDocument()
 })
 
