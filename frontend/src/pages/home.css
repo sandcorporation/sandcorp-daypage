@@ -362,6 +362,24 @@
 .note-item .note-card {
   padding-right: 56px;
 }
+.note-delete-label {
+  display: none;
+}
+@media (min-width: 721px) {
+  .note-delete {
+    width: auto;
+    padding: 0 10px;
+    gap: 4px;
+    font: inherit;
+    font-size: 13px;
+  }
+  .note-delete-label {
+    display: inline;
+  }
+  .note-item:has(.note-delete) .note-card {
+    padding-right: 92px;
+  }
+}
 
 /* 운영자 정지 안내 */
 .suspended-card {

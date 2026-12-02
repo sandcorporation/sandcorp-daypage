@@ -327,6 +327,8 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
                       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                         <path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
+                      {/* 단추 이름(aria-label)이 어느 노트인지까지 말한다. 폰은 아이콘만 */}
+                      <span className="note-delete-label" aria-hidden="true">지우기</span>
                     </button>
                   )}
                 </li>

@@ -32,6 +32,11 @@ test('#171 390 닫힌 노트를 지우려 하면 운영 사유가 확인 창 안
 
   await page.goto('/')
   const trash = page.getByRole('button', { name: '노트 삭제: e2e 닫힌 노트', exact: true })
+  // #434 넓은 화면은 아이콘 옆에 「지우기」를 두고 폰은 아이콘만이다
+  await expect(trash.getByText('지우기')).toBeHidden()
+  await page.setViewportSize({ width: 1024, height: 768 })
+  await expect(trash.getByText('지우기')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
   await trash.tap()
   const dialog = page.getByRole('alertdialog', { name: '노트 지우기 — ‘e2e 닫힌 노트’' })
   await expect(dialog).toBeVisible()
