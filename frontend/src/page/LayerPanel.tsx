@@ -177,7 +177,7 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
                   type="button"
                   className="layer-pick"
                   aria-pressed={isActive}
-                  aria-label={`${layer.name}${isActive ? ' (지금 그리는 레이어)' : ''}`}
+                  aria-label={`${layer.name} 그리는 레이어로 고르기`}
                   title="손잡이를 끌거나 Alt+↑/↓로 순서 바꾸기"
                   onClick={() => onCurrent(layer.id)}
                   onKeyDown={(e) => onPickKey(e, layer)}
