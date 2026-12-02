@@ -1021,7 +1021,8 @@ export function NotePage({ initial }: Props) {
     } catch (e) {
       setLeaving(false);
       setConfirmLeave(false);
-      show(e instanceof ApiError ? e.message : "노트에서 나가지 못했어요");
+      // 서버가 답하지 못한 실패(fetch가 던진 TypeError)는 연결이 끊긴 것이다
+      show(e instanceof ApiError ? e.message : "연결이 끊겨 나가지 못했어요. 다시 연결되면 눌러 주세요");
     }
   }, [note.id, note.name, navigate, show]);
 

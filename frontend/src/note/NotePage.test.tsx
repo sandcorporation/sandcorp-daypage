@@ -743,6 +743,22 @@ describe('성공한 쓰기 알림', () => {
     expect(screen.queryByRole('button', { name: '나가기' })).not.toBeInTheDocument()
   })
 
+  test('연결이 끊겨 나가기 요청이 닿지 못하면 다시 연결되면 누르라고 알린다(#415-9)', async () => {
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') throw new TypeError('Failed to fetch')
+      return respond({})
+    })
+    render(
+      <MemoryRouter>
+        <NotePage initial={NOTE} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('연결이 끊겨 나가지 못했어요. 다시 연결되면 눌러 주세요')).toBeInTheDocument()
+  })
+
   test('주인에게는 나가기가 없고 삭제만 있다', async () => {
     vi.stubGlobal('fetch', async () => respond({ members: [], kicked: [] }))
     render(
