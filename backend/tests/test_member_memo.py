@@ -4,7 +4,7 @@
 import pytest
 from django.test import Client
 
-from daypage.models import NoteMember, User
+from daypage.models import Note, NoteBan, NoteMember, User
 from tests.helpers import create_note, login_as
 
 pytestmark = pytest.mark.django_db
@@ -114,3 +114,18 @@ def test_memo_survives_kick_and_allow_again():
     kicked = owner.get(f"/api/notes/{note_id}/members").json()["kicked"]
     assert owner.delete(f"/api/notes/{note_id}/kicked/{kicked[0]['id']}").status_code == 204
     assert memos(owner, note_id) == ["", SECRET]
+
+
+def test_allow_again_tells_owner_when_memo_cannot_be_restored():
+    """#443-10 정원이 차서 참여자로 되돌리지 못하면 메모가 지워진다. 그 사실만 답에 싣는다."""
+    owner, _, note_id, member_id = setup()
+    assert put(owner, note_id, member_id, SECRET).status_code == 200
+    assert owner.post(f"/api/notes/{note_id}/members/{member_id}/kick").status_code == 200
+    ban = NoteBan.objects.get(note_id=note_id)
+    Note.objects.filter(pk=note_id).update(member_limit=1)
+
+    res = owner.delete(f"/api/notes/{note_id}/kicked/{ban.pk}")
+
+    assert res.status_code == 200
+    assert res.json() == {"memoLost": True}
+    assert SECRET not in res.content.decode()
