@@ -31,6 +31,7 @@
   word-break: keep-all;
 }
 .invite-desc {
+  word-break: keep-all;
   margin: 14px 0 0;
   font-size: 15px;
   line-height: 1.6;
@@ -64,6 +65,7 @@
   }
 }
 .invite-full {
+  word-break: keep-all;
   margin-top: 24px;
   min-height: 54px;
   display: flex;
@@ -76,6 +78,7 @@
   font-weight: 600;
 }
 .invite-foot {
+  word-break: keep-all;
   margin: 16px 0 0;
   font-size: 13px;
   line-height: 1.6;

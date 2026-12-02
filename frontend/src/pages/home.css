@@ -34,6 +34,7 @@
   min-width: 0;
 }
 .landing-kicker {
+  word-break: keep-all;
   margin: 0 0 18px;
   font-size: 30px;
   color: var(--accent);
@@ -138,6 +139,7 @@
   white-space: nowrap;
 }
 .landing-sticker {
+  word-break: keep-all;
   position: absolute;
   /* 위 오른쪽에 두면 「n명 함께 쓰는 중」을 가린다 */
   right: -6px;
