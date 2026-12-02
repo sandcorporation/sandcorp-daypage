@@ -150,6 +150,11 @@ export function NotePage({ initial }: Props) {
     saveToolbarDock(next);
   }, []);
   const [tool, setTool] = useState<ToolKind>(prefs.tool);
+  // 사진을 올리는 동안 바꾼 도구도 보게 ref 로 읽는다
+  const toolRef = useRef(tool);
+  useEffect(() => {
+    toolRef.current = tool;
+  }, [tool]);
   const [chosenInk, setChosenInk] = useState<string>(prefs.ink);
   // 최근 쓴 색(최신이 앞). 잉크를 고를 때마다 앞에 넣는다
   const [recentInks, setRecentInks] = useState<string[]>(prefs.recentInks);
@@ -391,8 +396,12 @@ export function NotePage({ initial }: Props) {
     origin,
     scale,
     view,
-    // 붙이자마자 옮기거나 크기를 바꿀 수 있게 선택·이동 도구로
-    onPlaced: () => setTool("select"),
+    // 붙이자마자 옮기거나 크기를 바꿀 수 있게 선택·이동 도구로. 도구가 바뀌었으면 알림에서 말한다(#443-29)
+    onPlaced: () => {
+      const switched = toolRef.current !== "select";
+      setTool("select");
+      return switched ? "선택·이동 도구로 바꿨어요" : undefined;
+    },
     show,
   });
   // 알림의 「되돌리기」는 그 빼기가 되돌리기 맨 위일 때만 둔다(#443-12)
