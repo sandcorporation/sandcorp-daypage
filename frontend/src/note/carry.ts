@@ -32,7 +32,7 @@ export const CARRY_START: Carry = { pending: 0, handed: false, retiring: 0, refu
 export type CarryEvent =
   /** 내가 이 장 문서를 동작 하나(transaction) 고쳤다. live: 그때 맞춰진 연결이 있었다(그 연결이 바로 보냈다) */
   | { type: 'edit'; live: boolean }
-  /** 연결이 서버와 맞춰졌다: 남은 편집은 그 연결이 sync로 보냈다 */
+  /** 연결이 서버와 맞춰졌거나 서버가 내 편집을 모두 받았다고 답했다: 남은 편집은 서버에 있다 */
   | { type: 'synced' }
   /** 이 장 연결이 교체 알림(100)을 받았거나, 맞춘 뒤 4409로 닫혔다(서버가 그 연결로 받은 편집을 셈한다) */
   | { type: 'rolled' }

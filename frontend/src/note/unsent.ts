@@ -90,7 +90,7 @@ export function listenForAnswers(provider: WebsocketProvider, onAnswer: () => vo
  * 서버에 닿지 않은 내 변경이 있는지. 남이 보낸 갱신(origin이 provider)은 세지 않고, 커서(awareness)는 문서를 바꾸지
  * 않으니 처음부터 들어오지 않는다. 장(문서)이 바뀌면 새로 센다.
  *
- * 확인 근거(#258, #260): 맞춰진 동안 그리면 잠시 뒤 같은 연결로 sync step1을 보낸다. 서버는 한 연결의 메시지를 받은
+ * 확인 근거(#258, #260): 소켓이 맞춰진 동안 그리면 잠시 뒤 같은 연결로 sync step1을 보낸다. 서버는 한 연결의 메시지를 받은
  * 차례대로 처리하고, 그때까지 받은 편집이 커밋된 뒤에 받은 차례대로 답(step2)을 보내므로, 답이 오면 step1보다 먼저
  * 보낸 내 갱신은 모두 저장됐다.
  */
@@ -100,15 +100,27 @@ export const unsentWarning = (count: number) => `아직 저장을 확인하지 �
 /** 떠나기 창 제목 */
 export const UNSENT_TITLE = '저장을 확인하지 못한 변경이 있어요'
 
-/** 보내지 못한 변경 수(없으면 0) */
-export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null, live: boolean, screen: UnsentScreen): number {
+/**
+ * 보내지 못한 변경 수(없으면 0).
+ *
+ * 확인은 화면의 연결 상태(`live`)가 아니라 소켓이 연결·맞춤 상태이면 묻는다(#443-5): 브라우저가 offline 사건을 내도
+ * 소켓이 살아 있으면 내 갱신은 그 소켓으로 나가고 답이 온다. 말없이 죽은 소켓은 답이 없어 그대로 남는다. 즉 상태를
+ * 낙관해 빼지 않고 서버의 답만 근거로 뺀다. `onAllConfirmed`는 이 장에서 낸 갱신이 모두 확인됐을 때 부른다.
+ */
+export function useUnsentChanges(
+  doc: Y.Doc,
+  provider: WebsocketProvider | null,
+  live: boolean,
+  screen: UnsentScreen,
+  onAllConfirmed?: () => void,
+): number {
   const [state, dispatch] = useReducer(
     (s: { doc: Y.Doc; unsent: Unsent }, e: UnsentEvent | { type: 'doc'; doc: Y.Doc }) =>
       e.type === 'doc' ? { doc: e.doc, unsent: UNSENT_START } : { ...s, unsent: unsentAfter(s.unsent, e) },
     { doc, unsent: UNSENT_START },
   )
   const providerRef = useRef(provider)
-  const liveRef = useRef(live)
+  const allConfirmed = useRef(onAllConfirmed)
   /** 이 장에서 낸 내 갱신 수(reducer의 edits와 같은 수) */
   const edits = useRef(0)
   /** 답을 기다리는 확인마다 보낼 때까지의 내 갱신 수, 보낸 차례대로 */
@@ -116,8 +128,8 @@ export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null,
   const checkTimer = useRef<number | undefined>(undefined)
   useEffect(() => {
     providerRef.current = provider
-    liveRef.current = live
-  }, [provider, live])
+    allConfirmed.current = onAllConfirmed
+  }, [provider, onAllConfirmed])
 
   useEffect(() => {
     if (!provider) return
@@ -125,7 +137,9 @@ export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null,
     const forget = () => void (waiting.current = [])
     const stop = listenForAnswers(provider, () => {
       const upTo = waiting.current.shift()
-      if (upTo !== undefined) dispatch({ type: 'confirmed', upTo })
+      if (upTo === undefined) return
+      dispatch({ type: 'confirmed', upTo })
+      if (upTo === edits.current) allConfirmed.current?.()
     })
     provider.on('status', forget)
     return () => {
@@ -142,7 +156,8 @@ export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null,
     const check = () => {
       checkTimer.current = undefined
       const p = providerRef.current
-      if (!liveRef.current || !p?.wsconnected || !p.ws) return
+      // 맞추기 전에 보내면 첫 맞춤의 step2를 이 확인의 답으로 읽는다
+      if (!p?.wsconnected || !p.synced || !p.ws) return
       p.ws.send(checkMessage(doc))
       waiting.current.push(edits.current)
     }
@@ -150,7 +165,7 @@ export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null,
       if (origin !== null && origin === providerRef.current) return dispatch({ type: 'remote' })
       edits.current += 1
       dispatch({ type: 'local' })
-      if (liveRef.current && checkTimer.current === undefined) checkTimer.current = window.setTimeout(check, CHECK_AFTER_MS)
+      if (providerRef.current?.wsconnected && checkTimer.current === undefined) checkTimer.current = window.setTimeout(check, CHECK_AFTER_MS)
     }
     doc.on('update', onUpdate)
     return () => {

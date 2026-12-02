@@ -22,6 +22,11 @@ export class FakeProvider extends ObservableV2<Record<string, (...args: any[]) =
   /** 서버로 보낸 메시지 */
   sent: Uint8Array[] = []
   ws = { send: (message: Uint8Array) => void this.sent.push(message) }
+  /** y-websocket처럼 sync 사건을 내기 전에 맞춤 여부를 바꾼다 */
+  emit(name: string, args: unknown[]) {
+    if (name === 'sync') this.synced = args[0] as boolean
+    super.emit(name, args as never)
+  }
   /** destroy로 연결을 닫았다(닫힌 연결로는 아무것도 받지 못한다) */
   destroyed = false
   constructor(_url: string, _room: string, doc: Y.Doc) {

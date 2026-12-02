@@ -655,6 +655,7 @@ export function NotePage({ initial }: Props) {
     reconnect,
     switching,
     abandonSwitch,
+    confirmedAll,
   } = useRealtime({
     noteId: note.id,
     pageKey: note.page.key,
@@ -670,11 +671,17 @@ export function NotePage({ initial }: Props) {
   reconnectRef.current = reconnect;
   abandonSwitchRef.current = abandonSwitch;
   // 끊긴 채 쓴 것이 남아 있으면 탭을 떠나기 전에 묻는다(#250). 이 화면은 늘 쓸 수 있는 오늘 장이다.
-  const unsent = useUnsentChanges(doc, provider, status === "connected" && synced, {
-    switching,
-    readOnly: false,
-    blocked: fatal !== null || queuePosition !== null,
-  });
+  const unsent = useUnsentChanges(
+    doc,
+    provider,
+    status === "connected" && synced,
+    {
+      switching,
+      readOnly: false,
+      blocked: fatal !== null || queuePosition !== null,
+    },
+    confirmedAll,
+  );
   useLeaveWarning(unsent > 0);
   const online = useOnline();
   const leaveGuard = useInAppLeaveGuard(unsent > 0);

@@ -62,15 +62,16 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function setup() {
+function setup(onAllConfirmed?: () => void) {
   vi.useFakeTimers()
   const doc = new Y.Doc()
   docs.push(doc)
   const fake = new FakeProvider('', '', doc)
+  fake.synced = true
   const provider = fake as unknown as WebsocketProvider
   const hook = renderHook(
     ({ doc, live }: { doc: Y.Doc; live: boolean }) => {
-      const unsent = useUnsentChanges(doc, provider, live, NOTE)
+      const unsent = useUnsentChanges(doc, provider, live, NOTE, onAllConfirmed)
       useLeaveWarning(unsent > 0)
       return unsent > 0
     },
@@ -119,12 +120,43 @@ test('끊긴 연결로 보낸 확인의 답은 새 연결의 답으로 치지 �
   expect(hook.result.current).toBe(true)
 })
 
-test('맞춰지지 않은 동안에는 확인을 보내지 않는다', () => {
+test.each([
+  ['소켓이 닫힘', { wsconnected: false, synced: false }],
+  ['아직 맞추기 전', { wsconnected: true, synced: false }],
+])('소켓이 맞춰지지 않은 동안에는 확인을 보내지 않는다: %s', (_, socket) => {
   const { doc, fake, hook } = setup()
+  Object.assign(fake, socket)
   hook.rerender({ doc, live: false })
   draw(doc)
   checkSent()
   expect(fake.sent).toHaveLength(0)
+})
+
+// #443-5 확인 근거는 소켓이지 화면의 연결 상태가 아니다. 브라우저가 offline 사건을 냈어도(화면 live 거짓) 소켓이 맞춰져
+// 있으면 묻는다. 말없이 죽은 소켓은 답이 없어 남은 것으로 있고, 산 소켓은 답이 와 확인된다.
+test('화면이 끊겼다고 해도 소켓이 맞춰져 있으면 확인을 묻고, 답이 와야만 빠진다', () => {
+  const onAllConfirmed = vi.fn()
+  const { doc, fake, hook } = setup(onAllConfirmed)
+  hook.rerender({ doc, live: false })
+  draw(doc)
+  checkSent()
+  expect(fake.sent).toHaveLength(1)
+  expect(hook.result.current).toBe(true)
+  expect(onAllConfirmed).not.toHaveBeenCalled()
+  act(() => fake.answerChecks())
+  expect(hook.result.current).toBe(false)
+  expect(onAllConfirmed).toHaveBeenCalledTimes(1)
+})
+
+test('확인을 보낸 뒤에 더 그렸으면 그 답으로는 「모두 확인」이 아니다', () => {
+  const onAllConfirmed = vi.fn()
+  const { doc, fake, hook } = setup(onAllConfirmed)
+  draw(doc)
+  checkSent()
+  draw(doc)
+  act(() => fake.answerChecks())
+  expect(hook.result.current).toBe(true)
+  expect(onAllConfirmed).not.toHaveBeenCalled()
 })
 
 test('오프라인에서 그리면 묻고, 다시 연결해 맞추면 묻지 않는다', () => {

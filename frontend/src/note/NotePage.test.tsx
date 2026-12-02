@@ -1406,6 +1406,39 @@ describe('떠나기 전 확인', () => {
     expect(leaving()).toBe(false)
   })
 
+  // #443-5 브라우저만 오프라인이라 하고 소켓은 산 때. 서버가 받았다고 답한 편집은 남은 것도, 잃은 것도 아니다
+  describe('offline 사건 뒤의 서버 확인', () => {
+    const refused = () =>
+      act(() => {
+        latest().emit('status', [{ status: 'connecting' }])
+        latest().emit('connection-close', [{ code: 4409 }])
+      })
+    const drawOffline = (answered: boolean) => {
+      vi.useFakeTimers()
+      renderNote()
+      live()
+      offline()
+      draw()
+      act(() => void vi.advanceTimersByTime(CHECK_AFTER_MS))
+      if (answered) act(() => latest().answerChecks())
+      vi.useRealTimers()
+    }
+
+    test('답이 오면 떠나기를 묻지 않고, 그 뒤 다시 붙기가 거절돼도 잃었다고 하지 않는다', () => {
+      drawOffline(true)
+      expect(leaving()).toBe(false)
+      refused()
+      expect(screen.queryByText(new RegExp(LOST))).not.toBeInTheDocument()
+    })
+
+    test('답이 없으면(말없이 죽은 소켓) 묻고, 거절되면 잃었다고 알린다', () => {
+      drawOffline(false)
+      expect(leaving()).toBe(true)
+      refused()
+      expect(screen.getAllByText(new RegExp(LOST)).length).toBeGreaterThan(0)
+    })
+  })
+
   // #252 앱 안 링크(「기록」)로 노트를 떠날 때도 묻는다
   function renderRoutes() {
     render(

@@ -109,7 +109,10 @@ export const SILENT_AFTER_MS = 15_000
 type Ledger = {
   doc: Y.Doc
   state: Carry
-  /** 지금 provider가 서버와 맞춰져 있고 브라우저가 온라인이다(이때 한 편집은 그 연결이 바로 보낸다) */
+  /**
+   * 지금 provider가 서버와 맞춰졌고 그 뒤 offline 사건이 없었다(이때 한 편집은 그 연결이 바로 보낸다).
+   * 거짓인 동안 센 편집도 서버가 받았다고 답하면 거둔다(`confirmedAll`, #443-5).
+   */
   live: boolean
   /** 물러나는 옛 연결을 놓는 함수들. 새 연결이 맞춰지면 모두 부른다. */
   retirees: Set<() => void>
@@ -193,7 +196,7 @@ export function useRealtime({
     const onTransaction = (tr: Y.Transaction) => {
       if (!tr.local) return
       if (editCount(tr) === 0) return
-      const next = carryAfter(book.state, { type: 'edit', live: book.live && navigator.onLine })
+      const next = carryAfter(book.state, { type: 'edit', live: book.live })
       book.state = next.state
       if (next.lost > 0) onEditsLostRef.current?.(next.lost)
     }
@@ -316,7 +319,7 @@ export function useRealtime({
     const onSync = (isSynced: boolean) => {
       setSynced(isSynced)
       syncedHere = isSynced
-      book.live = isSynced && navigator.onLine
+      book.live = isSynced
       if (!isSynced) return
       healthy.current = true
       endSwitch()
@@ -394,8 +397,12 @@ export function useRealtime({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId, pageKey, doc, generation])
 
+  /** 서버가 이 장의 내 편집을 모두 받았다고 답했다(unsent.ts): 맞춰진 연결 없이 했다고 센 것도 서버에 있다 */
+  const confirmedAll = useCallback(() => {
+    ledger.current.state = carryAfter(ledger.current.state, { type: 'synced' }).state
+  }, [])
   /** 지금 provider를 버리고 새로 붙는다 */
   const reconnect = useCallback(() => setGeneration((g) => g + 1), [])
 
-  return { provider, status, synced, queuePosition, reconnect, switching, abandonSwitch }
+  return { provider, status, synced, queuePosition, reconnect, switching, abandonSwitch, confirmedAll }
 }
