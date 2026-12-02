@@ -31,12 +31,10 @@ export function NoteName({ name, editable, onRename }: Props) {
 
   const inputRef = useRef<HTMLInputElement>(null)
   // 이름 칸 밖을 누르면 그 누름은 편집을 끝내는 데만 쓴다: 종이를 눌러 끝낼 때 점이 찍히지 않게 누름을 여기서 거둔다
-  const draftRef = useRef(draft)
-  draftRef.current = draft
-  const nameRef = useRef(name)
-  nameRef.current = name
-  const renameRef = useRef(onRename)
-  renameRef.current = onRename
+  const latest = useRef({ draft, name, onRename })
+  useEffect(() => {
+    latest.current = { draft, name, onRename }
+  })
   useEffect(() => {
     if (!editing) return
     const onDown = (e: PointerEvent) => {
@@ -47,7 +45,8 @@ export function NoteName({ name, editable, onRename }: Props) {
       e.preventDefault()
       e.stopPropagation()
       setEditing(false)
-      if (draftRef.current.trim() !== nameRef.current) void renameRef.current(draftRef.current)
+      const { draft: text, name: current, onRename: rename } = latest.current
+      if (text.trim() !== current) void rename(text)
     }
     document.addEventListener('pointerdown', onDown, true)
     return () => document.removeEventListener('pointerdown', onDown, true)
