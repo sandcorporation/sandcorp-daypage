@@ -531,8 +531,8 @@ export function Toolbar(props: Props) {
               data-shape-tool
               type="button"
               className="tool-btn"
-              aria-label={`도형 (${shapeInfo.name})`}
-              title={`도형 (${shapeInfo.name})${keyHint(keymap, 'shape')} · 다시 누르면 도형 종류`}
+              aria-label={`도형: ${shapeInfo.name}`}
+              title={`도형: ${shapeInfo.name}${keyHint(keymap, 'shape')} · 다시 누르면 도형 종류`}
               aria-pressed={tool === 'shape'}
               aria-haspopup="dialog"
               aria-expanded={shapeOpen}
@@ -541,7 +541,8 @@ export function Toolbar(props: Props) {
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                 <path d={shapeInfo.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
-              <span className="tool-label" aria-hidden="true">{t.label}</span>
+              {/* 도형 종류는 다시 눌러야 열리니 지금 도형을 글로 보인다(#443-32) */}
+              <span className="tool-label" aria-hidden="true">{shapeInfo.name}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {shapeOpen && (
