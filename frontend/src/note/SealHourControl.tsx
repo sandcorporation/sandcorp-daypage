@@ -133,7 +133,6 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
               ))}
             </select>
           </label>
-          <p className="member-help">매일 이 시각에 새 페이지가 열리고, 쓰던 페이지는 기록에 보관돼요.</p>
           <button
             type="button"
             className="btn btn-primary member-save"

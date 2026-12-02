@@ -1735,7 +1735,9 @@
 .layer-icon-btn:hover {
   background: var(--paper-dark);
 }
-.layer-icon-btn[aria-pressed='false'] {
+/* 꺼진 것(보이기 풀림·잠금 풀림)은 흐리게. 사진의 「숨기기」 단추(hide-toggle)는 눌림이 꺼진 쪽이다 */
+.layer-icon-btn[aria-pressed='false']:not(.hide-toggle),
+.layer-icon-btn.hide-toggle[aria-pressed='true'] {
   color: #9aa0ae;
 }
 .layer-icon-btn:disabled {

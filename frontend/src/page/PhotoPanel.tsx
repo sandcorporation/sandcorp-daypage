@@ -122,8 +122,8 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                 <button
                   type="button"
                   className="layer-icon-btn"
-                  aria-label={`${name} 빼기`}
-                  title="사진 빼기(되돌리기로 다시 살아나요)"
+                  aria-label={`${name} 모두에게서 빼기`}
+                  title="모두에게서 빼기"
                   onClick={() => {
                     onHighlight?.(null)
                     deletePhoto(doc, p.id, origin)
@@ -134,10 +134,10 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                 </button>
                 <button
                   type="button"
-                  className="layer-icon-btn"
-                  aria-label={`${name} 보이기`}
-                  title="내 화면에서만 보이기·숨기기"
-                  aria-pressed={!isHidden}
+                  className="layer-icon-btn hide-toggle"
+                  aria-label={`${name} 내 화면에서만 숨기기`}
+                  title="내 화면에서만 숨기기"
+                  aria-pressed={isHidden}
                   onClick={() => onToggleHidden(p.id)}
                 >
                   <Icon d={isHidden ? EYE_OFF : EYE}>
@@ -151,16 +151,12 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
       )}
       {announced}
       <div className="layer-foot">
-        <button type="button" className="btn" aria-disabled={!!addBlocked || undefined} title={addBlocked ?? undefined} onClick={() => addBlocked || onAdd()}>
+        <button type="button" className="btn" aria-disabled={!!addBlocked || undefined} title={addBlocked ?? '용량을 줄여서 붙여요'} onClick={() => addBlocked || onAdd()}>
           + 사진 붙이기
         </button>
         <p className="tool-pop-caption">
-          {photos.length}/{PHOTO_LIMIT}장 · 서버 비용 때문에 한 페이지에 {PHOTO_LIMIT}장까지, 용량을 줄여서 붙여요.
+          {photos.length}/{PHOTO_LIMIT}장
         </p>
-        <p className="tool-pop-caption">
-          위에 있는 사진이 앞에 보여요. 사진은 종이 위, 그림과 글씨 아래에 깔려요. 옮기기·크기 바꾸기는 선택·이동 도구로 해요.
-        </p>
-        <p className="tool-pop-caption">눈은 내 화면에서만 숨기고, 빼기와 순서는 모두에게 적용돼요.</p>
       </div>
     </div>
   )
