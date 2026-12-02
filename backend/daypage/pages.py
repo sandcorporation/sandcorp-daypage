@@ -130,6 +130,16 @@ def recorded_pages(note: Note) -> list[tuple[Page, dt.datetime, dt.datetime]]:
     return result[::-1]
 
 
+def current_opened_at(note: Note, now: dt.datetime | None = None) -> dt.datetime:
+    """지금 쓰는 장이 실제로 열린 때(앞 장을 바로 봉인했으면 그 장이 닫힌 때). 장을 만들지는 않는다."""
+    now = now or clock.now()
+    last = _latest(note)
+    live = last is not None and last.sealed_at is None and now < last.due_at
+    start = last.opened_at if live else clock.boundary_before(now, note.seal_hour)
+    previous = Page.objects.filter(note=note, sealed_at__isnull=False).defer("state").order_by("-date", "-seq").first()
+    return start if previous is None else max(start, _closed_at(previous))
+
+
 def load_updates(page_id: int) -> list[bytes]:
     """스냅샷과 남은 증분을 순서대로 읽는다."""
     state = Page.objects.filter(pk=page_id).values_list("state", flat=True).get()

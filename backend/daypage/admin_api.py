@@ -247,6 +247,7 @@ def note_detail(request, note_id: str):
         "closed": moderation.closed(note),
         # 지금 쓰는 장의 키(장을 만들지는 않는다)
         "openPage": pages.current_key(note),
+        "openPageOpenedAt": pages.current_opened_at(note).astimezone(clock.KST).isoformat(),
         "sealHour": note.seal_hour,
         "members": [
             {

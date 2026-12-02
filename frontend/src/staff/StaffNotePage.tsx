@@ -17,9 +17,11 @@ type StaffNote = {
   paper: unknown
   /** 지금 쓰는 장의 키 */
   openPage: string
+  /** 지금 쓰는 장이 열린 때 */
+  openPageOpenedAt: string
   closed: { at: string; reason: string } | null
   members: { id: number; userId: number; nickname: string; color: string }[]
-  pages: { key: string; date: string; seq: number; participantCount: number; strokeCount: number; textBoxCount: number | null; paper: unknown }[]
+  pages: { key: string; date: string; seq: number; openedAt: string; closedAt: string; participantCount: number; strokeCount: number; textBoxCount: number | null; paper: unknown }[]
 }
 
 /**
@@ -56,12 +58,14 @@ export function StaffNotePage() {
   if (!note) return <div className="grid-bg" />
 
   const days = [
-    { key: note.openPage, label: '열린 페이지', meta: '지금 쓰는 중', paper: note.paper },
+    // 열린 장은 끝이 없다: 저장한 때가 기간의 끝이 된다
+    { key: note.openPage, label: '열린 페이지', meta: '지금 쓰는 중', paper: note.paper, span: { openedAt: note.openPageOpenedAt } },
     ...note.pages.map((p) => ({
       key: p.key,
       label: formatShortDate(p.date) + seqTail(p.seq),
       meta: `쓴 사람 ${p.participantCount}명 · ${pageCounts(p.strokeCount, p.textBoxCount)}`,
       paper: p.paper,
+      span: { openedAt: p.openedAt, closedAt: p.closedAt },
     })),
   ]
   const selected = days.find((d) => d.key === pageKey) ?? days[0]
@@ -115,6 +119,7 @@ export function StaffNotePage() {
           pageKey={selected.key}
           label={selected.key === note.openPage ? `열린 페이지 · ${pageName(selected.key)}` : pageName(selected.key)}
           paper={normalizePaper(selected.paper)}
+          span={selected.span}
           src={`/api/admin/notes/${noteId}/pages/${selected.key}`}
           photos={photoBase(noteId, true)}
         />

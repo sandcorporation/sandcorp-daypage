@@ -274,8 +274,8 @@ export function SealedPageView({
   photos?: string
   /** 제목(없으면 날짜) */
   label?: string
-  /** 열려 있던 때. 하루를 다 채우지 않았으면 제목 밑과 저장 파일 이름에 기간을 보인다. */
-  span?: { openedAt: string; closedAt: string }
+  /** 열려 있던 때(closedAt이 없으면 아직 열린 장). 하루를 다 채우지 않았으면 제목 밑(닫힌 장)과 저장 파일 이름에 기간을 보인다. */
+  span?: { openedAt: string; closedAt?: string }
 }) {
   const doc = useMemo(() => new Y.Doc(), [])
   const [loaded, setLoaded] = useState<'loading' | 'ok' | 'missing'>('loading')
@@ -290,7 +290,7 @@ export function SealedPageView({
   const [saving, setSaving] = useState(false)
   const { toast, show } = useToast()
   const photoSrc = photos ?? photoBase(noteId)
-  const period = span ? formatPagePeriod(span.openedAt, span.closedAt) : null
+  const period = span?.closedAt ? formatPagePeriod(span.openedAt, span.closedAt) : null
 
   useEffect(() => {
     api<ArrayBuffer>(src ?? `/api/notes/${noteId}/pages/${pageKey}`)
@@ -305,7 +305,8 @@ export function SealedPageView({
     if (saving) return
     setSaving(true)
     try {
-      downloadBlob(await renderPagePng(doc, 1, paper, photoSrc), exportFileName(noteName, pageFileTail(pageKey, span)))
+      const saved = span && { openedAt: span.openedAt, closedAt: span.closedAt ?? new Date().toISOString() }
+      downloadBlob(await renderPagePng(doc, 1, paper, photoSrc), exportFileName(noteName, pageFileTail(pageKey, saved)))
       show('이미지를 내려받았어요')
     } catch {
       show('이미지를 만들지 못했어요')

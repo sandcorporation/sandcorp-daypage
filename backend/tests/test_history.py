@@ -171,3 +171,5 @@ def test_page_sealed_right_away_shows_when_it_was_really_open(history, monkeypat
         assert got[1] == ("2026-10-16", "10-16T00:00", "10-16T14:00")
     detail = staff().get(f"/api/admin/notes/{note_id}").json()
     assert [(p["key"], p["openedAt"][5:16], p["closedAt"][5:16]) for p in detail["pages"]] == got
+    # 지금 쓰는 장은 마지막 장이 닫힌 때부터다(운영자 저장 이미지의 기간)
+    assert detail["openPageOpenedAt"][5:16] == "10-17T08:00"
