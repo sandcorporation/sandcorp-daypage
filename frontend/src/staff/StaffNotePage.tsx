@@ -68,7 +68,7 @@ export function StaffNotePage() {
     ...note.pages.map((p) => ({
       key: p.key,
       label: dayName(p.date, p.seq),
-      meta: `쓴 사람 ${p.participantCount}명 · ${pageCounts(p.strokeCount, p.textBoxCount, p.photoCount)}`,
+      meta: pageCounts(p.participantCount, p.strokeCount, p.textBoxCount, p.photoCount),
       paper: p.paper,
       span: { openedAt: p.openedAt, closedAt: p.closedAt },
     })),

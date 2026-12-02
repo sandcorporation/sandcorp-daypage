@@ -105,15 +105,17 @@ test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 
   expect(screen.queryByText(/참여 \d+명/)).toBeNull()
 })
 
-test('글 상자를 센 장은 「획 n개 · 글 상자 m개」, 세기 전에 보관한 장은 획 수만 보인다(#425-17)', async () => {
+test('기록의 개수는 있는 것만 적고, 세기 전에 보관한 장은 글 상자를 빼며, 다 0이면 쓴 사람만 보인다(#425-17, #443-26)', async () => {
   const pass = vi.mocked(fetch).getMockImplementation()!
   vi.mocked(fetch).mockImplementation(async (url) =>
     String(url) === '/api/notes/n1/pages'
-      ? json([{ ...sealed[0], strokeCount: 0, textBoxCount: 2, photoCount: 0 }, { ...sealed[1], strokeCount: 7, textBoxCount: null, photoCount: 3 }])
+      ? json([{ ...sealed[0], strokeCount: 0, textBoxCount: 2, photoCount: 0 }, { ...sealed[1], strokeCount: 7, textBoxCount: null, photoCount: 3 }, { ...sealed[1], key: 'empty', date: '2026-10-01', strokeCount: 0, textBoxCount: 0, photoCount: 0 }])
       : pass(url),
   )
   open()
-  expect(await screen.findByText(/획 0개 · 글 상자 2개$/)).toBeInTheDocument()
+  expect(await screen.findByText(/^쓴 사람 \d+명 · 글 상자 2개$/)).toBeInTheDocument()
+  expect(screen.getByText(/^쓴 사람 \d+명$/)).toBeInTheDocument()
+  expect(screen.queryByText(/ 0개/)).toBeNull()
   // #434 사진은 있을 때만 장수를 붙인다
   expect(screen.getByText(/획 7개 · 사진 3장$/)).toBeInTheDocument()
 })
