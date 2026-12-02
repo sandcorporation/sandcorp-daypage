@@ -33,7 +33,7 @@ for (const width of [390, 820]) {
         page,
         saved,
         { tap: (p) => hands.fingerTap(p), drag: (f, t) => hands.fingerDrag(f, t, 6) },
-        async () => (await rotateButton(page, '시계 방향으로 돌리기')).tap(),
+        async () => (await rotateButton(page, '화면 시계 방향으로 돌리기')).tap(),
       )
     })
   })

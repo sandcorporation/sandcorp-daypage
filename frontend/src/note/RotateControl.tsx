@@ -29,7 +29,7 @@ const EDGE = 8
 export function RotateControl({ view, keymap, onRotate, onMirror, onReset, zoom }: Props) {
   const changed = !isIdentityView(view)
   const stateId = useId()
-  const groupId = useId()
+  const popupId = useId()
   const compact = useMediaQuery(PHONE_QUERY)
   const [open, setOpen] = useState(false)
   const dockRef = useRef<HTMLDivElement>(null)
@@ -75,18 +75,17 @@ export function RotateControl({ view, keymap, onRotate, onMirror, onReset, zoom 
 
   const buttons = (
     <div
-      id={groupId}
       className="rotate-control"
       role="group"
-      aria-label="돌리기·뒤집기"
+      aria-label="화면 돌리기·뒤집기"
       data-changed={changed || undefined}
     >
-      <button type="button" aria-label="반시계 방향으로 돌리기" title={`반시계 방향으로 돌리기${keyHint(keymap, 'rotateCcw')}`} onClick={() => onRotate(-1)}>
+      <button type="button" aria-label="화면 반시계 방향으로 돌리기" title={`화면 반시계 방향으로 돌리기${keyHint(keymap, 'rotateCcw')}`} onClick={() => onRotate(-1)}>
         <svg {...ICON}>
           <path d="M4.5 8a6 6 0 1 1-.5 4M4.5 3.5V8H9" {...STROKE} />
         </svg>
       </button>
-      <button type="button" aria-label="시계 방향으로 돌리기" title={`시계 방향으로 돌리기${keyHint(keymap, 'rotateCw')}`} onClick={() => onRotate(1)}>
+      <button type="button" aria-label="화면 시계 방향으로 돌리기" title={`화면 시계 방향으로 돌리기${keyHint(keymap, 'rotateCw')}`} onClick={() => onRotate(1)}>
         <svg {...ICON}>
           <path d="M15.5 8a6 6 0 1 0 .5 4M15.5 3.5V8H11" {...STROKE} />
         </svg>
@@ -130,10 +129,10 @@ export function RotateControl({ view, keymap, onRotate, onMirror, onReset, zoom 
         ref={toggleRef}
         type="button"
         className="rotate-toggle"
-        aria-label={zoom ? '돌리기·배율' : '돌리기'}
-        title={`${zoom ? '돌리기·뒤집기·배율' : '돌리기·뒤집기'}${changed ? ' (돌아가거나 뒤집혀 있어요)' : ''}`}
+        aria-label={zoom ? `화면 돌리기·배율, 지금 ${zoom.percent}%` : '화면 돌리기'}
+        title={`${zoom ? '화면 돌리기·뒤집기·배율' : '화면 돌리기·뒤집기'}${changed ? ' (돌아가거나 뒤집혀 있어요)' : ''}`}
         aria-expanded={open}
-        aria-controls={open ? groupId : undefined}
+        aria-controls={open ? popupId : undefined}
         onClick={() => setOpen((o) => !o)}
       >
         <svg {...ICON}>
@@ -143,7 +142,7 @@ export function RotateControl({ view, keymap, onRotate, onMirror, onReset, zoom 
         {zoom && <span className="rotate-percent">{zoom.percent}%</span>}
       </button>
       {open && (
-        <div ref={popupRef} className="rotate-popup">
+        <div ref={popupRef} id={popupId} className="rotate-popup">
           {buttons}
           {zoom?.control}
         </div>

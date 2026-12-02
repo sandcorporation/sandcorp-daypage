@@ -335,7 +335,7 @@ for (const size of LANDSCAPE) {
         test(`#299 ${size.name} ${dockName} 도구 막대, 보기 ${turns * 90}°: 서식 막대 단추가 모두 화면 안에서 눌린다`, async ({ page }) => {
           await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
           const saved = await openNote(page)
-          for (let i = 0; i < turns; i++) await (await rotateButton(page, '시계 방향으로 돌리기')).tap()
+          for (let i = 0; i < turns; i++) await (await rotateButton(page, '화면 시계 방향으로 돌리기')).tap()
           await tapBox(page, saved)
           await page.screenshot({ path: `test-results/shots-299/bar-${dock}-${turns * 90}-${size.name}.png` })
           expect(await barButtonsBlocked(page)).toBe(0)
@@ -388,7 +388,7 @@ async function rectOf(page: Page, selector: string): Promise<Rect> {
   })
 }
 
-const turnRight = async (page: Page) => (await rotateButton(page, '시계 방향으로 돌리기')).tap()
+const turnRight = async (page: Page) => (await rotateButton(page, '화면 시계 방향으로 돌리기')).tap()
 
 test.describe('#308 낮은 화면 터치 844x390', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })

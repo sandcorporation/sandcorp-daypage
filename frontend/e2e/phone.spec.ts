@@ -89,7 +89,7 @@ test('#425·#428 360 화면 고정 중에는 「돌리기·배율」로 펼쳐 �
   const zoom = page.getByRole('group', { name: '확대·축소' })
   await page.getByRole('button', { name: /^화면 고정/ }).tap()
   await expect(zoom).toHaveCount(0)
-  await page.getByRole('button', { name: '돌리기·배율' }).tap()
+  await page.getByRole('button', { name: /^화면 돌리기·배율/ }).tap()
   const fit = zoom.getByRole('button', { name: '화면에 맞추기' })
   const before = parseInt(await fit.innerText(), 10)
   await zoom.getByRole('button', { name: '확대' }).tap()

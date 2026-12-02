@@ -10,7 +10,7 @@ for (const rotation of [0, 90, 180, 270]) {
     test(`#377 1280 마우스, 보기 ${rotation}°·100%, ${writingP ? 'P를 쓰는 중' : '쓰지 않을 때'}: Q 테두리 +${at}px를 누르고 친 Z가 Q에 들어간다`, async ({ page }) => {
       const saved = await openNote(page)
       await page.keyboard.press('t')
-      const rotate = page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true })
+      const rotate = page.getByRole('button', { name: '화면 시계 방향으로 돌리기', exact: true })
       for (let i = 0; i < rotation / 90; i++) await rotate.click()
       const zoomIn = page.getByRole('button', { name: '확대', exact: true })
       for (let i = 0; i < 10 && (await zoomPercent(page)) < 100; i++) await zoomIn.click()

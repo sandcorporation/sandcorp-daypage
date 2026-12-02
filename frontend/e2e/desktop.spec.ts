@@ -48,7 +48,7 @@ test('#89 R·Shift+R·M·Shift+0 단축키와 버튼, 90도에서 맞춤 배율�
   // 버튼: 돌리면 원위치 버튼이 강조된다
   const reset = page.getByRole('button', { name: '원위치' })
   await expect(reset).toHaveAccessibleDescription('지금 원위치예요')
-  await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).click()
+  await page.getByRole('button', { name: '화면 시계 방향으로 돌리기', exact: true }).click()
   await expect(reset).toHaveAccessibleDescription('보기가 돌아가거나 뒤집혀 있어요')
   await page.getByRole('button', { name: '좌우 뒤집기', exact: true }).click()
   await expect(page.getByRole('button', { name: '좌우 뒤집기', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -98,10 +98,10 @@ test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 �
   expect(pill.heights).toEqual([40])
   expect(pill.centers).toHaveLength(1)
 
-  const toggle = page.getByRole('button', { name: '돌리기', exact: true })
+  const toggle = page.getByRole('button', { name: '화면 돌리기', exact: true })
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const group = page.getByRole('group', { name: '돌리기·뒤집기' })
+  const group = page.getByRole('group', { name: '화면 돌리기·뒤집기' })
   await expect(group).toBeVisible()
   const m = await page.evaluate(() => {
     const r = document.querySelector('.rotate-control')!.getBoundingClientRect()

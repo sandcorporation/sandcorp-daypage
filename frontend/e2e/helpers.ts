@@ -201,7 +201,7 @@ export async function zoomIn(page: Page, times = 2) {
 export async function rotateButton(page: Page, name: string) {
   // 폭을 바꾼 직후에는 아직 넓은 화면 단추가 남아 있을 수 있어 DOM이 아니라 폭(PHONE_QUERY)으로 가른다
   if ((page.viewportSize()?.width ?? Infinity) <= 720) {
-    const toggle = page.getByRole('button', { name: /^돌리기(·배율)?$/ })
+    const toggle = page.getByRole('button', { name: /^화면 돌리기(·배율, 지금 \d+%)?$/ })
     await toggle.waitFor()
     if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.tap()
   }

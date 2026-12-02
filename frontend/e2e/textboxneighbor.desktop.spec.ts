@@ -47,14 +47,14 @@ for (const gap of [0, 3]) {
 test('#349 1280 마우스, 보기 180°: ⠿가 오른쪽에 서도 폭 손잡이 가운데를 끌면 폭이 바뀐다', async ({ page }) => {
   const saved = await openNote(page)
   await page.keyboard.press('t')
-  await expectRotatedHandleResizes(page, saved, mouse(page), () => page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).click())
+  await expectRotatedHandleResizes(page, saved, mouse(page), () => page.getByRole('button', { name: '화면 시계 방향으로 돌리기', exact: true }).click())
 })
 
 // #360 ⠿가 장 오른쪽(보기 180°에서 화면 왼쪽)에 서면 그 쪽에 맞붙은 상자의 글 앞쪽을 덮어 누름을 가져갔다
 test('#360 1280 마우스, 보기 180°·100%, 간격 0: 맞붙은 옆 상자 글 앞쪽 4px를 누르면 그 상자에 쓴다', async ({ page }) => {
   const saved = await openNote(page)
   await page.keyboard.press('t')
-  const rotate = page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true })
+  const rotate = page.getByRole('button', { name: '화면 시계 방향으로 돌리기', exact: true })
   await rotate.click()
   await rotate.click()
   const zoomIn = page.getByRole('button', { name: '확대', exact: true })

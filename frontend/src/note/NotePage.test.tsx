@@ -277,7 +277,7 @@ describe('작은 화면 아래 알약(#395)', () => {
       '건의',
       '손가락으로 화면 옮기기',
       '화면 고정',
-      '돌리기',
+      '화면 돌리기',
     ])
     expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
   })
@@ -288,11 +288,11 @@ describe('작은 화면 아래 알약(#395)', () => {
     const lock = within(area).getByRole('button', { name: /^화면 고정/ })
     await userEvent.click(lock)
     expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
-    await userEvent.click(within(area).getByRole('button', { name: '돌리기·배율' }))
+    await userEvent.click(within(area).getByRole('button', { name: /^화면 돌리기·배율/ }))
     expect(within(area).getByRole('group', { name: '확대·축소' })).toBeInTheDocument()
     await userEvent.click(lock)
     expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
-    expect(within(area).getByRole('button', { name: '돌리기' })).toBeInTheDocument()
+    expect(within(area).getByRole('button', { name: '화면 돌리기' })).toBeInTheDocument()
   })
 
   test('연결 점을 누르면 상태 문구를 알림으로 보이고, 바뀐 상태는 읽어 준다', async () => {
@@ -1163,7 +1163,7 @@ describe('새 페이지 알림', () => {
     press('KeyV')
     press('KeyF')
     expect(pressed('좌우 뒤집기')).toBe('false')
-    expect(screen.getByRole('group', { name: '돌리기·뒤집기' })).not.toHaveAttribute('data-changed')
+    expect(screen.getByRole('group', { name: '화면 돌리기·뒤집기' })).not.toHaveAttribute('data-changed')
     expect(pressed('집중 모드')).toBe('false')
     expect(pressed('글씨')).toBe('true')
 
