@@ -67,7 +67,7 @@ export function formatClock(iso: string): string {
   return `${String(kst.getUTCHours()).padStart(2, '0')}:${String(kst.getUTCMinutes()).padStart(2, '0')}`
 }
 
-const kstDay = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)
+export const kstDay = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 
 /**
  * 하루를 다 채우지 않은 페이지의 시간 범위 `00:00–11:00`. 자정(KST 00:00)부터 자정까지 꼬박 하루면 null.

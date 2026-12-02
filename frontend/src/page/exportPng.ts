@@ -1,5 +1,5 @@
 import * as Y from 'yjs'
-import { formatHourRange, formatShortDate, parsePageKey, seqTail } from '../note/time'
+import { formatClock, formatHourRange, formatShortDate, kstDay, parsePageKey, seqTail } from '../note/time'
 import { readStrokes, readTextBoxes, textBoxContent, type TextBox } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { layerOf, layerPlan, readLayers } from './layers'
@@ -240,11 +240,14 @@ export function exportFileName(noteName: string, tail: string, ext = 'png'): str
 
 /**
  * 장 하나의 파일 이름 꼬리. 하루를 다 채우지 않은 장은 날짜(키) 뒤에 기간을 붙인다(`2026-10-21 00.00–11.00`).
+ * 날을 넘으면 끝에도 숫자 날짜를 붙인다(`2026-12-02 21.00–2026-12-03 05.14`). 화면 글(`12월 3일`)은 쓰지 않는다.
  * `:`는 파일 이름에 못 써서 `.`로 쓴다.
  */
 export function pageFileTail(pageKey: string, span?: { openedAt: string; closedAt: string }): string {
-  const range = span ? formatHourRange(span.openedAt, span.closedAt) : null
-  return range ? `${pageKey} ${range.replaceAll(':', '.')}` : pageKey
+  if (!span || !formatHourRange(span.openedAt, span.closedAt)) return pageKey
+  const clock = (iso: string) => formatClock(iso).replace(':', '.')
+  const endDay = kstDay(span.closedAt) === kstDay(span.openedAt) ? '' : `${kstDay(span.closedAt)} `
+  return `${pageKey} ${clock(span.openedAt)}–${endDay}${clock(span.closedAt)}`
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {
