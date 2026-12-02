@@ -692,6 +692,8 @@ export function PageView({
       while (job.tiles.length && performance.now() - start < TILE_BUDGET_MS)
       if (job.tiles.length) schedule()
     }
+    // 다 그린 획 수(시험이 기록의 「획 n개」와 대조한다, #443-7)
+    if (!job.tiles.length) canvas.dataset.strokes = String(scene.current.drawnCount())
     if (job.top) {
       job.top = false
       paintTop()

@@ -215,7 +215,10 @@ def test_stroke_points_are_packed_into_binary_when_sealed(note_id, at):
 
 
 def test_strokes_drawn_over_the_same_spot_are_each_counted_and_each_drawable(note_id, at):
-    """#432: 같은 자리에 겹친 획은 화면에서 한 줄로 보여도 state에 따로 남아 따로 그려진다. 센 수는 그릴 점이 있는 획 수와 같다."""
+    """#432: 같은 자리에 겹친 획은 화면에서 한 줄로 보여도 state에 따로 남아 따로 그려진다.
+
+    #443-7 집계 규칙: 「획 n개」는 state의 획 항목 수다. 점 없는 획(화면에서는 안 생기고 안 그려진다)도 하나로 센다.
+    """
     from daypage.points import decode_points, encode_points
 
     upper, lower = encode_points([10, 20, 0.5, 90, 20, 0.5]), encode_points([10, 60, 0.5, 90, 60, 0.5])
@@ -223,12 +226,14 @@ def test_strokes_drawn_over_the_same_spot_are_each_counted_and_each_drawable(not
     page = make_page(note_id, dt.date(2026, 10, 15), points_update({}, {"a": upper, "b": lower}))
     # 「못 보냈다」고 알린 뒤 살아 있던 소켓으로 닿은 두 획
     PageUpdate.objects.create(page=page, update=points_update({}, {"c": upper, "d": lower}))
+    PageUpdate.objects.create(page=page, update=points_update({}, {"e": encode_points([])}))
     at(kst(2026, 10, 16, 0, 1))
     seal_due_pages()
     page.refresh_from_db()
 
     doc = Doc()
     doc.apply_update(bytes(page.state))
-    drawable = [key for key, stroke in doc.get("strokes", type=Map).items() if decode_points(bytes(stroke["pts"]))]
+    strokes = doc.get("strokes", type=Map)
+    drawable = [key for key, stroke in strokes.items() if decode_points(bytes(stroke["pts"]))]
     assert sorted(drawable) == ["a", "b", "c", "d"]
-    assert page.stroke_count == len(drawable)
+    assert page.stroke_count == len(strokes) == 5

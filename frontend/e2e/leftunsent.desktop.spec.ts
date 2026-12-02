@@ -28,10 +28,10 @@ const leftNotice = (page: Page) => page.getByRole('status').filter({ hasText: '�
 
 /**
  * #443-5 브라우저만 offline 사건을 내고 소켓은 산 때: 획은 그 소켓으로 서버에 닿고, 서버의 답으로 확인돼 떠나기를 묻지
- * 않는다. #432 같은 자리에 겹쳐 그은 두 획은 한 줄로 보여도 따로 저장·집계된다.
+ * 않는다.
  */
-test('#443-5 offline 사건만 나고 소켓이 살아 있으면 서버가 확인해 묻지 않는다, 봉인한 장의 획 수도 같다', async ({ page }) => {
-  const { request, noteId, drawBoth, saved } = await openAndDraw(page)
+test('#443-5 offline 사건만 나고 소켓이 살아 있으면 서버가 확인해 묻지 않는다', async ({ page }) => {
+  const { drawBoth, saved } = await openAndDraw(page)
   await page.evaluate(() => {
     Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false })
     window.dispatchEvent(new Event('offline'))
@@ -46,12 +46,21 @@ test('#443-5 offline 사건만 나고 소켓이 살아 있으면 서버가 확�
   await page.goForward()
   await connected(page)
   await expect(leftNotice(page)).toHaveCount(0)
+  expect(await saved()).toBe(4)
+})
 
+// #432 #443-7 같은 자리에 겹쳐 그은 획은 한 줄로 보여도 따로 저장·집계·그려진다
+test('#443-7 봉인한 장의 기록 「획 n개」와 장 보기가 그린 획 수가 같다', async ({ page }) => {
+  const { request, noteId, drawBoth, saved } = await openAndDraw(page)
+  await drawBoth()
+  await expect.poll(saved, { timeout: 1_500, intervals: [20, 50, 100] }).toBe(4)
   await sealNow(request, noteId)
-  const { strokes } = await sealedPage(request, noteId)
-  expect(strokes).toHaveLength(4)
+  await sealedPage(request, noteId)
   await page.goto(`/note/${noteId}/history`)
-  await expect(page.locator('.history-meta').first()).toContainText('획 4개')
+  const item = page.locator('.history-item').first()
+  await expect(item).toContainText('획\u00a04개')
+  await item.click()
+  await expect(page.locator('canvas[data-strokes]')).toHaveAttribute('data-strokes', '4')
 })
 
 /** 서버 쪽 소켓을 닫고 다시 붙지 못하게 하는 진짜 끊김. `restore`를 부르면 다음 연결부터 붙는다 */
