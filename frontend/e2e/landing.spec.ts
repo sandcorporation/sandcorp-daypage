@@ -36,3 +36,22 @@ for (const width of [360, 390]) {
     await page.locator('.landing-art').screenshot({ path: testInfo.outputPath(`landing-sheet-${width}.png`) })
   })
 }
+
+// #430-3 360: 웹 글꼴이 없을 때(받기 전·막힘)의 더 넓은 대체 글꼴로도 이름과 두 메뉴가 한 줄이다
+for (const blocked of [false, true]) {
+  test(`360 랜딩 머리의 이름·메뉴는 한 줄이다(웹 글꼴 ${blocked ? '없음' : '있음'})`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 700 })
+    if (blocked) await page.route(/\.(woff2?|ttf|otf)(\?|$)/, (route) => route.abort())
+    await page.goto('/')
+    await page.evaluate(() => document.fonts.ready)
+    const [name, menu, login] = await Promise.all(
+      ['.brand span', '.home-nav-link', '.home-nav .btn'].map(async (s) => (await page.locator(`.home-header ${s}`).boundingBox())!),
+    )
+    expect(name.height).toBeLessThan(40)
+    const mid = (r: { y: number; height: number }) => r.y + r.height / 2
+    expect(Math.abs(mid(name) - mid(menu))).toBeLessThan(4)
+    expect(Math.abs(mid(name) - mid(login))).toBeLessThan(4)
+    expect(name.x + name.width).toBeLessThanOrEqual(menu.x)
+    expect(login.x + login.width).toBeLessThanOrEqual(360)
+  })
+}

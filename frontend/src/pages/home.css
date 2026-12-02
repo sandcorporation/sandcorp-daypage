@@ -44,6 +44,20 @@
     font-size: 13px;
   }
 }
+/* #430-3 360: 대체 글꼴(웹 글꼴을 받기 전)은 더 넓다. 이름과 두 메뉴가 그래도 한 줄에 든다 */
+@media (max-width: 380px) {
+  .home-header .brand {
+    gap: 6px;
+    font-size: 20px;
+  }
+  .home-header .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+  .home-header .home-nav-link {
+    padding-inline: 4px;
+  }
+}
 
 .landing {
   max-width: 1160px;

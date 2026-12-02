@@ -79,6 +79,9 @@ button {
 
 .brand {
   display: inline-flex;
+  /* 좁은 머리에서 이름이 글자 중간에서 갈리지 않는다(#430-3) */
+  flex-shrink: 0;
+  white-space: nowrap;
   align-items: center;
   gap: 10px;
   color: var(--ink);
