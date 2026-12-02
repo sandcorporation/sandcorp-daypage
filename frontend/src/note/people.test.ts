@@ -27,6 +27,7 @@ describe('colorName', () => {
   it('서버가 나눠 주는 색은 대소문자 상관없이 이름이 있고, 모르는 색은 빈 문자열', () => {
     expect(colorName('#6D28D9')).toBe('보라')
     expect(colorName('#6d28d9')).toBe('보라')
+    expect(colorName('#172554')).toBe('남색')
     expect(colorName('#123456')).toBe('')
   })
 })

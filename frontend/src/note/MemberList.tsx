@@ -150,8 +150,13 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
             <span className="member-name">
               {m.nickname}
               {m.isOwner && <span className="member-tag">만든 사람</span>}
-              {/* 색 동그라미는 눈에만 보이니, 낭독기에는 색 이름을 줄 안에서 읽어 준다 */}
-              {colorName(m.color) && <span className="visually-hidden">, {colorName(m.color)}</span>}
+              {/* 색 동그라미만으로는 색을 못 보는 사람이 구분할 수 없다: 색 이름을 눈에도 보인다(#425-16) */}
+              {colorName(m.color) && (
+                <span className="member-tag">
+                  <span className="visually-hidden">, </span>
+                  {colorName(m.color)}
+                </span>
+              )}
               {online?.includes(m.nickname) && (
                 <span className="member-online" title="접속 중">
                   <span className="member-online-dot" aria-hidden="true" />
