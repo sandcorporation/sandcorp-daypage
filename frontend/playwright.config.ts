@@ -1,4 +1,3 @@
-import { availableParallelism } from 'node:os'
 import { defineConfig, devices } from '@playwright/test'
 
 // 펜·터치 경로 e2e(#87). 실기기 없이 iPad 프리셋 + CDP 입력으로 실제 Chromium에서 돈다. 띄우는 법은 e2e/README.md.
@@ -10,9 +9,9 @@ const srvBackendPort = Number(process.env.E2E_SRV_BACKEND_PORT ?? 8011)
 const srvFrontPort = Number(process.env.E2E_SRV_FRONT_PORT ?? 5184)
 const srvCtlPort = Number(process.env.E2E_SRV_CTL_PORT ?? 8012)
 const ci = !!process.env.CI
-// 동시 작업자: CI는 러너 코어 절반(브라우저·백엔드·번들 서버가 같은 러너에서 돈다), 로컬은 2(다른 일과 기계를 나눠 쓴다).
+// 동시 작업자: CI는 1(한 잡 안에서 병렬 일꾼으로 쪼개지 않는다, #446 — scripts/ci/split-lint.py), 로컬은 2(다른 일과 기계를 나눠 쓴다).
 // 12코어 공용 기계에서 잰 값(#344): 1·2는 한도 초과 없음, 4·6은 다른 일이 붐빌 때 3초 한도를 넘는 칸이 20~40개. E2E_WORKERS로 바꾼다.
-const workers = Number(process.env.E2E_WORKERS ?? (ci ? Math.max(1, Math.floor(availableParallelism() / 2)) : 2))
+const workers = ci ? 1 : Number(process.env.E2E_WORKERS ?? 2)
 
 export default defineConfig({
   testDir: './e2e',

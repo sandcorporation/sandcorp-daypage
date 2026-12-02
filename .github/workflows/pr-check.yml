@@ -48,6 +48,8 @@ jobs:
       - run: bash scripts/ci/promote_test.sh
       - run: bash scripts/ci/pinned-images.sh
       - run: bash scripts/ci/pinned-images_test.sh
+      # 시험 쪼개기(matrix 샤드·xdist·--shard·병렬 일꾼)를 막는다(#446). 검사기는 저장소 안에 고정해 둔다.
+      - run: python3 scripts/ci/split-lint.py .
 
   backend:
     runs-on: ubuntu-latest
