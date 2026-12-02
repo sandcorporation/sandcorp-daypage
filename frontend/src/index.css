@@ -255,3 +255,21 @@ button {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* 폰에서 아이콘 단추를 길게 누르면 뜨는 이름 */
+.name-bubble {
+  position: fixed;
+  z-index: 60;
+  transform: translateY(calc(-100% - 8px));
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.name-bubble[data-below] {
+  transform: translateY(8px);
+}

@@ -54,6 +54,7 @@ import { eulReul } from "../josa";
 import { ErrorScreen, MessageCard } from "../pages/ErrorScreen";
 import { BottomArea } from "./BottomArea";
 import { ConnectionPill } from "./ConnectionPill";
+import { LongPressName } from "../components/LongPressName";
 import { NewsButton } from "../news/NewsButton";
 import { PaperButton } from "./PaperButton";
 import {
@@ -1281,6 +1282,7 @@ export function NotePage({ initial }: Props) {
           <Cursors peers={presence.peers} scale={scale} />
         </PageView>
       </div>
+      <LongPressName />
       <BottomArea>
         {!focus && (
           <div className="status-corner">
