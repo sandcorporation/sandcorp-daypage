@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberList } from './MemberList'
 
@@ -245,7 +245,7 @@ test('목록의 줄은 색 이름과 접속 중을 낭독기에 읽어 준다(#4
   expect(screen.getByText(/노란 감자/).closest('li')).not.toHaveTextContent('접속 중')
 })
 
-const memoBox = (name = '푸른 고래') => screen.findByRole('textbox', { name: `${name} 메모` })
+const memoBox = (name = '푸른 고래') => screen.findByRole('textbox', { name: `${name} 메모(나만 봄)` })
 
 test('만든 사람은 참여자 줄에 메모를 쓰고 고친다. 만든 사람 줄에는 칸이 없다(#435)', async () => {
   const calls = mockServer()
@@ -253,13 +253,15 @@ test('만든 사람은 참여자 줄에 메모를 쓰고 고친다. 만든 사�
   const view = render(<MemberList noteId="n1" memberCount={2} onNotice={onNotice} />)
   const box = await memoBox()
   expect(screen.getAllByRole('textbox')).toHaveLength(1)
-  expect(box).toHaveAttribute('placeholder', '메모')
+  expect(box).toHaveAttribute('placeholder', '나만 보는 메모')
   expect(box).toHaveAttribute('maxlength', '40')
 
   await userEvent.type(box, '  아침  단골 {Enter}')
   await waitFor(() => expect(box).toHaveValue('아침 단골'))
   expect(calls.find((c) => c.method === 'PUT')?.url).toBe('/api/notes/n1/members/2/memo')
-  expect(onNotice).toHaveBeenCalledWith('메모를 저장했어요')
+  // #443-8 저장은 칸 옆에서 알린다(바깥 알림 칸이 아니다)
+  await waitFor(() => expect(screen.getByText('메모 저장')).toHaveAttribute('role', 'status'))
+  expect(onNotice).not.toHaveBeenCalled()
   await userEvent.tab()
   expect(calls.memoBodies).toEqual(['아침 단골'])
 
@@ -305,4 +307,29 @@ test('메모 저장에 실패하면 이유를 보이고 쓴 글을 남긴다(#43
   await userEvent.type(box, '단골{Enter}')
   expect(await screen.findByRole('alert')).toHaveTextContent('메모 안 돼요')
   expect(box).toHaveValue('단골')
+})
+
+test('#443-8 자물쇠 표시가 칸 앞에 있고, 30자를 넘으면 n/40을 보인다', async () => {
+  mockServer()
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  const box = await memoBox()
+  expect(screen.getByTitle('나만 보는 메모')).toHaveAttribute('aria-hidden', 'true')
+  await userEvent.type(box, '가'.repeat(30))
+  expect(screen.queryByText(/\/40$/)).not.toBeInTheDocument()
+  await userEvent.type(box, '가')
+  expect(screen.getByText('31/40')).toBeInTheDocument()
+  expect(box).toHaveAccessibleDescription('31/40')
+})
+
+test('#443-8 저장 표시는 1.5초 뒤에 사라진다', async () => {
+  mockServer()
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
+  const box = await memoBox()
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  await user.type(box, '단골{Enter}')
+  expect(await screen.findByText('✓')).toBeInTheDocument()
+  await act(() => vi.advanceTimersByTimeAsync(1_500))
+  expect(screen.queryByText('✓')).not.toBeInTheDocument()
+  vi.useRealTimers()
 })

@@ -2720,6 +2720,40 @@
   font-family: inherit;
   font-size: 16px;
 }
+/* 고치는 메모(#443-8): 자물쇠(색 동그라미 자리) + 칸 + 글자 수·저장 표시. 두 줄까지 늘어난다 */
+.member-memo-box {
+  order: 1;
+  flex: 1 0 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.member-memo-lock {
+  flex: 0 0 14px;
+  display: inline-flex;
+  color: var(--muted);
+}
+.member-memo-box .member-memo {
+  order: 0;
+  flex: 1 1 0;
+  margin: 0;
+  padding-block: 4px;
+  line-height: 1.35;
+  max-height: calc(2.7em + 10px);
+  resize: none;
+  overflow-y: auto;
+}
+.member-memo-end {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.member-memo-saved {
+  color: var(--accent);
+  font-weight: 700;
+}
 /* 내보낸 사람 줄의 읽기 전용 메모(#440): 입력 칸과 같은 자리·모양, 바탕만 달리한다. 길면 줄을 바꾼다 */
 .member-memo-text {
   padding-block: 6px;
