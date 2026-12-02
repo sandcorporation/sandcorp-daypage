@@ -2836,6 +2836,12 @@
   justify-content: flex-end;
   gap: 4px;
 }
+/* 경고는 확인 단추 바로 밑 */
+.member-row .member-help {
+  flex: 1 0 100%;
+  margin: 0;
+  text-align: right;
+}
 .member-kick {
   flex: 0 0 auto;
   min-height: 32px;

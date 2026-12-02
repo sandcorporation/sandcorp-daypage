@@ -378,3 +378,49 @@ test.each([
   await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 다시 허용' }))
   await waitFor(() => expect(onNotice).toHaveBeenLastCalledWith(notice))
 })
+
+test('확인 단계의 경고는 그 사람 줄에서 확인 단추 바로 밑에 있고, 단추 글이 「내보내기 확인」이다(#443-24)', async () => {
+  mockServer({ others: ['초록 여우'] })
+  render(list(3))
+  await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
+  const confirm = button('푸른 고래 내보내기 확인')
+  expect(confirm).toHaveTextContent('내보내기 확인')
+  const warning = screen.getByText(/내보내면 바로 나가고/)
+  expect(confirm.closest('li')).toContainElement(warning)
+  expect(confirm.parentElement?.nextElementSibling).toBe(warning)
+})
+
+test('초점이나 누르기가 그 줄 밖으로 가면 확인 상태를 거두고, 줄 안에 있으면 남긴다(#443-24)', async () => {
+  mockServer({ others: ['초록 여우'] })
+  render(list(3))
+  const open = async () => userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
+  const confirming = () => screen.queryByRole('button', { name: '푸른 고래 내보내기 확인' })
+
+  await open()
+  await userEvent.click(screen.getByText(/내보내면 바로 나가고/))
+  await userEvent.click(screen.getByRole('textbox', { name: '푸른 고래 메모(나만 봄)' }))
+  expect(confirming()).toBeInTheDocument()
+
+  const other = screen.getByRole('textbox', { name: '초록 여우 메모(나만 봄)' })
+  await userEvent.click(other)
+  expect(confirming()).not.toBeInTheDocument()
+  expect(other).toHaveFocus()
+
+  await open()
+  await userEvent.click(screen.getByText('내보낸 사람'))
+  expect(confirming()).not.toBeInTheDocument()
+
+  // 키보드: 취소 다음의 Tab 이 줄 밖에 닿으면 거둔다
+  await open()
+  button('취소').focus()
+  await userEvent.tab()
+  expect(confirming()).toBeInTheDocument()
+  await userEvent.tab()
+  expect(confirming()).not.toBeInTheDocument()
+
+  // 다른 사람의 「내보내기」는 그 사람의 확인으로 넘어간다
+  await open()
+  await userEvent.click(button('초록 여우 내보내기'))
+  expect(confirming()).not.toBeInTheDocument()
+  expect(button('초록 여우 내보내기 확인')).toHaveFocus()
+})

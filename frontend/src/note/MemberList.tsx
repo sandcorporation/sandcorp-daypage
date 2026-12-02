@@ -89,6 +89,43 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
     return () => window.removeEventListener('keydown', onKey, true)
   }, [confirming, busy, cancelConfirm])
 
+  // 초점이나 누르기가 그 사람 줄 밖으로 가면 확인 상태를 거둔다(#443-24).
+  // 누르는 중의 초점 이동은 거르고 click 에서 거둔다: 먼저 거두면 목록이 당겨져 누른 단추를 놓친다.
+  useEffect(() => {
+    if (confirming === null || busy) return
+    const row = listRef.current?.querySelector(`[data-member="${confirming}"]`)
+    if (!row) return
+    // 경고가 목록 아래로 가려지지 않게 드러낸다
+    row.querySelector('.member-help')?.scrollIntoView?.({ block: 'nearest' })
+    let pressing = false
+    const press = () => void (pressing = true)
+    const release = () => void (pressing = false)
+    // 방금 다른 사람의 확인으로 넘어갔으면 그대로 둔다
+    const dismiss = () => setConfirming((now) => (now === confirming ? null : now))
+    const onFocus = (e: FocusEvent) => {
+      const target = e.target as Node
+      // 팝오버처럼 줄을 품은 것으로 가는 초점은 줄 안을 누른 것일 수 있다(단추가 초점을 안 받는 브라우저)
+      if (!pressing && !row.contains(target) && !target.contains(row)) dismiss()
+    }
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Node
+      // 이 줄을 연 누르기의 단추는 이미 화면에 없다
+      if (target.isConnected && !row.contains(target)) dismiss()
+    }
+    document.addEventListener('focusin', onFocus)
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('click', onClick)
+    return () => {
+      document.removeEventListener('focusin', onFocus)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('click', onClick)
+    }
+  }, [confirming, busy])
+
   const load = useCallback(async () => {
     const turn = ++asked.current
     try {
@@ -153,7 +190,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
       </p>
       <ul>
         {data.members.map((m) => (
-          <li key={m.id} className="member-row">
+          <li key={m.id} className="member-row" data-member={m.id}>
             <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
             <span className="member-name">
               {m.nickname}
@@ -190,7 +227,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
                       )
                     }
                   >
-                    내보내기
+                    내보내기 확인
                   </button>
                   <button type="button" className="member-kick" onClick={() => cancelConfirm(m.id)}>
                     취소
@@ -207,17 +244,17 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
                   내보내기
                 </button>
               ))}
+            {confirming === m.id && (
+              <p id={helpId} className="member-help">
+                내보내면 바로 나가고, 다시 허용할 때까지 이 노트에 들어오지 못해요.
+              </p>
+            )}
             {!m.isOwner && (
               <MemberMemo label={`${m.nickname} 메모(나만 봄)`} saved={m.memo} onSave={(memo) => saveMemo(m.id, memo)} />
             )}
           </li>
         ))}
       </ul>
-      {confirming !== null && (
-        <p id={helpId} className="member-help">
-          내보내면 바로 나가고, 다시 허용할 때까지 이 노트에 들어오지 못해요.
-        </p>
-      )}
       <p className="member-list-title" data-focus-key="kicked-title" tabIndex={-1}>
         내보낸 사람
       </p>
