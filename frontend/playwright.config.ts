@@ -16,6 +16,7 @@ const workers = Number(process.env.E2E_WORKERS ?? (ci ? Math.max(1, Math.floor(a
 
 export default defineConfig({
   testDir: './e2e',
+  globalSetup: './e2e/global-setup.ts',
   // 시험 하나 3초(앞뒤 걸이 포함), 재시도 없음. 넘으면 한도를 올리지 않고 원인을 줄인다(test-speed-budget).
   timeout: 3_000,
   retries: 0,
@@ -30,11 +31,15 @@ export default defineConfig({
     trace: { mode: 'retain-on-failure', snapshots: false, screenshots: false, sources: false },
     screenshot: 'only-on-failure',
     actionTimeout: 2_000,
+    // 127.0.0.1 말고는 이름 풀이를 바로 실패시킨다(#421): index.html의 구글 글꼴 스타일시트가 load 이벤트를 시험마다 0.3초 넘게 붙잡고,
+    // CI에서는 바깥 망 상태에도 기댄다. 글꼴은 대체 글꼴로 보이며 시험은 그 상태로 도는 것이 기준이다.
+    launchOptions: { args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] },
   },
   projects: [
-    { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium' }, testIgnore: /(desktop|serial)\.spec/ },
+    { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium', deviceScaleFactor: 1 }, testIgnore: /(desktop|serial)\.spec/ },
     { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /desktop\.spec/ },
     {
+      // 맨 뒤에 둔다(#421): 앞에 두면 다른 칸과 겹쳐 돌면서 백엔드를 껐다 켜는 CPU가 다른 칸을 3초 한도 밖으로 민다(실측 3건 실패, 단계 168→193초).
       // 서버를 끊고 잇는 칸: 한 번에 하나씩. 웹소켓이 다시 붙고(뒤로 물러나며 재시도) 백엔드가 다시 뜨는 데 몇 초가 들어 한도를 20초로 연다.
       name: 'serial',
       use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${srvFrontPort}` },
