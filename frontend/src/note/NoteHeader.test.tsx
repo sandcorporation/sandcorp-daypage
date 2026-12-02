@@ -92,7 +92,7 @@ test('#246 「+N」이 없는 2명에서도 눌러 두 사람 이름을 본다',
 })
 
 const everyone = (others: number) => ['말랑한 고양이(나)', ...Array.from({ length: others }, (_, i) => `졸린 수달${i}`)]
-const listed = () => within(screen.getByRole('dialog')).getAllByRole('listitem').map((el) => el.textContent?.replace(/^.(?=말|졸)/, ''))
+const listed = () => within(screen.getByRole('dialog')).getAllByRole('listitem').map((el) => el.querySelector('.people-name')?.textContent)
 
 test.each([
   { width: 720, more: '+6' },

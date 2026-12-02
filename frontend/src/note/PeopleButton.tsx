@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { PopoverSideContext, ToolPopover } from '../components/ToolPopover'
-import { displayName, initial, type Person } from './people'
+import { displayName, initials, type Person } from './people'
 
 type Props = {
   people: Person[]
@@ -13,6 +13,7 @@ export function PeopleButton({ people, faces }: Props) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const hidden = people.length - faces
+  const letters = initials(people)
 
   const close = useCallback(() => {
     setOpen(false)
@@ -44,7 +45,7 @@ export function PeopleButton({ people, faces }: Props) {
         {people.slice(0, faces).map((p, i) => (
           // 얼굴의 머리글자만으로는 누구인지 알 수 없어, 마우스에는 툴팁으로 닉네임을 보인다
           <span key={`${p.nickname}-${i}`} className="avatar" title={displayName(p)} style={{ background: p.color }}>
-            {initial(p.nickname)}
+            {letters[i]}
           </span>
         ))}
         {hidden > 0 && <span className="avatar avatar-more">+{hidden}</span>}
@@ -61,7 +62,7 @@ export function PeopleButton({ people, faces }: Props) {
               {people.map((p, i) => (
                 <li key={`${p.nickname}-${i}`}>
                   <span className="avatar" aria-hidden="true" style={{ background: p.color }}>
-                    {initial(p.nickname)}
+                    {letters[i]}
                   </span>
                   <span className="people-name">{displayName(p)}</span>
                 </li>
