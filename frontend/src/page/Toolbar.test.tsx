@@ -156,9 +156,15 @@ describe('잉크(색)', () => {
 
 test('레이어 버튼으로 레이어 패널을 열고 닫는다', async () => {
   setup({ layerPanel: <p>패널 내용</p> })
-  await userEvent.click(screen.getByRole('button', { name: '레이어' }))
+  const button = screen.getByRole('button', { name: '레이어' })
+  // 창을 여닫는 단추지 켜고 끄는 도구가 아니다: 열림은 aria-expanded 로만 말하고 「눌림」을 함께 읽히지 않는다
+  expect(button).not.toHaveAttribute('aria-pressed')
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(button)
   expect(screen.getByRole('dialog', { name: '레이어' })).toHaveTextContent('패널 내용')
-  await userEvent.click(screen.getByRole('button', { name: '레이어' }))
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  expect(button).not.toHaveAttribute('aria-pressed')
+  await userEvent.click(button)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 

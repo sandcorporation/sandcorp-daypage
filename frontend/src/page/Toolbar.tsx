@@ -683,7 +683,6 @@ export function Toolbar(props: Props) {
             title="레이어"
             aria-haspopup="dialog"
             aria-expanded={layersOpen}
-            aria-pressed={layersOpen}
             onClick={() => setLayersOpen((v) => !v)}
           >
             <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
