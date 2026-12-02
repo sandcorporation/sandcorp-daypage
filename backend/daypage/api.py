@@ -14,7 +14,7 @@ from ninja import Field, NinjaAPI, Schema
 from ninja.security import django_auth
 
 from . import health as health_checks
-from . import broadcast, clock, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
+from . import broadcast, clock, member_state, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
 from .models import Note, NoteBan, NoteMember, Page, Photo, Suggestion
 
 
@@ -241,13 +241,21 @@ def preview(request, note_id: str):
 
 
 @api.get("/notes/{note_id}")
-def note_detail(request, note_id: str):
+def note_detail(request, note_id: str, join: bool = True):
+    """노트 읽기. 기본은 링크로 처음 여는 길이라 참여자가 아니면 참여시킨다. join=false 는 열어 둔 화면이 다시 읽는 길
+    (장 교체 뒤)이라 참여시키지 않는다: 그 사이 나간 사람이 다시 참여자가 되면 안 된다(#404)."""
     note = get_object_or_404(Note, pk=note_id)
     moderation.check_note(note, request.user)
-    try:
-        member = membership.join(note, request.user)
-    except membership.NoteFull:
-        raise ApiError(403, "note_full", "이 노트는 정원이 찼어요.")
+    if join:
+        try:
+            member = membership.join(note, request.user)
+        except membership.NoteFull:
+            raise ApiError(403, "note_full", "이 노트는 정원이 찼어요.")
+    else:
+        member = membership.membership(note.id, request.user)
+        state = member_state.state_of(is_member=member is not None, is_banned=False, was_member=True)
+        if (refusal := member_state.read_refusal(state)) is not None:
+            raise ApiError(403, refusal, "이 노트에서 나갔어요.")
     page = pages.open_page(note)
     return {
         "id": note.id,

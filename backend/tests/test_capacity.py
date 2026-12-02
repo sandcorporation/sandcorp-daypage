@@ -301,3 +301,18 @@ async def test_waiter_blocked_while_waiting_does_not_get_in(cpu, act, code):
     await ya.close()  # 자리가 빈다
     assert await closed_before_entering(yc.ws) == code
     await yb.close()
+
+
+async def test_waiter_whose_person_left_while_waiting_gets_the_left_screen_not_unauthorized(cpu):
+    """줄에서 기다리는 동안 스스로 나간 사람의 연결은 차례가 와도 4401(로그인이 풀렸어요)이 아니라 4412 로 닫힌다(#405)."""
+    cpu(0.2)
+    note_id, (a, b, c) = await setup_note(3)
+    ya = await join(a, note_id, DATE)
+    yb = await join(b, note_id, DATE)
+    yc = await queue(c, note_id)
+    assert await next_position(yc.ws) == 1
+    # 같은 사람의 다른 탭에서 나간다: 줄에 선 연결은 user 그룹 밖이라 알림을 받지 못한다
+    assert (await sync_to_async(c.post)(f"/api/notes/{note_id}/leave")).status_code == 204
+    await ya.close()  # 자리가 빈다
+    assert await closed_before_entering(yc.ws) == 4412
+    await yb.close()

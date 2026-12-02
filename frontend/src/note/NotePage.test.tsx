@@ -13,6 +13,9 @@ import type { NoteDetail } from './types'
 import { addPhoto } from '../page/photos'
 import { DEFAULT_KEYMAP, resetKeymapStore, setKeymap } from '../page/shortcuts'
 
+/** 장 교체 뒤 다시 읽기(참여하지 않는 조회, ?join=false)와 처음 읽기 모두 */
+const isNoteRead = (url: string) => url.split('?')[0] === '/api/notes/n1'
+
 vi.mock('y-websocket', async () => ({ WebsocketProvider: (await import('../test/fakeProvider')).FakeProvider }))
 
 const NOTE: NoteDetail = {
@@ -804,7 +807,7 @@ describe('새 페이지 알림', () => {
     })
 
   test('page_rolled로 장이 바뀌면 live 영역에는 새 페이지 알림 하나만 나간다(#212)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? { ...NEXT, sealHour: 2 } : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? { ...NEXT, sealHour: 2 } : {}))
     renderNote()
     connect()
     const said: string[] = []
@@ -840,7 +843,7 @@ describe('새 페이지 알림', () => {
     ['새 장에 붙다가 끊김', () => drop(1006), DOWN],
     ['네트워크 끊김', () => act(() => void window.dispatchEvent(new Event('offline'))), '오프라인 · 이 탭에서 다시 연결되면 맞춰져요'],
   ])('교체 중의 진짜 실패는 숨기지 않는다: %s', async (_, fail, text) => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -856,15 +859,31 @@ describe('새 페이지 알림', () => {
     ['서버의 장이 그대로', async () => json(NOTE)],
     ['새 장을 읽지 못함', async () => Promise.reject(new TypeError('offline'))],
   ])('닫힌 뒤 새 장을 얻지 못하면 끊김을 보인다: %s', async (_, read) => {
-    vi.stubGlobal('fetch', (url: string) => (url === '/api/notes/n1' ? read() : Promise.resolve(json({}))))
+    vi.stubGlobal('fetch', (url: string) => (isNoteRead(url) ? read() : Promise.resolve(json({}))))
     renderNote()
     connect()
     drop(4409)
     await waitFor(() => expect(pill()).toBe(DOWN))
   })
 
+  test('장 교체 뒤 다시 읽기는 참여하지 않는 조회이고, 그 사이 나갔으면 나감 화면을 보인다(#404)', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      return isNoteRead(url)
+        ? new Response(JSON.stringify({ code: 'not_member', message: '이 노트에서 나갔어요.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+        : json({})
+    })
+    renderNote()
+    connect()
+    drop(4409)
+    expect(await screen.findByText('노트에서 나갔어요')).toBeTruthy()
+    expect(urls).toContain('/api/notes/n1?join=false')
+    expect(urls).not.toContain('/api/notes/n1')
+  })
+
   test('장이 바뀌는 순간 서버가 버린 편집이 있으면 새 페이지 알림에 함께 말한다(#268)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -879,7 +898,7 @@ describe('새 페이지 알림', () => {
 
   /** 옛 장에 무언가 쓴 뒤 장을 넘긴다 */
   async function rollWritten() {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -923,7 +942,7 @@ describe('새 페이지 알림', () => {
 
   test('빈 장이 넘어가면 볼 지난 페이지가 없어 단추를 두지 않고, 만든 사람이 시각을 바꿨으면 까닭을 말한다(#280)', async () => {
     const next = { ...NEXT, sealHour: 2 }
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? next : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? next : {}))
     renderNote()
     connect()
     await act(async () => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
@@ -977,7 +996,7 @@ describe('새 페이지 알림', () => {
 
   // 교체 알림 뒤에도 옛 연결을 서버가 닫을 때까지 두어 늦게 온 「저장 안 됨」을 받는다(#278, rollover.ts)
   test('화면이 새 장으로 바뀐 뒤 옛 연결로 온 버린 수도 알리고, 서버가 닫으면 그때 옛 연결을 닫는다(#278)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -993,7 +1012,7 @@ describe('새 페이지 알림', () => {
   })
 
   test('옛 연결이 닫힌 뒤 옛 문서에 놓은 편집은 그 사람에게 저장 안 됨으로 알린다(#278)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -1013,7 +1032,7 @@ describe('새 페이지 알림', () => {
     const BOX = { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand' as const, fontSize: 20, author: '말랑한 고양이' }
     /** 글 상자 하나를 둔 채 맞춰진 연결에서 브라우저가 오프라인이 되고, 그 상자의 서식을 두 번 바꾼다 */
     async function offlineFormat() {
-      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
       renderNote()
       connect()
       const before = latest()
@@ -1083,7 +1102,7 @@ describe('새 페이지 알림', () => {
     ['포인터 입력', () => fireEvent.pointerDown(document.body)],
     ['Tab', () => fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab' })],
   ])('글 상자에 쓰던 중 장이 바뀌면 %s 전까지 글자 단축키를 받지 않는다(#272)', async (_, release) => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     HTMLElement.prototype.setPointerCapture = () => {}
     HTMLElement.prototype.releasePointerCapture = () => {}
     renderNote()
@@ -1140,7 +1159,7 @@ describe('새 페이지 알림', () => {
   })
 
   test('글 상자 밖에 있을 때 장이 바뀌면 단축키는 그대로다(#272)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -1153,7 +1172,7 @@ describe('새 페이지 알림', () => {
   test('교체가 오래 걸리면 지금 연결 상태를 보인다', async () => {
     vi.useFakeTimers()
     try {
-      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
       renderNote()
       connect()
       await act(async () => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
@@ -1180,7 +1199,7 @@ describe('새 페이지 알림', () => {
   test('제 시각이 되면 서버 알림이 없어도 알린다', async () => {
     vi.useFakeTimers()
     try {
-      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
       render(
         <MemoryRouter>
           <NotePage initial={{ ...NOTE, page: { ...NOTE.page, dueAt: new Date(Date.now() + 1000).toISOString() }, serverNow: new Date().toISOString() }} />

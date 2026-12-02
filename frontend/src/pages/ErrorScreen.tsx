@@ -76,7 +76,8 @@ type Props = {
 }
 
 /** 운영 조치로 막힌 까닭(서버 code → 화면 종류) */
-export const BLOCKED_KINDS = { note_closed: 'closed', suspended: 'suspended', kicked: 'kicked' } as const
+/** not_member: 참여하지 않는 조회가 받는다(장 교체 뒤 다시 읽기·기록 화면) — 그 사이 스스로 나갔다 */
+export const BLOCKED_KINDS = { note_closed: 'closed', suspended: 'suspended', kicked: 'kicked', not_member: 'left' } as const
 export type BlockedKind = (typeof BLOCKED_KINDS)[keyof typeof BLOCKED_KINDS]
 
 export function blockedKind(code: string | undefined): BlockedKind | null {

@@ -89,6 +89,7 @@ import { ShortcutsButton } from "./ShortcutsButton";
 import { uniquePeople, usePresence } from "./usePresence";
 import { usePeerNotices } from "./usePeerNotices";
 import { useNewVersion } from "./useNewVersion";
+import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
 import { useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
 import { useRolledNotice, type LeftPage } from "./useRolledNotice";
@@ -561,7 +562,8 @@ export function NotePage({ initial }: Props) {
       return;
     }
     try {
-      const fresh = await api<NoteDetail>(`/api/notes/${note.id}`);
+      // 참여하지 않는 조회: 그 사이 나간 사람이 이 읽기로 다시 참여자가 되면 안 된다(#404)
+      const fresh = await api<NoteDetail>(`/api/notes/${note.id}?join=false`);
       if (fresh.page.key !== note.page.key) setNote(fresh);
       // 날짜가 그대로면(시계 차이 등) 잠시 뒤 같은 장으로 다시 붙는다.
       else {
@@ -572,11 +574,8 @@ export function NotePage({ initial }: Props) {
         );
       }
     } catch (e) {
-      if (e instanceof ApiError && e.status === 404)
-        return setFatal("notFound");
-      // 다른 탭에서 로그아웃했다: 몇 초마다 되풀이하지 않고 로그인으로 안내한다
-      if (e instanceof ApiError && e.status === 401)
-        return setFatal("unauthorized");
+      const stop = refreshStop(e);
+      if (stop) return setFatal(stop);
       // 네트워크 오류는 화면을 굳히지 않고 다시 시도한다.
       abandonSwitchRef.current();
       retryTimer.current = window.setTimeout(() => void refreshToday(), 5000);

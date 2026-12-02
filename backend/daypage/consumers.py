@@ -39,13 +39,13 @@ from pycrdt import (
     write_message,
 )
 
-from . import admission, awareness, boundary, clock, hub, membership, moderation, pages, presence_rules, rooms
+from . import admission, awareness, boundary, clock, hub, member_state, membership, moderation, pages, presence_rules, rooms
 from .hub import EMPTY_UPDATE, db, page_group  # noqa: F401  page_group은 다른 모듈이 여기서 가져간다
 from .models import Note, NoteMember, Page, User
 
 logger = logging.getLogger(__name__)
 
-CLOSE_UNAUTHORIZED = 4401
+CLOSE_UNAUTHORIZED = member_state.CLOSE_UNAUTHORIZED  # 4401
 CLOSE_NOT_FOUND = 4404
 CLOSE_NOT_TODAY = 4409
 CLOSE_CROWDED = 4429
@@ -54,8 +54,8 @@ CLOSE_AWAY = 4408
 CLOSE_TOO_SLOW = 1013
 CLOSE_SUSPENDED = 4403
 CLOSE_CLOSED = 4410
-CLOSE_KICKED = 4411
-CLOSE_LEFT = 4412
+CLOSE_KICKED = member_state.CLOSE_KICKED  # 4411
+CLOSE_LEFT = member_state.CLOSE_LEFT  # 4412
 
 # y-websocket 메시지 종류 0(sync)·1(awareness) 외의 Daypage 전용 메시지.
 # 텍스트 프레임은 y-websocket 클라이언트가 바이너리로 읽다 깨지므로 바이너리로 보낸다.
@@ -136,8 +136,7 @@ def _lookup(note_id: str, user) -> tuple[Note | None, NoteMember | None]:
     return note, member
 
 
-@database_sync_to_async
-def _recheck(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]:
+def _recheck_sync(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]:
     """들어가기 직전에 다시 본다: 들어갈 수 없으면 (닫는 코드, None), 들어가도 되면 (None, 지금 멤버십).
     사용자도 DB에서 새로 읽는다(연결의 사용자 객체는 접속할 때의 정지 상태를 들고 있다)."""
     note = Note.objects.filter(pk=note_id).first()
@@ -147,9 +146,14 @@ def _recheck(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]
     if (code := _block_code(note, user)) is not None:
         return code, None
     member = NoteMember.objects.filter(note=note, user=user).first()
-    if member is None:
-        return CLOSE_UNAUTHORIZED, None
-    return None, member
+    # 이 연결은 참여자로 들어왔다. 그 행이 사라졌고 차단 기록(위 _block_code 가 잡는다)도 없으면 스스로 나간 것이다:
+    # 로그인이 풀렸다(4401)가 아니라 나감(4412)으로 닫는다(#405).
+    state = member_state.state_of(is_member=member is not None, is_banned=False, was_member=True)
+    code = member_state.close_code(state)
+    return (code, None) if code is not None else (None, member)
+
+
+_recheck = database_sync_to_async(_recheck_sync)
 
 
 class PageConsumer(AsyncWebsocketConsumer):
