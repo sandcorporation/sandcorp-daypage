@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test'
 import { apiAs, freshKakaoId, Hands } from './helpers'
 
 /**
- * #413 홈에서 노트로 들어가 연결이 끊긴 채 그은 뒤 브라우저 뒤로를 누른다. 앱 안 링크로 나갈 때와 같은 「아직 보내지 못한 변경이 있어요」 창이
+ * #413 홈에서 노트로 들어가 연결이 끊긴 채 그은 뒤 브라우저 뒤로를 누른다. 앱 안 링크로 나갈 때와 같은 「저장을 확인하지 못한 변경이 있어요」 창이
  * 뜨고, 머무르면 노트에 남고, 다시 연결돼 보낸 뒤에는 묻지 않고 한 번에 홈으로 간다(가드 항목이 걷혀 있다).
  */
 export async function backGuardFlow(page: Page) {
@@ -22,7 +22,7 @@ export async function backGuardFlow(page: Page) {
     { x: v.x + 200, y: v.y + 150 },
   ])
 
-  const dialog = page.getByRole('alertdialog', { name: '아직 보내지 못한 변경이 있어요' })
+  const dialog = page.getByRole('alertdialog', { name: '저장을 확인하지 못한 변경이 있어요' })
   await page.goBack()
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: '머무르기' }).click()
@@ -57,13 +57,13 @@ export async function backGuardLeave(page: Page) {
     { x: v.x + 200, y: v.y + 150 },
   ])
   await page.goBack()
-  const dialog = page.getByRole('alertdialog', { name: '아직 보내지 못한 변경이 있어요' })
+  const dialog = page.getByRole('alertdialog', { name: '저장을 확인하지 못한 변경이 있어요' })
   await dialog.getByRole('button', { name: '떠나기' }).click()
   // 오프라인이라 홈 목록은 못 읽어도 주소는 홈이다
   await expect(page).toHaveURL(/\/$/)
 }
 
-const GUARD_TITLE = '아직 보내지 못한 변경이 있어요'
+const GUARD_TITLE = '저장을 확인하지 못한 변경이 있어요'
 
 /** 노트를 열고 오프라인으로 획 하나를 긋는다. `fromHome` 이 거짓이면 노트 주소를 바로 연다(앞 항목 없음) */
 async function offlineStroke(page: Page, { fromHome = true } = {}) {
@@ -92,7 +92,7 @@ export async function backGuardStayAfterSent(page: Page) {
   await page.goBack()
   await expect(dialog).toBeVisible()
   await page.context().setOffline(false)
-  await expect(dialog.getByText('그사이 모두 보냈어요')).toBeVisible()
+  await expect(dialog.getByText('그사이 모두 저장됐어요')).toBeVisible()
   await dialog.getByRole('button', { name: '머무르기' }).click()
   await expect(dialog).toHaveCount(0)
   await page.goBack()

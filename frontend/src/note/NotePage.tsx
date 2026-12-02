@@ -92,7 +92,13 @@ import { usePeerNotices } from "./usePeerNotices";
 import { useNewVersion } from "./useNewVersion";
 import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
-import { useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
+import {
+  UNSENT_TITLE,
+  unsentWarning,
+  useInAppLeaveGuard,
+  useLeaveWarning,
+  useUnsentChanges,
+} from "./unsent";
 import { useOnline } from "../useOnline";
 import { useRolledNotice, type LeftPage } from "./useRolledNotice";
 import type { NoteDetail } from "./types";
@@ -1370,30 +1376,30 @@ export function NotePage({ initial }: Props) {
           systemFont={unsent > 0 || !online}
         >
           <p>
-            {unsent > 0 ? "보낸 것은" : "내가 그린 것은"} 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
+            {unsent > 0 ? "저장을 확인한 것은" : "내가 그린 것은"} 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
             수 있고, 그때는 새 닉네임을 받아요.
           </p>
           {unsent > 0 && (
             <p className="dialog-warn" role="alert">
-              보내지 못한 {unsent}개는 사라져요
+              {unsentWarning(unsent)}
             </p>
           )}
         </ConfirmDialog>
       )}
       {leaveGuard.target !== null && (
         <ConfirmDialog
-          title="아직 보내지 못한 변경이 있어요"
+          title={UNSENT_TITLE}
           confirmLabel="떠나기"
           cancelLabel="머무르기"
           onConfirm={leaveGuard.leave}
           onCancel={leaveGuard.stay}
           systemFont
         >
-          <p>보낸 것은 노트에 그대로 남아요.</p>
+          <p>저장을 확인한 것은 노트에 그대로 남아요.</p>
           {unsent > 0 ? (
-            <p className="dialog-warn">연결이 끊긴 동안의 변경 {unsent}개는 아직 못 보내서 떠나면 사라져요</p>
+            <p className="dialog-warn">{unsentWarning(unsent)}</p>
           ) : (
-            <p>그사이 모두 보냈어요.</p>
+            <p>그사이 모두 저장됐어요.</p>
           )}
         </ConfirmDialog>
       )}

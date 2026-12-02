@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router'
 import type { WebsocketProvider } from 'y-websocket'
 import * as syncProtocol from 'y-protocols/sync'
 import type * as Y from 'yjs'
-import { BACK_TARGET, GUARD_START, guardTarget, next, type GuardEvent, type GuardState } from './leaveGuard'
+import { BACK_TARGET, GUARD_START, guardTarget, next, type EntryFacts, type GuardEvent, type GuardState } from './leaveGuard'
 
 export { BACK_TARGET }
 
@@ -94,6 +94,12 @@ export function listenForAnswers(provider: WebsocketProvider, onAnswer: () => vo
  * 차례대로 처리하고, 그때까지 받은 편집이 커밋된 뒤에 받은 차례대로 답(step2)을 보내므로, 답이 오면 step1보다 먼저
  * 보낸 내 갱신은 모두 저장됐다.
  */
+/** 저장을 확인하지 못한 변경을 두고 떠날 때의 경고. 확인이 없을 뿐 서버에 닿았을 수 있어 「사라진다」고 단언하지 않는다(#426) */
+export const unsentWarning = (count: number) => `아직 저장을 확인하지 못한 변경 ${count}개가 있어요. 떠나면 사라질 수 있어요`
+
+/** 떠나기 창 제목 */
+export const UNSENT_TITLE = '저장을 확인하지 못한 변경이 있어요'
+
 /** 보내지 못한 변경 수(없으면 0) */
 export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null, live: boolean, screen: UnsentScreen): number {
   const [state, dispatch] = useReducer(
@@ -195,18 +201,31 @@ export function inAppLeaveTarget(e: MouseEvent, here: Location): string | null {
 
 /** history 항목에 붙이는 표시. 이 표시가 붙은 항목이 맨 위면 가드가 서 있는 것이다. */
 const GUARD_MARK = 'daypageLeaveGuard'
-const isGuard = () => (window.history.state as Record<string, unknown> | null)?.[GUARD_MARK] === true
+/** 떠나며 표시를 지운 가드 항목. 바로 아래가 노트 항목이라, 여기서 다시 무장하면 가드로 되돌려 쓴다(#426) */
+const GUARD_SPENT = 'daypageLeaveGuardSpent'
+const historyState = () => window.history.state as Record<string, unknown> | null
+const isGuard = () => historyState()?.[GUARD_MARK] === true
 
-/**
- * 노트 앞에 뒤로 갈 화면이 없는가(가드가 맨 위일 때 부른다). 라우터 위치 번호(history.state 의 idx, 첫 항목은 0)가 0이어도
- * 같은 출처의 다른 문서(운영자 화면 등)가 앞에 있으면 거기로 간다(#424). Navigation API 의 항목은 같은 출처만 이어서 세므로
- * 가드(맨 위)·노트·앞 화면이면 위치가 2다. API 가 없으면 위치 번호만 본다(갈 앞 화면을 믿지 못하니 첫 화면으로 보낸다).
- */
-const isFirstEntry = () => {
-  const idx = (window.history.state as { idx?: unknown } | null)?.idx
-  if (typeof idx === 'number' && idx > 0) return false
+/** 같은 항목 상태를 이어받아 주소·라우터의 위치 키가 그대로다(뒤로 와도 라우터는 같은 화면으로 읽는다) */
+function pushGuard() {
+  const state: Record<string, unknown> = { ...historyState(), [GUARD_MARK]: true }
+  if (historyState()?.[GUARD_SPENT] === true) {
+    delete state[GUARD_SPENT]
+    window.history.replaceState(state, '')
+  } else window.history.pushState(state, '')
+}
+
+/** 지금 history 에서 읽은 떠나기 판단 재료 */
+function entryFacts(): EntryFacts {
+  const idx = historyState()?.idx
   const { navigation } = window as { navigation?: { currentEntry: { index: number } | null } }
-  return (navigation?.currentEntry?.index ?? 0) < 2
+  return {
+    routerIndex: typeof idx === 'number' ? idx : null,
+    navigationIndex: navigation?.currentEntry?.index ?? null,
+    length: window.history.length,
+    // 주소가 아닌 referrer(빈 값)는 같은 출처가 아니다
+    fromSameOrigin: document.referrer.startsWith(`${window.location.origin}/`),
+  }
 }
 
 /** 가드 항목을 걷으려고 보낸 뒤로가 아직 끝나지 않았다(그 popstate 는 사용자의 뒤로가 아니다) */
@@ -236,10 +255,11 @@ function goBack(n: number): Promise<void> {
 }
 
 /** 맨 위 가드 항목의 표시를 지운다. 같은 상태를 이어받아 라우터의 위치 키는 그대로다 */
-function unmarkGuard() {
+function unmarkGuard(reusable: boolean) {
   if (!isGuard()) return
-  const rest = { ...(window.history.state as Record<string, unknown>) }
+  const rest = { ...historyState() }
   delete rest[GUARD_MARK]
+  if (reusable) rest[GUARD_SPENT] = true
   window.history.replaceState(rest, '')
 }
 
@@ -280,17 +300,14 @@ export function useInAppLeaveGuard(on: boolean) {
             // 걷는 중인 뒤로가 끝난 뒤에 얹는다. 그사이 가드가 필요 없어졌으면 얹지 않는다
             if (popping) await popping
             const { mode } = stateRef.current
-            if ((mode === 'armed' || mode === 'askingBack' || mode === 'askingLink') && !isGuard()) {
-              // 같은 항목 상태를 이어받아 주소·라우터의 위치 키가 그대로다(뒤로 와도 라우터는 같은 화면으로 읽는다)
-              window.history.pushState({ ...(window.history.state as object | null), [GUARD_MARK]: true }, '')
-            }
+            if ((mode === 'armed' || mode === 'askingBack' || mode === 'askingLink') && !isGuard()) pushGuard()
             break
           }
           case 'dropGuard':
             await dropLeaveGuard()
             break
           case 'unmarkGuard':
-            unmarkGuard()
+            unmarkGuard(effect.reusable)
             break
           case 'back':
             await goBack(effect.n)
@@ -344,7 +361,7 @@ export function useInAppLeaveGuard(on: boolean) {
   }, [on, dispatch])
 
   const stay = useCallback(() => void dispatch({ type: 'stay' }), [dispatch])
-  const leave = useCallback(() => void dispatch({ type: 'leave', first: isFirstEntry() }), [dispatch])
+  const leave = useCallback(() => void dispatch({ type: 'leave', entry: entryFacts() }), [dispatch])
   /** 앱이 스스로 노트를 떠나기 전에 부른다. 가드가 걷힌 뒤에 끝난다(떠난 뒤 뒤로 가기가 가드 항목에 걸리지 않게) */
   const leaveApp = useCallback(() => dispatch({ type: 'appLeave' }), [dispatch])
   return { target: guardTarget(state), stay, leave, leaveApp }

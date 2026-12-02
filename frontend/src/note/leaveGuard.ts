@@ -6,6 +6,8 @@
  * 뒤로를 누르면 가드가 걷히고 노트에 머문다. 묻는 동안에는 가드가 늘 맨 위여야 해서 `askingBack` 에 들어가며 다시 얹는다.
  * 뒤로 떠날 때는 먼저 가드 항목의 표시를 지운다(#424). 걷힌 가드 항목은 앞쪽(앞으로)에 남는데, 표시가 남아 있으면
  * 앞으로로 돌아온 노트가 그것을 새로고침 흔적으로 읽고 다시 걷어 되튕긴다.
+ * 두 칸 뒤로 떠난 가드 항목은 바로 아래가 노트 항목 그대로라, 그 항목에서 다시 무장할 때는 새로 얹지 않고 가드로 되돌려 쓴다(#426).
+ * 얹으면 한 칸이 늘어 다음 「떠나기」의 두 칸이 노트 항목에 닿는다.
  */
 
 export type GuardMode =
@@ -41,8 +43,8 @@ export type GuardEvent =
   | { type: 'userPop' }
   /** 창에서 「머무르기」 */
   | { type: 'stay' }
-  /** 창에서 「떠나기」. `first` 는 노트가 이 탭의 첫 history 항목이라 뒤로 갈 앞 화면이 없는 것 */
-  | { type: 'leave'; first: boolean }
+  /** 창에서 「떠나기」. `entry` 로 뒤로 갈 앞 화면이 있는지 정한다(isFirstEntry) */
+  | { type: 'leave'; entry: EntryFacts }
   /** 노트가 열릴 때 history 맨 위에 가드 표시가 이미 있다(새로고침으로 남은 것) */
   | { type: 'mountWithGuard' }
   /** 떠난 화면이 bfcache 에서 되살아났다(pageshow `persisted`). 내려가지도 올라오지도 않아 상태가 떠난 때에 멈춰 있다(#424) */
@@ -55,8 +57,8 @@ export type GuardEffect =
   | { type: 'pushGuard' }
   /** 맨 위 가드를 걷는다(없으면 아무것도 안 한다). 끝난 뒤에 다음 effect 를 실행한다 */
   | { type: 'dropGuard' }
-  /** 맨 위 가드 항목의 표시를 지운다(주소·라우터 상태는 그대로) */
-  | { type: 'unmarkGuard' }
+  /** 맨 위 가드 항목의 표시를 지운다(주소·라우터 상태는 그대로). `reusable` 은 바로 아래 노트 항목이 남아 가드로 되돌려 쓸 수 있는 것 */
+  | { type: 'unmarkGuard'; reusable: boolean }
   /** history 에서 `n` 칸 뒤로 간다. 도착한 뒤에 다음 effect 를 실행한다 */
   | { type: 'back'; n: number }
   | { type: 'navigate'; to: string; replace: boolean }
@@ -66,6 +68,29 @@ export type GuardEffect =
   | { type: 'allowBeforeUnload' }
 
 export type GuardStep = { state: GuardState; effects: GuardEffect[] }
+
+/** 떠나기를 고른 순간의 history 사정. 읽는 일은 훅이 하고 판단만 여기서 한다 */
+export type EntryFacts = {
+  /** 라우터 위치 번호(history.state 의 idx). 이 문서의 첫 화면이면 0 */
+  routerIndex: number | null
+  /** Navigation API 의 현재 항목 번호(같은 출처만 이어 센다). API 가 없거나 currentEntry 가 null 이면 null */
+  navigationIndex: number | null
+  /** history.length. 가드가 맨 위라 노트·가드 말고 더 있으면 앞 항목이 있다 */
+  length: number
+  /** 이 문서에 같은 출처의 문서에서 들어왔다(document.referrer) */
+  fromSameOrigin: boolean
+}
+
+/**
+ * 노트 앞에 뒤로 갈 화면이 없는가(가드가 맨 위일 때). 라우터 번호가 0이어도 같은 출처의 다른 문서(운영자 화면 등)가 앞에 있으면
+ * 거기로 간다(#424): API 가 있으면 가드·노트·앞 화면이라 위치가 2 이상이다. API 로 알 수 없으면 이 문서에 같은 출처에서 들어왔고
+ * 앞 항목이 있는지로 본다(#426). 새 탭으로 열었으면 referrer 가 있어도 노트·가드 두 항목뿐이라 첫 항목이다.
+ */
+export function isFirstEntry({ routerIndex, navigationIndex, length, fromSameOrigin }: EntryFacts): boolean {
+  if (routerIndex !== null && routerIndex > 0) return false
+  if (navigationIndex !== null) return navigationIndex < 2
+  return !(fromSameOrigin && length > 2)
+}
 
 const PUSH: GuardEffect = { type: 'pushGuard' }
 const DROP: GuardEffect = { type: 'dropGuard' }
@@ -106,9 +131,9 @@ export function next(state: GuardState, event: GuardEvent): GuardStep {
       }
       if (mode === 'askingBack') {
         // 가드와 노트 항목을 지나 앞 화면으로. 앞 화면이 없으면(첫 항목) 노트 항목으로 돌아간 뒤 첫 화면으로 바꿔 간다
-        const effects: GuardEffect[] = event.first
-          ? [{ type: 'unmarkGuard' }, { type: 'back', n: 1 }, { type: 'navigate', to: '/', replace: true }]
-          : [{ type: 'suppressBeforeUnload' }, { type: 'unmarkGuard' }, { type: 'back', n: 2 }]
+        const effects: GuardEffect[] = isFirstEntry(event.entry)
+          ? [{ type: 'unmarkGuard', reusable: false }, { type: 'back', n: 1 }, { type: 'navigate', to: '/', replace: true }]
+          : [{ type: 'suppressBeforeUnload' }, { type: 'unmarkGuard', reusable: true }, { type: 'back', n: 2 }]
         return { state: { ...state, mode: 'leaving' }, effects }
       }
       return stay(state)

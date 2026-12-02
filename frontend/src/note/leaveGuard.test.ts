@@ -1,4 +1,4 @@
-import { GUARD_START, guardTarget, next, BACK_TARGET, type GuardEffect, type GuardEvent, type GuardMode, type GuardState } from './leaveGuard'
+import { GUARD_START, guardTarget, isFirstEntry, next, BACK_TARGET, type EntryFacts, type GuardEffect, type GuardEvent, type GuardMode, type GuardState } from './leaveGuard'
 
 // #416 #417 #418 #420-1 떠나기 가드의 전이표. 모든 (상태 × 사건) 칸을 적는다.
 
@@ -20,12 +20,19 @@ const OFF: GuardEvent = { type: 'off' }
 const LINK: GuardEvent = { type: 'link', to: '/x' }
 const POP: GuardEvent = { type: 'userPop' }
 const STAY: GuardEvent = { type: 'stay' }
-const LEAVE: GuardEvent = { type: 'leave', first: false }
-const LEAVE_FIRST: GuardEvent = { type: 'leave', first: true }
+/** 앱 안에서 앞 화면을 지나 온 노트 */
+const WITH_PREV: EntryFacts = { routerIndex: 1, navigationIndex: 2, length: 3, fromSameOrigin: false }
+/** 탭의 첫 항목으로 연 노트(가드·노트 두 항목) */
+const FIRST: EntryFacts = { routerIndex: 0, navigationIndex: 1, length: 2, fromSameOrigin: false }
+const LEAVE: GuardEvent = { type: 'leave', entry: WITH_PREV }
+const LEAVE_FIRST: GuardEvent = { type: 'leave', entry: FIRST }
 const MOUNT: GuardEvent = { type: 'mountWithGuard' }
 const RESUME: GuardEvent = { type: 'resume' }
 const APP_LEAVE: GuardEvent = { type: 'appLeave' }
-const UNMARK: GuardEffect = { type: 'unmarkGuard' }
+/** 두 칸 뒤로 떠날 때: 아래 노트 항목이 남아 가드로 되돌려 쓸 수 있다 */
+const UNMARK: GuardEffect = { type: 'unmarkGuard', reusable: true }
+/** 첫 항목: 노트 항목이 첫 화면으로 바뀌니 되돌려 쓰지 않는다 */
+const UNMARK_FIRST: GuardEffect = { type: 'unmarkGuard', reusable: false }
 const ALLOW: GuardEffect = { type: 'allowBeforeUnload' }
 
 // [이름, 상태, 사건, 다음 상태, effects]
@@ -68,7 +75,7 @@ const TABLE: [string, GuardState, GuardEvent, GuardState, GuardEffect[]][] = [
   ['armed + leave → 무시', armed, LEAVE, armed, []],
   ['askingBack + leave → leaving, 확인을 끄고 가드와 노트 두 칸 뒤로(#417)', askBack, LEAVE, leaving, [SUPPRESS, UNMARK, { type: 'back', n: 2 }]],
   ['askingBack + off + leave → 같다', askBackOff, LEAVE, { ...leaving, on: false }, [SUPPRESS, UNMARK, { type: 'back', n: 2 }]],
-  ['askingBack + leave(첫 항목) → 표시를 지우고 노트 항목으로 돌아가 첫 화면으로 바꿔 간다(#418 #424)', askBack, LEAVE_FIRST, leaving, [UNMARK, { type: 'back', n: 1 }, { type: 'navigate', to: '/', replace: true }]],
+  ['askingBack + leave(첫 항목) → 표시를 지우고 노트 항목으로 돌아가 첫 화면으로 바꿔 간다(#418 #424)', askBack, LEAVE_FIRST, leaving, [UNMARK_FIRST, { type: 'back', n: 1 }, { type: 'navigate', to: '/', replace: true }]],
   ['askingLink + leave → 가드를 걷고 그 경로로', askLink, LEAVE, { ...leaving, link: '/x' }, [DROP, { type: 'navigate', to: '/x', replace: false }]],
   ['askingLink + leave(첫 항목) → 첫 항목이어도 링크 경로로', askLink, LEAVE_FIRST, { ...leaving, link: '/x' }, [DROP, { type: 'navigate', to: '/x', replace: false }]],
   ['leaving + leave → 무시', leaving, LEAVE, leaving, []],
@@ -147,4 +154,21 @@ test('흐름: 떠난 뒤 bfcache 로 되살아나면 다시 무장해, 뒤로에
 test('흐름: 떠난 뒤 남은 mountWithGuard 는 아무것도 걷지 않는다(#424)', () => {
   const left = next(next(next(GUARD_START, ON).state, POP).state, LEAVE_FIRST).state
   expect(next(left, MOUNT).effects).toEqual([])
+})
+
+// #426 앞 문서가 있는지: Navigation API 가 없거나 currentEntry 가 null 이면(navigationIndex null) 앱이 아는 진입 정보로 본다
+const ENTRY: [string, EntryFacts, boolean][] = [
+  ['라우터 번호가 0보다 크면 앞 화면이 있다', { routerIndex: 1, navigationIndex: null, length: 2, fromSameOrigin: false }, false],
+  ['API: 위치 2 이상이면 같은 출처 앞 문서가 있다(#424)', { routerIndex: 0, navigationIndex: 2, length: 3, fromSameOrigin: false }, false],
+  ['API: 위치 1이면 첫 항목(앞이 다른 출처·빈 문서여도)', { routerIndex: 0, navigationIndex: 1, length: 3, fromSameOrigin: true }, true],
+  ['API 없음: 같은 출처 문서에서 들어왔고 앞 항목이 있으면 거기로 간다', { routerIndex: 0, navigationIndex: null, length: 3, fromSameOrigin: true }, false],
+  ['API 없음: 새 탭으로 연 것(앞 항목 없음)은 첫 항목', { routerIndex: 0, navigationIndex: null, length: 2, fromSameOrigin: true }, true],
+  ['API 없음: 같은 출처에서 온 것이 아니면 첫 항목', { routerIndex: 0, navigationIndex: null, length: 3, fromSameOrigin: false }, true],
+  ['라우터 번호를 모르면 같은 규칙', { routerIndex: null, navigationIndex: null, length: 3, fromSameOrigin: true }, false],
+]
+
+test.each(ENTRY)('첫 항목 판단: %s(#426)', (_, entry, first) => {
+  expect(isFirstEntry(entry)).toBe(first)
+  const asking = next(next(GUARD_START, ON).state, POP).state
+  expect(next(asking, { type: 'leave', entry }).effects).toContainEqual({ type: 'back', n: first ? 1 : 2 })
 })

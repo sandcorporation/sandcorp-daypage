@@ -343,6 +343,47 @@ describe('useInAppLeaveGuard 의 뒤로 가드', () => {
     expect(result.current.target).toBeNull()
   })
 
+  test.each([
+    ['Navigation API 가 없을 때', undefined],
+    ['currentEntry 가 null 일 때', { currentEntry: null }],
+  ])('떠나기: %s 같은 출처 앞 문서에서 들어왔으면 첫 화면이 아니라 그 문서로 간다(#426)', async (_, navigation) => {
+    vi.stubGlobal('navigation', navigation)
+    vi.spyOn(document, 'referrer', 'get').mockReturnValue(`${window.location.origin}/admin/`)
+    window.history.replaceState(null, '', '/admin/')
+    window.history.pushState({ idx: 0, key: 'n', usr: null }, '', '/note/n1')
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/admin/'))
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  test('걷힌 가드 항목으로 되살아나면 그 항목을 가드로 되돌려 쓴다: 다시 「떠나기」가 앞 화면에 닿는다(#426)', async () => {
+    withPrev()
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/prev'))
+    // 앞으로 두 칸: 떠날 때 맨 위였던(표시를 지운) 가드 항목. 브라우저가 이 문서를 되살린다
+    await act(async () => { window.history.go(2) })
+    await waitFor(() => expect(window.location.pathname).toBe('/note/n1'))
+    const length = window.history.length
+    const restored = new Event('pageshow')
+    Object.defineProperty(restored, 'persisted', { value: true })
+    act(() => void window.dispatchEvent(restored))
+    await waitFor(() => expect(guarded()).toBe(true))
+    expect(window.history.length).toBe(length)
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/prev'))
+  })
+
   test('앱이 스스로 떠날 때(노트 지우기·나가기)는 가드를 걷은 뒤에 끝난다(#425-1)', async () => {
     withPrev()
     const { result } = renderGuard(true)
