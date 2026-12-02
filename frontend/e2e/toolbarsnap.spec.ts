@@ -4,7 +4,7 @@ import { Hands, openNote } from './helpers'
 // #415-13 390 도구 막대는 옆으로 밀다 멈추면 단추가 반쯤 잘린 채 서지 않고 칸 경계에 선다.
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-test('390 도구 막대를 중간까지 밀면 가장 가까운 단추 경계로 붙는다', async ({ page }) => {
+test('390 도구 막대를 중간까지 밀면 가장 가까운 단추 경계로 붙는다', async ({ page }, testInfo) => {
   await openNote(page)
   const bar = page.getByRole('navigation', { name: '도구' })
   const box = (await bar.boundingBox())!
@@ -22,5 +22,5 @@ test('390 도구 막대를 중간까지 밀면 가장 가까운 단추 경계로
       { timeout: 2_000 },
     )
     .toBeLessThan(2)
-  await page.screenshot({ path: '/tmp/claude-1000/shots/item13-toolbar-snap-390.png', clip: { x: 0, y: 90, width: 390, height: 120 } })
+  await page.screenshot({ path: testInfo.outputPath('toolbar-snap-390.png'), clip: { x: 0, y: 90, width: 390, height: 120 } })
 })
