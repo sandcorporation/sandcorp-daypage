@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { createElement, type ReactNode } from 'react'
 import { BrowserRouter } from 'react-router'
 import type { WebsocketProvider } from 'y-websocket'
@@ -6,7 +6,7 @@ import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protoc
 import * as Y from 'yjs'
 import { addStroke } from '../page/doc'
 import { FakeProvider } from '../test/fakeProvider'
-import { BACK_TARGET, CHECK_AFTER_MS, inAppLeaveTarget, useInAppLeaveGuard, UNSENT_START, unsentAfter, unsentCount, useLeaveWarning, useUnsentChanges, warnOnLeave, type Unsent, type UnsentEvent } from './unsent'
+import { BACK_TARGET, CHECK_AFTER_MS, dropLeaveGuard, inAppLeaveTarget, useInAppLeaveGuard, UNSENT_START, unsentAfter, unsentCount, useLeaveWarning, useUnsentChanges, warnOnLeave, type Unsent, type UnsentEvent } from './unsent'
 
 // #250 끊긴 채 쓴 것이 있으면 탭을 떠나기 전에 묻는다. 서버에 닿으면(다시 맞추면) 묻지 않는다.
 // #258 맞춰진 동안 그린 것도 서버가 받았다고 확인될 때까지는 남은 것이다(소켓이 말없이 죽었을 수 있다).
@@ -196,29 +196,117 @@ describe('inAppLeaveTarget', () => {
 
 
 // #413 브라우저 뒤로도 앱 안 링크처럼 묻는다: 가드 항목을 얹어 두고, 그것이 걷히는 popstate 에서 target 을 BACK_TARGET 으로 둔다.
+// #416 #417 #418 창이 떠 있는 동안에도 가드가 맨 위에 있고, 머무르면 보낼 것이 없을 때 가드를 걷고, 첫 항목은 첫 화면으로 간다.
 describe('useInAppLeaveGuard 의 뒤로 가드', () => {
   const wrapper = ({ children }: { children: ReactNode }) => createElement(BrowserRouter, null, children)
   const guarded = () => (window.history.state as Record<string, unknown> | null)?.daypageLeaveGuard === true
   const back = () => act(async () => { window.history.back() })
+  /** 앞 화면(/prev) 위에 노트(idx 1)가 있는 history 로 맞춘다 */
+  const withPrev = () => {
+    window.history.replaceState({ idx: 0, key: 'p', usr: null }, '', '/prev')
+    window.history.pushState({ idx: 1, key: 'n', usr: null }, '', '/note/n1')
+  }
+  const renderGuard = (on: boolean) => renderHook(({ on }) => useInAppLeaveGuard(on), { wrapper, initialProps: { on } })
 
   beforeEach(() => {
     vi.useRealTimers()
     window.history.replaceState(null, '', '/note/n1')
   })
+  // 내릴 때 걷는 가드의 뒤로가 다음 시험의 history 를 건드리지 않게 끝나기를 기다린다
+  afterEach(async () => {
+    cleanup()
+    await dropLeaveGuard()
+  })
 
-  test('변경이 있는 동안 가드가 서고, 뒤로를 누르면 묻고, 머무르면 다시 선다', async () => {
-    const { result } = renderHook(({ on }) => useInAppLeaveGuard(on), { wrapper, initialProps: { on: true } })
+  test('변경이 있는 동안 가드가 서고, 뒤로를 누르면 묻고(가드는 다시 맨 위), 머무르면 그대로다', async () => {
+    const { result } = renderGuard(true)
     await waitFor(() => expect(guarded()).toBe(true))
     await back()
     await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
-    expect(guarded()).toBe(false)
+    expect(guarded()).toBe(true)
     act(() => result.current.stay())
     expect(result.current.target).toBeNull()
     expect(guarded()).toBe(true)
   })
 
+  test('창이 뜬 채 뒤로를 거듭 눌러도 창이 남고 노트를 떠나지 않는다(#417)', async () => {
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    for (let i = 0; i < 3; i++) {
+      await back()
+      await waitFor(() => expect(guarded()).toBe(true))
+      expect(result.current.target).toBe(BACK_TARGET)
+      expect(window.location.pathname).toBe('/note/n1')
+    }
+  })
+
+  test('창을 띄운 채 모두 보냈다면 머무르기 뒤 가드가 없고 뒤로 한 번에 앞 화면이다(#416)', async () => {
+    withPrev()
+    const { result, rerender } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    rerender({ on: false })
+    expect(result.current.target).toBe(BACK_TARGET)
+    act(() => result.current.stay())
+    expect(result.current.target).toBeNull()
+    await waitFor(() => expect(guarded()).toBe(false))
+    await back()
+    await waitFor(() => expect(window.location.pathname).toBe('/prev'))
+  })
+
+  test('새로고침으로 가드 표시가 남은 채 보낼 것 없이 열리면 가드를 걷는다(#416)', async () => {
+    withPrev()
+    window.history.pushState({ idx: 1, key: 'n', usr: null, daypageLeaveGuard: true }, '')
+    const { result } = renderGuard(false)
+    await waitFor(() => expect(guarded()).toBe(false))
+    expect(result.current.target).toBeNull()
+    await back()
+    await waitFor(() => expect(window.location.pathname).toBe('/prev'))
+  })
+
+  test('떠나기: 앞 화면이 있으면 가드와 노트를 지나 앞 화면으로 간다(#417)', async () => {
+    withPrev()
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/prev'))
+  })
+
+  test('떠나기: 첫 항목이면 가드를 걷고 첫 화면(/)으로 바꿔 간다(#418)', async () => {
+    window.history.replaceState({ idx: 0, key: 'n', usr: null }, '', '/note/n1')
+    const { result } = renderGuard(true)
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    act(() => result.current.leave())
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(guarded()).toBe(false)
+  })
+
+  test('떠나기를 고르면 브라우저의 떠나기 확인을 다시 띄우지 않는다(#420-1)', async () => {
+    withPrev()
+    const { result, unmount } = renderHook(
+      ({ on }) => {
+        useLeaveWarning(on)
+        return useInAppLeaveGuard(on)
+      },
+      { wrapper, initialProps: { on: true } },
+    )
+    await waitFor(() => expect(guarded()).toBe(true))
+    expect(leaving()).toBe(true)
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    expect(leaving()).toBe(true)
+    act(() => result.current.leave())
+    expect(leaving()).toBe(false)
+    unmount()
+  })
+
   test('변경이 사라지면 가드를 걷고 묻지 않는다', async () => {
-    const { result, rerender } = renderHook(({ on }) => useInAppLeaveGuard(on), { wrapper, initialProps: { on: true } })
+    const { result, rerender } = renderGuard(true)
     await waitFor(() => expect(guarded()).toBe(true))
     rerender({ on: false })
     await waitFor(() => expect(guarded()).toBe(false))
@@ -226,7 +314,7 @@ describe('useInAppLeaveGuard 의 뒤로 가드', () => {
   })
 
   test('변경이 없으면 가드를 얹지 않는다', async () => {
-    renderHook(() => useInAppLeaveGuard(false), { wrapper })
+    renderGuard(false)
     expect(guarded()).toBe(false)
   })
 })

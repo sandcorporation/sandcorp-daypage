@@ -5,6 +5,9 @@ import { useNavigate } from 'react-router'
 import type { WebsocketProvider } from 'y-websocket'
 import * as syncProtocol from 'y-protocols/sync'
 import type * as Y from 'yjs'
+import { BACK_TARGET, GUARD_START, guardTarget, next, type GuardEvent, type GuardState } from './leaveGuard'
+
+export { BACK_TARGET }
 
 /**
  * 서버에 닿지 않은 내 변경(#250, #258). y-websocket은 받았다는 답을 주지 않고, 말없이 죽은 소켓은 한참 뒤에야
@@ -156,11 +159,16 @@ export function useUnsentChanges(doc: Y.Doc, provider: WebsocketProvider | null,
   return state.doc === doc ? unsentCount(state.unsent, screen) : 0
 }
 
+/** 떠나기를 골랐다: 이 탭을 떠나는 동안 브라우저 확인을 다시 띄우지 않는다(`suppressBeforeUnload`, #420-1). 가드 훅이 내려가면 푼다. */
+let suppressUnload = false
+
 /** 참인 동안만 브라우저의 「떠나시겠어요?」 확인을 건다. 거짓이면 리스너가 없다. */
 export function useLeaveWarning(on: boolean) {
   useEffect(() => {
     if (!on) return
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      // 떠나기를 이미 골랐다(#420-1)
+      if (suppressUnload) return
       e.preventDefault()
       // 옛 브라우저(Chrome 119 아래 등)는 returnValue가 있어야 확인을 띄운다
       e.returnValue = ''
@@ -185,30 +193,42 @@ export function inAppLeaveTarget(e: MouseEvent, here: Location): string | null {
   return url.pathname + url.search + url.hash
 }
 
-/** 브라우저 뒤로로 떠나려 할 때 `useInAppLeaveGuard`의 target 에 들어가는 값(경로는 늘 `/`로 시작해 겹치지 않는다) */
-export const BACK_TARGET = ':back'
-
 /** history 항목에 붙이는 표시. 이 표시가 붙은 항목이 맨 위면 가드가 서 있는 것이다. */
 const GUARD_MARK = 'daypageLeaveGuard'
 const isGuard = () => (window.history.state as Record<string, unknown> | null)?.[GUARD_MARK] === true
 
+/** 라우터가 history.state 에 두는 위치 번호(첫 항목은 0). 읽을 수 없으면 첫 항목으로 본다(갈 앞 화면을 믿지 못하니 첫 화면으로 보낸다). */
+const isFirstEntry = () => {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  return typeof idx !== 'number' || idx === 0
+}
+
 /** 가드 항목을 걷으려고 보낸 뒤로가 아직 끝나지 않았다(그 popstate 는 사용자의 뒤로가 아니다) */
 let popping: Promise<void> | null = null
+
+/** 가드를 걷는 뒤로의 popstate 를 이만큼 기다려도 안 오면 끝난 것으로 친다 */
+const DROP_TIMEOUT_MS = 1000
+
+/** 시험용: 끝나지 않은 가드 걷기를 잊는다(가짜 시계 아래에서 보낸 뒤로는 popstate 가 오지 않아 다음 시험을 막는다) */
+export function forgetPendingGuardDrop() {
+  popping = null
+}
 
 /** 맨 위 가드 항목을 걷는다. 가드가 없으면 바로 끝난다. 이 일이 일으키는 popstate 는 가드가 무시한다. */
 export function dropLeaveGuard(): Promise<void> {
   if (popping) return popping
   if (!isGuard()) return Promise.resolve()
   popping = new Promise<void>((done) => {
-    window.addEventListener(
-      'popstate',
-      () => {
-        done()
-        // 같은 popstate 를 받는 다른 가드(막 다시 붙은 것)가 이것을 사용자의 뒤로로 읽지 않게, 그 사건이 다 돈 뒤에 푼다
-        setTimeout(() => (popping = null), 0)
-      },
-      { once: true },
-    )
+    // popstate 가 끝내 오지 않아도(history 가 이미 처음이었던 때 등) 이동·가드를 영영 막지 않는다
+    const giveUp = window.setTimeout(finish, DROP_TIMEOUT_MS)
+    function finish() {
+      window.clearTimeout(giveUp)
+      window.removeEventListener('popstate', finish)
+      done()
+      // 같은 popstate 를 받는 다른 가드(막 다시 붙은 것)가 이것을 사용자의 뒤로로 읽지 않게, 그 사건이 다 돈 뒤에 푼다
+      setTimeout(() => (popping = null), 0)
+    }
+    window.addEventListener('popstate', finish, { once: true })
     window.history.back()
   })
   return popping
@@ -218,58 +238,79 @@ export function dropLeaveGuard(): Promise<void> {
  * 참인 동안 노트를 떠나려 하면(앱 안 링크, 브라우저 뒤로) 멈추고 묻는다(#252, #413). 앱이 스스로 하는 이동(navigate)은 막지 않는다.
  * BrowserRouter라 useBlocker를 쓸 수 없다. 링크는 누르기를 먼저 받아 기본 동작을 막고(Link는 막힌 누르기를 따르지 않는다),
  * 뒤로는 같은 주소의 가드 항목을 history 맨 위에 하나 얹어 두었다가 그것이 걷히는 popstate 를 받아 같은 창을 띄운다.
- * 머무르면 가드를 다시 얹고, 떠나면 한 칸 더 뒤로 간다. 참이 아니게 되면(변경이 사라짐) 가드를 걷는다.
+ * 상태가 어떻게 바뀌고 history 에 무엇을 할지는 순수 함수 `next`(leaveGuard.ts)가 정하고, 여기서는 그 effects 만 실행한다(#416).
  */
 export function useInAppLeaveGuard(on: boolean) {
   const navigate = useNavigate()
-  const [target, setTarget] = useState<string | null>(null)
-  // 떠나기를 골라 뒤로 가는 중: 그 popstate 에 다시 묻지 않는다
-  const leavingBack = useRef(false)
+  const navigateRef = useRef(navigate)
+  const stateRef = useRef<GuardState>(GUARD_START)
+  const [state, setState] = useState<GuardState>(GUARD_START)
   useEffect(() => {
-    if (!on) return
+    navigateRef.current = navigate
+  }, [navigate])
+
+  const dispatch = useCallback((event: GuardEvent) => {
+    const step = next(stateRef.current, event)
+    stateRef.current = step.state
+    setState(step.state)
+    void (async () => {
+      for (const effect of step.effects) {
+        switch (effect.type) {
+          case 'pushGuard': {
+            // 걷는 중인 뒤로가 끝난 뒤에 얹는다. 그사이 가드가 필요 없어졌으면 얹지 않는다
+            if (popping) await popping
+            const { mode } = stateRef.current
+            if ((mode === 'armed' || mode === 'askingBack' || mode === 'askingLink') && !isGuard()) {
+              // 같은 항목 상태를 이어받아 주소·라우터의 위치 키가 그대로다(뒤로 와도 라우터는 같은 화면으로 읽는다)
+              window.history.pushState({ ...(window.history.state as object | null), [GUARD_MARK]: true }, '')
+            }
+            break
+          }
+          case 'dropGuard':
+            await dropLeaveGuard()
+            break
+          case 'back':
+            window.history.go(-effect.n)
+            break
+          case 'navigate':
+            void navigateRef.current(effect.to, { replace: effect.replace })
+            break
+          case 'suppressBeforeUnload':
+            suppressUnload = true
+            break
+        }
+      }
+    })()
+  }, [])
+
+  useEffect(() => {
+    const here = window.location.pathname + window.location.search
+    if (isGuard()) dispatch({ type: 'mountWithGuard' })
     const onClick = (e: MouseEvent) => {
+      if (stateRef.current.mode !== 'armed') return
       const to = inAppLeaveTarget(e, window.location)
       if (to === null) return
       e.preventDefault()
-      setTarget(to)
+      dispatch({ type: 'link', to })
+    }
+    const onPop = () => {
+      if (popping || isGuard()) return
+      // 다른 화면으로 건너뛴 뒤로(여러 칸)는 라우터가 노트를 내린다. 여기서 가드를 얹지 않는다
+      if (window.location.pathname + window.location.search !== here) return
+      dispatch({ type: 'userPop' })
     }
     document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
-  }, [on])
-  useEffect(() => {
-    if (!on) return
-    let cancelled = false
-    // 같은 항목 상태를 이어받아 주소·라우터의 위치 키가 그대로다(뒤로 와도 라우터는 같은 화면으로 읽는다)
-    const arm = () => {
-      if (!cancelled && !isGuard()) window.history.pushState({ ...(window.history.state as object | null), [GUARD_MARK]: true }, '')
-    }
-    void (popping ?? Promise.resolve()).then(arm)
-    const onPop = () => {
-      if (popping || leavingBack.current || isGuard()) return
-      setTarget(BACK_TARGET)
-    }
     window.addEventListener('popstate', onPop)
     return () => {
-      cancelled = true
+      document.removeEventListener('click', onClick, true)
       window.removeEventListener('popstate', onPop)
-      if (!leavingBack.current) void dropLeaveGuard()
+      suppressUnload = false
+      if (stateRef.current.mode !== 'leaving') void dropLeaveGuard()
     }
-  }, [on])
-  const stay = useCallback(() => {
-    // 뒤로가 걷은 가드를 다시 얹는다(링크로 떠나려다 머무를 때는 가드가 그대로 서 있다)
-    if (target === BACK_TARGET && !isGuard()) window.history.pushState({ ...(window.history.state as object | null), [GUARD_MARK]: true }, '')
-    setTarget(null)
-  }, [target])
-  const leave = useCallback(() => {
-    if (target === null) return
-    setTarget(null)
-    if (target === BACK_TARGET) {
-      // 가드는 이미 걷혔다. 한 칸 더 뒤로 가면 노트가 사라지므로 그 전에 가드를 끈다.
-      leavingBack.current = true
-      window.history.back()
-      return
-    }
-    void dropLeaveGuard().then(() => navigate(target))
-  }, [navigate, target])
-  return { target, stay, leave }
+  }, [dispatch])
+  useEffect(() => dispatch({ type: on ? 'on' : 'off' }), [on, dispatch])
+
+  const stay = useCallback(() => dispatch({ type: 'stay' }), [dispatch])
+  const leave = useCallback(() => dispatch({ type: 'leave', first: isFirstEntry() }), [dispatch])
+  return { target: guardTarget(state), stay, leave }
 }

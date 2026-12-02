@@ -62,3 +62,63 @@ export async function backGuardLeave(page: Page) {
   // 오프라인이라 홈 목록은 못 읽어도 주소는 홈이다
   await expect(page).toHaveURL(/\/$/)
 }
+
+const GUARD_TITLE = '아직 보내지 못한 변경이 있어요'
+
+/** 노트를 열고 오프라인으로 획 하나를 긋는다. `fromHome` 이 거짓이면 노트 주소를 바로 연다(앞 항목 없음) */
+async function offlineStroke(page: Page, { fromHome = true } = {}) {
+  const owner = await apiAs(page.context(), freshKakaoId())
+  const note = await owner('POST', '/api/notes', { name: '뒤로 가드', memberLimit: 2 })
+  if (fromHome) {
+    await page.goto('/')
+    await page.getByRole('link', { name: /뒤로 가드/ }).click()
+  } else {
+    await page.goto(`/note/${(note as { id: string }).id}`)
+  }
+  await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨 · 자동 저장')
+  await page.context().setOffline(true)
+  await expect(page.getByRole('button', { name: /^오프라인/ })).toBeVisible()
+  const v = (await page.locator('.page-viewport').boundingBox())!
+  await (await Hands.on(page)).penStroke([
+    { x: v.x + 100, y: v.y + 100 },
+    { x: v.x + 200, y: v.y + 150 },
+  ])
+}
+
+/** #416 창을 띄운 채 연결이 돌아와 모두 보냈다 → 머무르기 → 뒤로 한 번에 앞 화면(홈) */
+export async function backGuardStayAfterSent(page: Page) {
+  await offlineStroke(page)
+  const dialog = page.getByRole('alertdialog', { name: GUARD_TITLE })
+  await page.goBack()
+  await expect(dialog).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(dialog.getByText('그사이 모두 보냈어요')).toBeVisible()
+  await dialog.getByRole('button', { name: '머무르기' }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: '새 노트 만들기' })).toBeVisible()
+}
+
+/** #417 창이 뜬 채 뒤로를 한 번 더 눌러도 노트에 남고, 떠나기를 골라야 앞 화면으로 간다 */
+export async function backGuardTwice(page: Page) {
+  await offlineStroke(page)
+  const dialog = page.getByRole('alertdialog', { name: GUARD_TITLE })
+  await page.goBack()
+  await expect(dialog).toBeVisible()
+  await page.goBack()
+  await expect(dialog).toBeVisible()
+  await expect(page).toHaveURL(/\/note\//)
+  await dialog.getByRole('button', { name: '떠나기' }).click()
+  await expect(page).toHaveURL(/\/$/)
+}
+
+/** #418 앞 항목이 없는 노트(주소를 바로 연 탭)에서 떠나기를 고르면 첫 화면으로 간다 */
+export async function backGuardFirstEntry(page: Page) {
+  await offlineStroke(page, { fromHome: false })
+  const dialog = page.getByRole('alertdialog', { name: GUARD_TITLE })
+  await page.goBack()
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: '떠나기' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(dialog).toHaveCount(0)
+}

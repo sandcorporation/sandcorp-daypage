@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { FakeProvider } from '../test/fakeProvider'
-import { CHECK_AFTER_MS } from './unsent'
+import { CHECK_AFTER_MS, forgetPendingGuardDrop } from './unsent'
 import { SILENT_AFTER_MS } from './useRealtime'
 import { ARRIVE_AT_TITLE, type ArrivalState } from '../components/useFocusOnArrival'
 import { NotePage } from './NotePage'
@@ -52,6 +52,9 @@ function Where() {
 
 beforeEach(() => {
   FakeProvider.instances = []
+  // 앞 시험이 남긴 가드 항목·끝나지 않은 가드 걷기가 이 시험의 history 를 건드리지 않게 한다
+  forgetPendingGuardDrop()
+  window.history.replaceState(null, '', '/')
   // jsdom에는 ResizeObserver가 없다(지면이 크기를 잴 때 쓴다).
   vi.stubGlobal(
     'ResizeObserver',
@@ -1402,7 +1405,8 @@ describe('떠나기 전 확인', () => {
     draw()
     await userEvent.click(history())
     await userEvent.click(screen.getByRole('button', { name: '떠나기' }))
-    expect(screen.getByText('기록 화면')).toBeInTheDocument()
+    // 가드 항목을 걷는 뒤로가 끝난 뒤에 이동한다
+    expect(await screen.findByText('기록 화면')).toBeInTheDocument()
   })
 
   const openLeave = async () => {
