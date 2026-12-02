@@ -148,6 +148,7 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
                     className="layer-rename"
                     aria-label="레이어 이름"
                     defaultValue={layer.name}
+                    title="모두에게 적용"
                     maxLength={MAX_LAYER_NAME}
                     autoFocus
                     onFocus={(e) => e.currentTarget.select()}
@@ -272,9 +273,7 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
         >
           + 새 레이어
         </button>
-        <p className="tool-pop-caption">
-          {full && `레이어는 ${MAX_LAYERS}개까지예요. `}위에 있는 레이어가 앞에 보여요. 글 상자는 항상 맨 위예요.
-        </p>
+        {full && <p className="tool-pop-caption">레이어는 {MAX_LAYERS}개까지예요.</p>}
         {doomed && doomedStats && (
           <ConfirmDialog
             title={`레이어 지우기 — ‘${doomed.name}’`}
@@ -294,10 +293,6 @@ export function LayerPanel({ doc, origin, current, onCurrent, hidden, onToggleHi
             <p>지운 뒤 되돌리기를 누르면 다시 살아나요.</p>
           </ConfirmDialog>
         )}
-        <p className="tool-pop-caption">
-          선택·이동 도구로 레이어의 그림을 끌면 스티커처럼 레이어째 옮겨져요(처음부터 있던 레이어는 페이지라 한 획씩).
-        </p>
-        <p className="tool-pop-caption">눈은 내 화면에서만 숨기고, 자물쇠는 모두가 못 그리고 못 지우게 해요. 이름·순서·불투명도도 모두에게 적용돼요.</p>
       </div>
     </div>
   )

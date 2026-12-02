@@ -14,17 +14,16 @@ export function ShapePicker({ shape, onShape, fill, onFill }: Props) {
   const touchOnly = useMediaQuery(TOUCH_ONLY_QUERY)
   return (
     <>
-      <p className="tool-pop-caption">도형을 한 번 더 누르면 열려요 · 지금 펜 종류·색·굵기로 그려요</p>
       <div className="brush-list">
         {SHAPES.map((s) => {
-          const desc = s.shift && !touchOnly ? `${s.desc} · ${s.shift}` : s.desc
+          const desc = [s.desc, !touchOnly && s.shift].filter(Boolean).join(' · ')
           return (
             <button
               key={s.id}
               type="button"
               className="brush-option shape-option"
               aria-pressed={s.id === shape}
-              aria-label={`${s.name}: ${desc}`}
+              aria-label={desc ? `${s.name}: ${desc}` : s.name}
               onClick={() => onShape(s.id)}
             >
               <svg width="44" height="44" viewBox="0 0 22 22" fill="none" aria-hidden="true">
@@ -32,7 +31,7 @@ export function ShapePicker({ shape, onShape, fill, onFill }: Props) {
               </svg>
               <span className="brush-text">
                 <span className="brush-name">{s.name}</span>
-                <span className="brush-desc">{desc}</span>
+                {desc && <span className="brush-desc">{desc}</span>}
               </span>
             </button>
           )
@@ -40,7 +39,9 @@ export function ShapePicker({ shape, onShape, fill, onFill }: Props) {
       </div>
       {onFill && (
         <div className="shape-fill" role="group" aria-label="채움">
-          <p className="tool-pop-caption">채움 · 사각형·원·삼각형과 첫 점으로 닫은 곡선의 안을 색으로 채워요</p>
+          <p className="tool-pop-caption" title="사각형·원·삼각형과 첫 점으로 닫은 곡선의 안을 색으로 채워요">
+            채움
+          </p>
           <div className="width-options">
             {SHAPE_FILL_NAMES.map((name, i) => (
               <button

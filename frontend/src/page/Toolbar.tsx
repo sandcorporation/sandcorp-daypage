@@ -25,7 +25,6 @@ import {
 import { PEN_ONLY_MODES, type PenOnlyMode } from './penOnly'
 import { keyHint, useKeymap } from './shortcuts'
 import { useAnnouncer } from '../components/useAnnouncer'
-import { TOUCH_ONLY_QUERY, useMediaQuery } from '../components/useIsPhone'
 
 type Props = {
   tool: ToolKind
@@ -240,7 +239,6 @@ function revealFocused(bar: HTMLElement, target: HTMLElement) {
 }
 
 export function Toolbar(props: Props) {
-  const touchOnly = useMediaQuery(TOUCH_ONLY_QUERY)
   const { tool, ink, widthLevel, canUndo, canRedo, onTool, onInk, onWidth, onUndo, onRedo, font, onFont, showFont } = props
   const { brush, onBrush, pressure, onPressure, noteColors, onAddColor, onRemoveColor, layerPanel, shape, onShape } = props
   const [shapeOpen, setShapeOpen] = useState(false)
@@ -432,11 +430,10 @@ export function Toolbar(props: Props) {
                       <span className="brush-desc">글씨 위에 반투명하게 칠해요</span>
                     </span>
                   </button>
-                  <label className="pressure-toggle">
+                  <label className="pressure-toggle" title="펜슬·태블릿은 누르는 세기로, 마우스·손가락은 쓰는 속도로 굵기가 바뀌어요">
                     필압 따라 굵기 바꾸기
                     <input type="checkbox" checked={pressure} onChange={(e) => onPressure(e.target.checked)} />
                   </label>
-                  <p className="tool-pop-caption">펜슬·태블릿은 누르는 세기로, 마우스·손가락은 쓰는 속도로 굵기가 바뀌어요.</p>
                   {props.onPenOnly && (
                     <div className="pen-only" role="radiogroup" aria-label="손가락">
                       <p className="tool-pop-caption pen-only-title">손가락</p>
@@ -448,6 +445,7 @@ export function Toolbar(props: Props) {
                             role="radio"
                             aria-checked={(props.penOnly ?? 'auto') === m.id}
                             aria-label={`손가락 ${m.name}: ${m.desc}`}
+                            title={m.desc}
                             className="pen-only-option"
                             onClick={() => props.onPenOnly?.(m.id)}
                           >
@@ -455,10 +453,6 @@ export function Toolbar(props: Props) {
                           </button>
                         ))}
                       </div>
-                      <p className="tool-pop-caption">
-                        {PEN_ONLY_MODES.find((m) => m.id === (props.penOnly ?? 'auto'))?.desc}. 펜을 쥔 손바닥이 닿아도 선이 생기지
-                        않아요.
-                      </p>
                     </div>
                   )}
                 </BrushPicker>
@@ -487,7 +481,6 @@ export function Toolbar(props: Props) {
               </button>
               {paintOpen && (
                 <ToolPopover title="채색" anchor={paintRef} onClose={() => setPaintOpen(false)}>
-                  <p className="tool-pop-caption">색이 겹치면 물감처럼 섞이고, 선 위에 칠해도 선이 비쳐요.</p>
                   <div className="width-options" role="group" aria-label="불투명도">
                     {PAINT_OPACITY_NAMES.map((name, i) => (
                       <button
@@ -580,11 +573,6 @@ export function Toolbar(props: Props) {
             </button>
             {selectOpen && (
               <ToolPopover title="선택·이동" anchor={selectRef} onClose={() => setSelectOpen(false)}>
-                <p className="tool-pop-caption">
-                  획·글 상자를 누르거나 {props.selectLasso ? '올가미' : '상자'}로 둘러 고른 뒤 끌어서 옮기고, 손잡이로 키우거나 돌려요.{' '}
-                  {touchOnly ? '오른쪽 아래 ‘더해 고르기’' : 'shift+누르기(터치는 오른쪽 아래 ‘더해 고르기’)'}로 고른 것에 더하거나 빼요.
-                  고른 것은 아래 ‘지우기’ 단추로 지워요.
-                </p>
                 {props.onSelectLasso && (
                   <div className="pen-only" role="radiogroup" aria-label="고르는 모양">
                     <p className="tool-pop-caption pen-only-title">빈 곳에서 끌면</p>
@@ -612,7 +600,6 @@ export function Toolbar(props: Props) {
                   내가 그린 획만 고르기
                   <input type="checkbox" checked={props.selectMine ?? false} onChange={(e) => props.onSelectMine?.(e.target.checked)} />
                 </label>
-                <p className="tool-pop-caption">켜 두면 다른 사람이 그린 획은 눌러도 고르거나 옮기지 않아요. 이 브라우저에만 기억해요.</p>
               </ToolPopover>
             )}
           </div>

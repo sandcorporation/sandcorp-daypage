@@ -1337,6 +1337,11 @@
   font-size: 15px;
   font-weight: 800;
 }
+.tool-pop-tag {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted-2);
+}
 .tool-pop-close {
   width: 36px;
   height: 36px;
@@ -2396,11 +2401,6 @@
   box-shadow:
     0 0 0 3px var(--white),
     0 0 0 5px var(--accent);
-}
-.paper-note {
-  margin-top: 14px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line-soft);
 }
 
 /* 도구 막대 옮기기: 손잡이로 끌어 왼쪽·오른쪽·위·아래에 붙인다(넓은 화면만, 휴대폰은 늘 위) */

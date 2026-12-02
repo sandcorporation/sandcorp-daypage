@@ -100,15 +100,14 @@ export function SuggestButton({ noteId, context }: Props) {
               }}
             >
               <p className="tool-pop-caption">
-                있었으면 하는 기능이나 불편했던 점을 적어 주세요. 문제를 찾는 데 쓰도록 지금 도구·화면 설정과 기기 정보도
-                함께 보내요.
+                문제를 찾는 데 쓰도록 지금 도구·화면 설정과 기기 정보도 함께 보내요.
               </p>
               <textarea
                 aria-label="건의 내용"
                 value={text}
                 maxLength={MAX}
                 rows={5}
-                placeholder="예: 지우개 크기를 고를 수 있으면 좋겠어요"
+                placeholder="있었으면 하는 기능이나 불편했던 점"
                 onChange={(e) => setText(e.target.value)}
               />
               <div className="suggest-foot">

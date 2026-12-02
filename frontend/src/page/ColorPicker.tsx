@@ -78,11 +78,7 @@ export function ColorPicker({ noteColors, onAdd, onRemove }: Props) {
           <span key={`empty-${i}`} className="color-chip empty" aria-hidden="true" />
         ))}
       </div>
-      <p className="tool-pop-caption">
-        {full && !exists
-          ? `노트 색은 ${MAX_NOTE_COLORS}개까지예요. 하나를 빼면 더할 수 있어요.`
-          : '여기 더한 색은 이 노트에서 함께 쓰는 모두의 도구 막대에 생겨요.'}
-      </p>
+      {full && !exists && <p className="tool-pop-caption">노트 색은 {MAX_NOTE_COLORS}개까지예요. 하나를 빼면 더할 수 있어요.</p>}
       <button
         type="button"
         className="btn btn-primary color-add"

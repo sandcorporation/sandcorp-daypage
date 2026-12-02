@@ -197,7 +197,7 @@ export function HistoryPage() {
           </Link>
           <div className="note-title">
             <p className="note-name">{note.name} · 기록</p>
-            <p className="note-sub">지난 페이지는 보기만 할 수 있어요</p>
+            <p className="note-sub">읽기 전용</p>
           </div>
         </div>
         <Link to={`/note/${noteId}`} className="btn btn-primary">

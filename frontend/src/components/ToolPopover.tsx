@@ -9,6 +9,10 @@ export const PopoverSideContext = createContext<PopoverSide>('right')
 
 type Props = {
   title: string
+  /** 제목 옆 짧은 라벨 */
+  tag?: string
+  /** 제목의 툴팁 */
+  titleHint?: string
   /** 창을 연 버튼. 닫으면 포커스를 돌려주고, 이 버튼을 누른 것은 바깥 누르기로 치지 않는다. */
   anchor: RefObject<HTMLElement | null>
   onClose: () => void
@@ -39,7 +43,7 @@ function firstControl(dialog: HTMLElement): HTMLElement | undefined {
  * 여는 쪽이 열림 상태를 갖는다. 창은 body에 붙여 그린다: 도구 막대(가로 스크롤·쌓임 맥락) 안에 두면
  * 폰에서 잘리거나 확대·연결 표시 아래로 깔린다.
  */
-export function ToolPopover({ title, anchor, onClose, children, align = 'top', className, keepsEditing, focusFirst }: Props) {
+export function ToolPopover({ title, tag, titleHint, anchor, onClose, children, align = 'top', className, keepsEditing, focusFirst }: Props) {
   const phone = useIsPhone()
   const ref = useRef<HTMLDivElement>(null)
   // 열 때 초점을 창으로 가져왔는지. 가져오지 않았으면(글 상자에 초점을 둔 채 열었으면) 닫을 때 연 버튼으로 돌리지 않는다.
@@ -147,7 +151,8 @@ export function ToolPopover({ title, anchor, onClose, children, align = 'top', c
         className={`tool-pop tool-pop-${variant} tool-pop-${align}${className ? ` ${className}` : ''}`}
       >
         <div className="tool-pop-head">
-          <h2>{title}</h2>
+          <h2 title={titleHint}>{title}</h2>
+          {tag && <span className="tool-pop-tag">{tag}</span>}
           <button
             type="button"
             className="tool-pop-close"

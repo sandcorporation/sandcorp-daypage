@@ -27,7 +27,6 @@ type Props = {
 export function BrushPicker({ brush, onBrush, children }: Props) {
   return (
     <>
-      <p className="tool-pop-caption">펜을 한 번 더 누르면 열려요</p>
       <div className="brush-list">
         {BRUSHES.map((b) => (
           <button

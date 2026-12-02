@@ -605,22 +605,23 @@ test('도구 단추는 아이콘 아래 이름을 보이고, 읽는 이름은 �
 })
 
 // 키보드 없는 터치 기기에는 Shift 안내를 보이지 않는다(#443-25)
+test('도구 창은 사용법 문장 없이 값만 보이고, 설명은 툴팁이다(#450)', async () => {
+  setup({ tool: 'select', onSelectMine: vi.fn() })
+  await userEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
+  expect(screen.getByRole('dialog', { name: '선택·이동' })).toHaveTextContent(/^선택·이동내가 그린 획만 고르기$/)
+})
+
 describe('터치만 있는 기기의 도구 설명(#443-25)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   test.each([
     ['터치', true],
     ['마우스', false],
-  ])('%s: 선택·이동 창과 도형 목록', async (_, touch) => {
+  ])('%s: 도형 목록', (_, touch) => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === TOUCH_ONLY_QUERY }))
-    setup({ tool: 'select', onSelectMine: vi.fn() })
-    await userEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
-    const select = screen.getByRole('dialog', { name: '선택·이동' })
-    expect(select).toHaveTextContent(/돌려요\. (shift|오른쪽 아래 ‘더해 고르기’)/)
-    expect(select.textContent?.includes('shift')).toBe(!touch)
     render(<ShapePicker shape="rect" onShape={() => {}} />)
-    const rect = screen.getByRole('button', { name: /^사각형:/ })
-    expect(rect).toHaveAccessibleName(touch ? '사각형: 끌어서 그려요' : '사각형: 끌어서 그려요 · Shift로 정사각형')
+    const rect = screen.getByRole('button', { name: /^사각형/ })
+    expect(rect).toHaveAccessibleName(touch ? '사각형' : '사각형: Shift로 정사각형')
     expect(rect.textContent?.includes('Shift')).toBe(!touch)
   })
 })

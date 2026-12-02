@@ -106,7 +106,7 @@ export function InkControl({ ink, onInk, noteColors, onAddColor, onRemoveColor, 
               {noteColors.length > 0 ? (
                 <div className="ink-grid">{noteColors.map((c) => swatch(`노트 색 ${c}`, c))}</div>
               ) : (
-                <p className="tool-pop-caption">아직 없어요. 새 색을 만들면 함께 쓰는 모두가 쓸 수 있어요.</p>
+                <p className="tool-pop-caption">아직 없어요</p>
               )}
               <div className="ink-actions">
                 <button type="button" className="btn" onClick={() => setCreating(true)}>
