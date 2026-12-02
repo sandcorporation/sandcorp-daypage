@@ -88,7 +88,7 @@ describe('오프라인으로 첫 화면을 열면(#420-4)', () => {
 test('/api/me가 401이면 공개 첫 화면을 보여준다', async () => {
   mockMeStatus(401)
   renderHome()
-  expect(await screen.findByRole('link', { name: /카카오로 시작하기/ })).toBeInTheDocument()
+  expect((await screen.findAllByRole('link', { name: '카카오 로그인' })).length).toBe(2)
   expect(screen.queryByText(/로그아웃했어요/)).toBeNull()
   // 첫 문장은 접속사로 읽히지 않고 사진을 알린다(#443-28)
   expect(screen.getByText(/^그리기·쓰기·지우기, 사진 붙이기\./)).toBeInTheDocument()
@@ -100,11 +100,12 @@ test('/api/me를 기다리는 동안 불러오는 중을 알린다', () => {
   expect(screen.getByRole('status')).toHaveTextContent('불러오는 중')
 })
 
-test('비로그인 사용자에게 카카오로 시작하기를 보여준다', async () => {
+test('비로그인 사용자에게 머리와 가운데에 같은 낱말의 카카오 로그인을 보여준다', async () => {
   mockApi(() => ({ authenticated: false, notes: [] }))
   renderHome()
-  const link = await screen.findByRole('link', { name: /카카오로 시작하기/ })
-  expect(link).toHaveAttribute('href', '/auth/kakao/login?next=%2F')
+  const links = await screen.findAllByRole('link', { name: '카카오 로그인' })
+  expect(links).toHaveLength(2)
+  for (const link of links) expect(link).toHaveAttribute('href', '/auth/kakao/login?next=%2F')
 })
 
 test('비로그인 홈 하단에 Sandcorp 링크가 rel 없이 걸린다', async () => {
@@ -318,7 +319,7 @@ test('로그아웃하면 첫 화면의 제목에 초점을 두고, 로그아웃�
   })
   renderHome()
   await userEvent.click(await screen.findByRole('button', { name: '로그아웃' }))
-  expect(await screen.findByRole('link', { name: /카카오로 시작하기/ })).toBeInTheDocument()
+  expect((await screen.findAllByRole('link', { name: '카카오 로그인' })).length).toBe(2)
   await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveFocus())
   expect(screen.getByRole('status')).toHaveTextContent('로그아웃했어요 · 다시 로그인')
   expect(screen.getByRole('link', { name: '다시 로그인' })).toHaveAttribute('href', expect.stringContaining('next='))

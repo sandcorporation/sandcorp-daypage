@@ -19,7 +19,7 @@ for (const width of [360, 390]) {
     const header = (await page.locator('.home-header').boundingBox())!
     expect(header.height).toBeLessThan(90)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    const link = (await page.getByRole('link', { name: '카카오 로그인' }).boundingBox())!
+    const link = (await page.locator('.home-header').getByRole('link', { name: '카카오 로그인' }).boundingBox())!
     expect(link.x + link.width).toBeLessThanOrEqual(width)
     const body = page.locator('.landing-sheet-body')
     await body.scrollIntoViewIfNeeded()

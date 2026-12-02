@@ -83,7 +83,7 @@ function Landing() {
           <div className="landing-cta">
             <a className="btn btn-kakao btn-lg" href={kakaoLoginHref('/')}>
               <KakaoIcon size={22} />
-              카카오로 시작하기
+              카카오 로그인
             </a>
           </div>
           <p className="landing-note">
