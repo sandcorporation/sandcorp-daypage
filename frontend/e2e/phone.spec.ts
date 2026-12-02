@@ -82,3 +82,17 @@ for (const width of [375, 390, 412]) {
     await expect(page.getByRole('button', { name: `글꼴: ${name}` })).toBeVisible()
   })
 }
+
+test('#425 360 화면 고정 중에는 배율 줄로 확대하고, 아래 단추가 모두 화면 안에서 눌린다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 })
+  await openNote(page)
+  const zoom = page.getByRole('group', { name: '확대·축소' })
+  await expect(zoom).toHaveCount(0)
+  await page.getByRole('button', { name: /^화면 고정/ }).tap()
+  const fit = zoom.getByRole('button', { name: '화면에 맞추기' })
+  const before = parseInt(await fit.innerText(), 10)
+  await zoom.getByRole('button', { name: '확대' }).tap()
+  await expect.poll(async () => parseInt(await fit.innerText(), 10)).toBeGreaterThan(before)
+  const blocked = await blockedAll(page.locator('.status-corner button:visible, .view-dock button:visible'))
+  expect(blocked.filter((b) => b.reason)).toEqual([])
+})
