@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { SealedPageView } from '../history/HistoryPage'
 import { photoBase } from '../page/photos'
-import { formatPageKey, formatShortDate, seqSuffix } from '../note/time'
+import { formatShortDate, parsePageKey, seqTail } from '../note/time'
 import { normalizePaper } from '../page/paper'
 import { ErrorScreen } from '../pages/ErrorScreen'
 import '../note/note.css'
@@ -25,6 +25,12 @@ type StaffNote = {
  * 운영자 보기: 노트 하나의 오늘 페이지와 지난 페이지를 읽기 전용으로 본다.
  * 참여자가 되지 않고, 열 때마다 운영자 기록에 남는다. 닫기·정지는 운영자 페이지(/admin)에서 한다.
  */
+/** 페이지 키를 「12월 3일 (목) 2번째 장」 꼴로(「2번째」만으로는 무엇의 순번인지 안 읽힌다) */
+function pageName(key: string): string {
+  const { date, seq } = parsePageKey(key)
+  return formatShortDate(date) + seqTail(seq)
+}
+
 export function StaffNotePage() {
   const { noteId = '', pageKey } = useParams()
   const navigate = useNavigate()
@@ -52,7 +58,7 @@ export function StaffNotePage() {
     { key: note.openPage, label: '열린 페이지', meta: '지금 쓰는 중', paper: note.paper },
     ...note.pages.map((p) => ({
       key: p.key,
-      label: formatShortDate(p.date) + seqSuffix(p.seq),
+      label: formatShortDate(p.date) + seqTail(p.seq),
       meta: `쓴 사람 ${p.participantCount}명 · 획 ${p.strokeCount}개`,
       paper: p.paper,
     })),
@@ -106,7 +112,7 @@ export function StaffNotePage() {
           noteId={noteId}
           noteName={note.name}
           pageKey={selected.key}
-          label={selected.key === note.openPage ? `열린 페이지 · ${formatPageKey(selected.key)}` : undefined}
+          label={selected.key === note.openPage ? `열린 페이지 · ${pageName(selected.key)}` : pageName(selected.key)}
           paper={normalizePaper(selected.paper)}
           src={`/api/admin/notes/${noteId}/pages/${selected.key}`}
           photos={photoBase(noteId, true)}
