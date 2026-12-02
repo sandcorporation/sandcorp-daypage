@@ -26,7 +26,7 @@ test('#170 화살표로 옮기는 동안 PATCH가 없고, Enter로 저장하면 
   await expect(trigger).toHaveText('새 페이지 02:00')
   await expect(trigger).toBeFocused()
   // #203 저장은 live 영역(Toast) 하나만 알린다. 새 장의 openedAt은 오늘 00:00이라 시각에 따라 보관 문구가 붙는다
-  await expect(page.getByRole('status').filter({ hasText: '바꿨어요' })).toHaveText([/^새 페이지가 열리는 시각을 02:00로 바꿨어요/])
+  await expect(page.getByRole('status').filter({ hasText: '바꿨어요' })).toHaveText([/^(새 페이지가 열리는 시각을|새 페이지가 열렸어요\. 새 페이지 시각을) 02:00로 바꿨어요/])
   await expect(page.getByRole('dialog', { name: '새 페이지 시각' })).toBeHidden()
   expect(patches).toEqual(['{"sealHour":2}'])
 
@@ -61,9 +61,9 @@ async function nextSync(page: Page) {
   await ws.waitForEvent('framereceived', ({ payload }) => typeof payload !== 'string' && payload[0] === 0 && payload[1] === 1)
 }
 
-// #208 바로 보관하면 함께 있던 사람에게 새 장이 열렸다고 알리고, 바꾼 주인은 저장 결과만 듣는다
+// #208 바로 보관하면 함께 있던 사람에게 새 장이 열렸다고 알리고, 바꾼 주인에게도 새 장이 열렸다는 알림 하나만 간다(#425)
 // #212 장이 바뀌는 동안 연결 알약은 그대로라, 낭독기에 나가는 글은 그것 하나다. 빈 장은 기록에 남지 않는다고 말한다
-test('#208 바로 보관: 함께 있던 사람은 새 페이지 알림을, 주인은 저장 결과만 받는다', async ({ page, browser, baseURL }) => {
+test('#208 바로 보관: 함께 있던 사람과 주인이 새 페이지 알림 하나씩 받는다', async ({ page, browser, baseURL }) => {
   const hour = (new Date().getUTCHours() + 9) % 24
   test.skip(hour === 0, 'KST 0시대에는 지난 봉인 시각을 고를 수 없다')
   await openNote(page)
@@ -88,7 +88,7 @@ test('#208 바로 보관: 함께 있던 사람은 새 페이지 알림을, 주�
   await nextFrames(guest)
 
   await expect.poll(() => said(guest)).toEqual(['새 페이지가 열렸어요. 만든 사람이 새 페이지 시각을 바꿨어요'])
-  expect(await said(page)).toEqual([expect.stringMatching(/바꿨어요\. 빈 페이지라 기록에는 남지 않아요$/)])
+  expect(await said(page)).toEqual([expect.stringMatching(/^새 페이지가 열렸어요\. 새 페이지 시각을 \d\d:00로 바꿨어요\. 빈 페이지라 기록에는 남지 않아요$/)])
   for (const screen of [page, guest]) await expect(screen.getByRole('button', { name: '실시간 연결됨 · 자동 저장' })).toBeAttached()
   await expect(guest.getByRole('link', { name: '기록', exact: true })).toBeVisible()
   await guestContext.close()

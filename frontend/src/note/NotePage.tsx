@@ -100,12 +100,6 @@ import "./note.css";
 
 type Props = { initial: NoteDetail };
 
-/** 바로 보관한 장의 뒷말. 빈 장은 기록에 보이지 않는다(#212) */
-function archivedNote(doc: Y.Doc, synced: boolean): string {
-  if (!isPageBlank(doc)) return ". 지금 페이지를 기록으로 옮겼어요";
-  return synced ? ". 빈 페이지라 기록에는 남지 않아요" : "";
-}
-
 export function NotePage({ initial }: Props) {
   const [note, setNote] = useState(initial);
   const [clockOffset] = useState(
@@ -521,11 +515,9 @@ export function NotePage({ initial }: Props) {
     },
     [show, kept],
   );
-  const notifyRolled = useCallback(
-    (left: LeftPage) => {
-      const base = left.rescheduled
-        ? "새 페이지가 열렸어요. 만든 사람이 새 페이지 시각을 바꿨어요"
-        : "새 페이지가 열렸어요";
+  // 새 페이지 알림. 앞 장에 남은 것이 있으면 「지난 페이지 보기」를 붙인다.
+  const showRolled = useCallback(
+    (base: string, left: Pick<LeftPage, "key" | "written">) => {
       // 빈 장은 기록에 남지 않아 볼 것이 없다. 남았는지 모르면 기록 목록을 연다.
       const history = `/note/${note.id}/history`;
       const action =
@@ -544,6 +536,16 @@ export function NotePage({ initial }: Props) {
       show(text, action, "rolled");
     },
     [show, note.id, navigate],
+  );
+  const notifyRolled = useCallback(
+    (left: LeftPage) =>
+      showRolled(
+        left.rescheduled
+          ? "새 페이지가 열렸어요. 만든 사람이 새 페이지 시각을 바꿨어요"
+          : "새 페이지가 열렸어요",
+        left,
+      ),
+    [showRolled],
   );
   const { hold: holdRolledNotice, keepForReload } = useRolledNotice(
     note.id,
@@ -913,11 +915,19 @@ export function NotePage({ initial }: Props) {
         // 장 키가 바뀌었으면 쓰던 장이 방금 보관된 것이다
         const archived = res.page.key !== note.page.key;
         if (archived) saidKey = res.page.key;
-        show(
-          `새 페이지가 열리는 시각을 ${String(res.sealHour).padStart(2, "0")}:00로 바꿨어요` +
-            (archived
-              ? archivedNote(doc, wasSynced)
-              : `. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`),
+        const hour = `${String(res.sealHour).padStart(2, "0")}:00`;
+        if (!archived) {
+          show(
+            `새 페이지가 열리는 시각을 ${hour}로 바꿨어요. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`,
+          );
+          return;
+        }
+        // 바로 보관했으면 함께 있던 사람과 같은 새 페이지 알림 하나로 말한다(#212, #425). 빈 장은 기록에 남지 않는다.
+        const written = !isPageBlank(doc) ? true : wasSynced ? false : null;
+        showRolled(
+          `새 페이지가 열렸어요. 새 페이지 시각을 ${hour}로 바꿨어요` +
+            (written === false ? ". 빈 페이지라 기록에는 남지 않아요" : ""),
+          { key: note.page.key, written },
         );
       } catch {
         show("시각을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
@@ -925,7 +935,7 @@ export function NotePage({ initial }: Props) {
         releaseRolledNotice(saidKey);
       }
     },
-    [note.id, note.page.key, doc, synced, show, holdRolledNotice, clockOffset],
+    [note.id, note.page.key, doc, synced, show, showRolled, holdRolledNotice, clockOffset],
   );
   const changeLimit = useCallback(
     async (memberLimit: number | null) => {

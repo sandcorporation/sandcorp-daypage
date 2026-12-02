@@ -547,10 +547,10 @@ const stroke = (doc: Y.Doc) =>
 const blankBox = (doc: Y.Doc) => addTextBox(doc, { id: 't1', x: 0, y: 0, width: 200, color: '#000000', fontSize: 20, author: '말랑한 고양이' })
 
 test.each([
-  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지를 기록으로 옮겼어요' },
-  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요' },
-  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요' },
-])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message }) => {
+  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00로 바꿨어요', history: true },
+  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요', history: false },
+  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요', history: false },
+])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message, history }) => {
   const page = moved ? { ...NOTE.page, key: '2026-10-15-2', seq: 2 } : { ...NOTE.page, dueAt: '2026-10-16T12:00:00+09:00' }
   const patch = vi.fn()
   vi.stubGlobal(
@@ -573,6 +573,8 @@ test.each([
   expect(patch).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: '저장' }))
   expect(await screen.findByText(message)).toHaveAttribute('role', 'status')
+  // 기록에 남은 장을 바로 보관했을 때만 주인에게도 그 장으로 가는 단추가 있다(#425)
+  expect(screen.queryAllByRole('button', { name: '지난 페이지 보기' })).toHaveLength(history ? 1 : 0)
   // 낭독기가 두 번 읽지 않게, 이 저장을 말하는 live 영역은 하나다
   expect(screen.getAllByRole('status').filter((el) => el.textContent?.includes('바꿨어요'))).toHaveLength(1)
   expect(screen.getByRole('button', { name: '새 페이지 12:00' })).toHaveFocus()
@@ -807,7 +809,7 @@ describe('성공한 쓰기 알림', () => {
 // 새 장으로 바뀌면 빈 종이만 남지 않게 알린다(#208)
 describe('새 페이지 알림', () => {
   const NOTICE = '새 페이지가 열렸어요'
-  const SAVED = '새 페이지가 열리는 시각을 02:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
+  const SAVED = '새 페이지가 열렸어요. 새 페이지 시각을 02:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
   const NEXT: NoteDetail = {
     ...NOTE,
     page: { key: '2026-10-15-2', date: '2026-10-15', seq: 2, openedAt: '2026-10-15T15:00:00+09:00', dueAt: '2026-10-16T02:00:00+09:00' },
@@ -1245,7 +1247,7 @@ describe('새 페이지 알림', () => {
   test.each([
     ['새 장 읽기가 저장 응답보다 먼저', true],
     ['저장 응답이 새 장 읽기보다 먼저', false],
-  ])('바로 보관한 주인은 저장 결과만 듣는다: %s', async (_, readFirst) => {
+  ])('바로 보관한 주인은 새 페이지 알림 하나만 듣는다: %s', async (_, readFirst) => {
     let answerPatch = () => {}
     let answerRead = () => {}
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
@@ -1273,7 +1275,8 @@ describe('새 페이지 알림', () => {
     }
     await waitFor(() => expect(latest()).not.toBe(before))
     expect(heard(SAVED)).toHaveLength(1)
-    expect(everHeard).toEqual([])
+    // 만든 사람 아닌 이에게 하는 말은 한 번도 나가지 않는다
+    expect(everHeard.filter((t) => t !== SAVED)).toEqual([])
     watcher.disconnect()
   })
 
