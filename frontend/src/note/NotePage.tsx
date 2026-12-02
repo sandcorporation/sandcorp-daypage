@@ -98,6 +98,11 @@ import {
   useLeaveWarning,
   useUnsentChanges,
 } from "./unsent";
+import {
+  leftUnsentText,
+  rememberLeftUnsent,
+  takeLeftUnsent,
+} from "./leftUnsent";
 import { useOnline } from "../useOnline";
 import { useRolledNotice, type LeftPage } from "./useRolledNotice";
 import type { NoteDetail } from "./types";
@@ -673,6 +678,11 @@ export function NotePage({ initial }: Props) {
   useLeaveWarning(unsent > 0);
   const online = useOnline();
   const leaveGuard = useInAppLeaveGuard(unsent > 0);
+  // 지난번에 확인하지 못한 변경을 두고 이 장을 떠났으면 한 번 알린다(#432)
+  useEffect(() => {
+    const left = takeLeftUnsent(note.id, note.page.key);
+    if (left !== null) show(leftUnsentText(left), undefined, "leftUnsent");
+  }, [note.id, note.page.key, show]);
   const { leaveApp } = leaveGuard;
   // ‘다시 연결’ 단추는 화면과 함께 사라지므로 노트로 돌아오면 제목에 초점을 둔다
   const rejoined = useRef(false);
@@ -1391,7 +1401,10 @@ export function NotePage({ initial }: Props) {
           title={UNSENT_TITLE}
           confirmLabel="떠나기"
           cancelLabel="머무르기"
-          onConfirm={leaveGuard.leave}
+          onConfirm={() => {
+            rememberLeftUnsent(note.id, note.page.key, unsent);
+            leaveGuard.leave();
+          }}
           onCancel={leaveGuard.stay}
           systemFont
         >

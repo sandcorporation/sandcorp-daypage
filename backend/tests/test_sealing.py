@@ -212,3 +212,23 @@ def test_stroke_points_are_packed_into_binary_when_sealed(note_id, at):
     assert bytes(strokes["new"]["pts"]) == already
     assert str(doc.get("textboxes", type=Map)["full"]["content"]).count("안녕") == 1
     assert (page.stroke_count, page.participant_count) == (41, 2)
+
+
+def test_strokes_drawn_over_the_same_spot_are_each_counted_and_each_drawable(note_id, at):
+    """#432: 같은 자리에 겹친 획은 화면에서 한 줄로 보여도 state에 따로 남아 따로 그려진다. 센 수는 그릴 점이 있는 획 수와 같다."""
+    from daypage.points import decode_points, encode_points
+
+    upper, lower = encode_points([10, 20, 0.5, 90, 20, 0.5]), encode_points([10, 60, 0.5, 90, 60, 0.5])
+    at(kst(2026, 10, 15, 22, 0))
+    page = make_page(note_id, dt.date(2026, 10, 15), points_update({}, {"a": upper, "b": lower}))
+    # 「못 보냈다」고 알린 뒤 살아 있던 소켓으로 닿은 두 획
+    PageUpdate.objects.create(page=page, update=points_update({}, {"c": upper, "d": lower}))
+    at(kst(2026, 10, 16, 0, 1))
+    seal_due_pages()
+    page.refresh_from_db()
+
+    doc = Doc()
+    doc.apply_update(bytes(page.state))
+    drawable = [key for key, stroke in doc.get("strokes", type=Map).items() if decode_points(bytes(stroke["pts"]))]
+    assert sorted(drawable) == ["a", "b", "c", "d"]
+    assert page.stroke_count == len(drawable)
