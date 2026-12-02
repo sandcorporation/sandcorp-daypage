@@ -91,7 +91,7 @@ import { usePeerNotices } from "./usePeerNotices";
 import { useNewVersion } from "./useNewVersion";
 import { refreshStop } from "./refreshStop";
 import { useRealtime, type FatalReason, type NoteInfo } from "./useRealtime";
-import { useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
+import { dropLeaveGuard, useInAppLeaveGuard, useLeaveWarning, useUnsentChanges } from "./unsent";
 import { useRolledNotice, type LeftPage } from "./useRolledNotice";
 import type { NoteDetail } from "./types";
 import "./note.css";
@@ -999,6 +999,7 @@ export function NotePage({ initial }: Props) {
     setDeleting(true);
     try {
       await api<void>(`/api/notes/${note.id}`, { method: "DELETE" });
+      await dropLeaveGuard(); // 떠난 뒤 뒤로 가기가 가드 항목에 걸리지 않게
       navigate("/", {
         state: { ...ARRIVE_AT_TITLE.state, notice: noteDeletedNotice(note.name) },
       });
@@ -1013,6 +1014,7 @@ export function NotePage({ initial }: Props) {
     setLeaving(true);
     try {
       await api<void>(`/api/notes/${note.id}/leave`, { method: "POST" });
+      await dropLeaveGuard();
       navigate("/", {
         state: { ...ARRIVE_AT_TITLE.state, notice: noteLeftNotice(note.name) },
       });

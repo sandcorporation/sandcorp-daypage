@@ -1,10 +1,12 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
+import { BrowserRouter } from 'react-router'
 import type { WebsocketProvider } from 'y-websocket'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { addStroke } from '../page/doc'
 import { FakeProvider } from '../test/fakeProvider'
-import { CHECK_AFTER_MS, inAppLeaveTarget, UNSENT_START, unsentAfter, useLeaveWarning, useUnsentChanges, warnOnLeave, type Unsent, type UnsentEvent } from './unsent'
+import { BACK_TARGET, CHECK_AFTER_MS, inAppLeaveTarget, useInAppLeaveGuard, UNSENT_START, unsentAfter, useLeaveWarning, useUnsentChanges, warnOnLeave, type Unsent, type UnsentEvent } from './unsent'
 
 // #250 끊긴 채 쓴 것이 있으면 탭을 떠나기 전에 묻는다. 서버에 닿으면(다시 맞추면) 묻지 않는다.
 // #258 맞춰진 동안 그린 것도 서버가 받았다고 확인될 때까지는 남은 것이다(소켓이 말없이 죽었을 수 있다).
@@ -183,5 +185,42 @@ describe('inAppLeaveTarget', () => {
     ['가운데 단추', { href: '/x' }, { button: 1 }, null],
   ])('%s', (_, attrs, init, want) => {
     expect(click(attrs, init)).toBe(want)
+  })
+})
+
+
+// #413 브라우저 뒤로도 앱 안 링크처럼 묻는다: 가드 항목을 얹어 두고, 그것이 걷히는 popstate 에서 target 을 BACK_TARGET 으로 둔다.
+describe('useInAppLeaveGuard 의 뒤로 가드', () => {
+  const wrapper = ({ children }: { children: ReactNode }) => createElement(BrowserRouter, null, children)
+  const guarded = () => (window.history.state as Record<string, unknown> | null)?.daypageLeaveGuard === true
+  const back = () => act(async () => { window.history.back() })
+
+  beforeEach(() => {
+    vi.useRealTimers()
+    window.history.replaceState(null, '', '/note/n1')
+  })
+
+  test('변경이 있는 동안 가드가 서고, 뒤로를 누르면 묻고, 머무르면 다시 선다', async () => {
+    const { result } = renderHook(({ on }) => useInAppLeaveGuard(on), { wrapper, initialProps: { on: true } })
+    await waitFor(() => expect(guarded()).toBe(true))
+    await back()
+    await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
+    expect(guarded()).toBe(false)
+    act(() => result.current.stay())
+    expect(result.current.target).toBeNull()
+    expect(guarded()).toBe(true)
+  })
+
+  test('변경이 사라지면 가드를 걷고 묻지 않는다', async () => {
+    const { result, rerender } = renderHook(({ on }) => useInAppLeaveGuard(on), { wrapper, initialProps: { on: true } })
+    await waitFor(() => expect(guarded()).toBe(true))
+    rerender({ on: false })
+    await waitFor(() => expect(guarded()).toBe(false))
+    expect(result.current.target).toBeNull()
+  })
+
+  test('변경이 없으면 가드를 얹지 않는다', async () => {
+    renderHook(() => useInAppLeaveGuard(false), { wrapper })
+    expect(guarded()).toBe(false)
   })
 })
