@@ -239,7 +239,8 @@ export function exportFileName(noteName: string, tail: string, ext = 'png'): str
 }
 
 /**
- * 장 하나의 파일 이름 꼬리. 하루를 다 채우지 않은 장은 날짜(키) 뒤에 기간을 붙인다(`2026-10-21 00.00–11.00`).
+ * 장 하나의 파일 이름 꼬리. 하루를 다 채우지 않은 장은 열린 날짜 뒤에 기간을 붙인다(`2026-10-21 00.00–11.00`). 장 키의
+ * 순번(`-2`)은 붙이지 않는다: 시각이 이미 장을 가른다(#452-19).
  * 날을 넘으면 끝에도 숫자 날짜를 붙인다(`2026-12-02 21.00–2026-12-03 05.14`). 화면 글(`12월 3일`)은 쓰지 않는다.
  * `:`는 파일 이름에 못 써서 `.`로 쓴다.
  */
@@ -247,7 +248,7 @@ export function pageFileTail(pageKey: string, span?: { openedAt: string; closedA
   if (!span || !formatHourRange(span.openedAt, span.closedAt)) return pageKey
   const clock = (iso: string) => formatClock(iso).replace(':', '.')
   const endDay = kstDay(span.closedAt) === kstDay(span.openedAt) ? '' : `${kstDay(span.closedAt)} `
-  return `${pageKey} ${clock(span.openedAt)}–${endDay}${clock(span.closedAt)}`
+  return `${kstDay(span.openedAt)} ${clock(span.openedAt)}–${endDay}${clock(span.closedAt)}`
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {
