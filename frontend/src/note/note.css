@@ -74,7 +74,9 @@
   white-space: nowrap;
 }
 .note-name-btn {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   max-width: 100%;
   padding: 2px 6px;
   margin-left: -6px;
@@ -83,6 +85,15 @@
   background: transparent;
   cursor: text;
   text-align: left;
+}
+.note-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.note-name-pencil {
+  flex: none;
+  color: var(--muted-2);
 }
 .note-name-btn:hover {
   background: var(--paper-dark);

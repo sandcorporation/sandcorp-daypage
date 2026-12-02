@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
+/** 이름을 눌러 고칠 수 있다는 표시(연필) */
+function Pencil() {
+  return (
+    <svg className="note-name-pencil" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+      <path d="M4 16l1-4 8.5-8.5a1.8 1.8 0 012.5 2.5L7.5 14.5 4 16z" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+
 type Props = {
   name: string
   editable: boolean
@@ -19,6 +29,30 @@ export function NoteName({ name, editable, onRename }: Props) {
     buttonRef.current?.focus()
   }, [editing])
 
+  const inputRef = useRef<HTMLInputElement>(null)
+  // 이름 칸 밖을 누르면 그 누름은 편집을 끝내는 데만 쓴다: 종이를 눌러 끝낼 때 점이 찍히지 않게 누름을 여기서 거둔다
+  const draftRef = useRef(draft)
+  draftRef.current = draft
+  const nameRef = useRef(name)
+  nameRef.current = name
+  const renameRef = useRef(onRename)
+  renameRef.current = onRename
+  useEffect(() => {
+    if (!editing) return
+    const onDown = (e: PointerEvent) => {
+      const input = inputRef.current
+      if (!input || (e.target instanceof Node && input.contains(e.target))) return
+      // 단추·링크를 누른 것은 그 단추가 일하게 둔다(초점이 옮겨 가며 저장된다). 지면 같은 빈 곳의 누름만 거둔다
+      if (e.target instanceof Element && e.target.closest('button, a, input, select, textarea, [role="button"]')) return
+      e.preventDefault()
+      e.stopPropagation()
+      setEditing(false)
+      if (draftRef.current.trim() !== nameRef.current) void renameRef.current(draftRef.current)
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
+  }, [editing])
+
   if (!editable) return <span className="note-name">{name}</span>
 
   if (!editing) {
@@ -33,7 +67,8 @@ export function NoteName({ name, editable, onRename }: Props) {
         }}
         aria-label={`노트 이름 바꾸기: ${name}`}
       >
-        {name}
+        <span className="note-name-text">{name}</span>
+        <Pencil />
       </button>
     )
   }
@@ -57,6 +92,7 @@ export function NoteName({ name, editable, onRename }: Props) {
 
   return (
     <input
+      ref={inputRef}
       className="note-name note-name-input"
       aria-label="노트 이름"
       value={draft}
