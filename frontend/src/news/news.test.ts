@@ -49,3 +49,17 @@ describe('새 소식', () => {
     for (const n of NEWS) expect(n.items.length).toBeGreaterThan(0)
   })
 })
+
+// 묶음 제목은 「10월 28일 오후」, 같은 시간대의 둘째부터 「(2)」(#443-27)
+test('새 소식 묶음 제목은 겹치지 않고, 같은 시간대 번호는 오래된 것부터 (2), (3)이다', () => {
+  const dates = NEWS.map((e) => e.date).reverse()
+  expect(new Set(dates).size).toBe(dates.length)
+  const count = new Map<string, number>()
+  for (const date of dates) {
+    expect(date).not.toMatch(/-\d/)
+    const base = date.replace(/ \(\d+\)$/, '')
+    const nth = (count.get(base) ?? 0) + 1
+    count.set(base, nth)
+    expect(date).toBe(nth === 1 ? base : `${base} (${nth})`)
+  }
+})
