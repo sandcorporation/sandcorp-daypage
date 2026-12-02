@@ -110,6 +110,9 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
             <path d="M10 6v4l3 2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           </svg>
           <span className="btn-label">기록</span>
+          <span className="btn-caption" aria-hidden="true">
+            기록
+          </span>
         </Link>
         <button type="button" className="btn btn-primary" onClick={onShare} aria-label="링크 공유" title="링크 공유">
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -121,6 +124,9 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
             />
           </svg>
           <span className="btn-label">링크 공유</span>
+          <span className="btn-caption" aria-hidden="true">
+            공유
+          </span>
         </button>
       </div>
     </header>

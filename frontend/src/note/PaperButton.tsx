@@ -47,6 +47,9 @@ export function PaperButton({ paper, onChange }: Props) {
           <path d="M7 7h6M7 10h6M7 13h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
         <span className="btn-label">종이</span>
+        <span className="btn-caption" aria-hidden="true">
+          종이
+        </span>
       </button>
       {open && (
         <ToolPopover title={creating ? '종이 색 만들기' : '종이'} tag="모두에게 적용" anchor={ref} className="paper-pop" onClose={close}>
