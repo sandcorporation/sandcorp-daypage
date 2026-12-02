@@ -27,10 +27,9 @@ export default defineConfig({
     browserName: 'chromium',
     // 실패한 칸만 trace·스크린샷을 남긴다(CI가 artifact로 올린다). DOM 스냅숏·화면 녹화를 켜면 칸마다 수백 ms가 늘어 3초 한도를 먹으므로
     // trace에는 동작·콘솔·네트워크만 담고, 화면은 실패한 순간의 스크린샷으로 본다.
-    trace: 'off',
+    trace: { mode: 'retain-on-failure', snapshots: false, screenshots: false, sources: false },
     screenshot: 'only-on-failure',
     actionTimeout: 2_000,
-    launchOptions: { args: ['--disable-gpu'] },
   },
   projects: [
     { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium' }, testIgnore: /(desktop|serial)\.spec/ },
