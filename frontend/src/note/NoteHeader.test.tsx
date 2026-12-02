@@ -234,3 +234,17 @@ test('자정을 넘긴 장의 부제는 실제 시작 때를 「…부터」로 
   )
   expect(container.querySelector('.note-sub-date')).toHaveTextContent('10월 15일 21:00부터 ·')
 })
+
+test.each([
+  ['2026-10-15T07:53:00+09:00', '10월 15일 07:53부터 ·'],
+  ['2026-10-15T07:00:00+09:00', '10월 15일 (목) ·'],
+])('같은 날이어도 정시가 아닌 때 열린 장은 몇 시부터인지 보인다: %s (#452-30)', (startedAt, said) => {
+  vi.setSystemTime(new Date('2026-10-15T09:00:00+09:00'))
+  const page = { ...NOTE.page, startedAt }
+  const { container } = render(
+    <MemoryRouter>
+      <NoteHeader note={NOTE} page={page} clockOffset={0} peers={[]} onRename={async () => {}} onShare={() => {}} />
+    </MemoryRouter>,
+  )
+  expect(container.querySelector('.note-sub-date')).toHaveTextContent(said)
+})

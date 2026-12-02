@@ -72,10 +72,14 @@ export const kstDay = (iso: string) => new Date(new Date(iso).getTime() + 9 * 36
 /** `2026-12-02` → `12월 2일` */
 const monthDay = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`
 
-/** 지금 쓰는 장이 자정(KST)을 넘겼으면 `12월 2일 21:00부터`: 날짜만 보이면 오늘과 달라 보인다(#443-33). 아니면 null */
+/**
+ * 지금 쓰는 장이 자정(KST)을 넘겼으면 `12월 2일 21:00부터`: 날짜만 보이면 오늘과 달라 보인다(#443-33). 새 페이지 시각은
+ * 정시라서, 정시가 아닌 때 열린 장(바로 보관 뒤)은 같은 날이어도 몇 시부터인지 보인다(#452-30). 아니면 null
+ */
 export function formatSince(startedAt: string, nowMs: number): string | null {
   const day = kstDay(startedAt)
-  return day === kstDay(new Date(nowMs).toISOString()) ? null : `${monthDay(day)} ${formatClock(startedAt)}부터`
+  const clock = formatClock(startedAt)
+  return day === kstDay(new Date(nowMs).toISOString()) && clock.endsWith(':00') ? null : `${monthDay(day)} ${clock}부터`
 }
 
 /**
