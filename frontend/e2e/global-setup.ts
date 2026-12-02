@@ -2,7 +2,7 @@ import { chromium, type FullConfig } from '@playwright/test'
 
 // 첫 시험이 콜드 스타트(브라우저 첫 기동·번들 첫 서빙·백엔드 첫 요청)를 떠안아 3초 한도를 넘지 않게, 시험 전에 한 번 치러 둔다(#421).
 export default async function globalSetup(config: FullConfig) {
-  const baseURL = config.projects[0].use.baseURL
+  const baseURL = config.projects.find((p) => p.name === 'ipad')?.use.baseURL
   if (!baseURL) return
   const browser = await chromium.launch()
   try {

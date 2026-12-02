@@ -33,9 +33,8 @@ export default defineConfig({
     actionTimeout: 2_000,
   },
   projects: [
-    { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium', deviceScaleFactor: 1 }, testIgnore: /(desktop|serial)\.spec/ },
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /desktop\.spec/ },
     {
+      // 맨 앞에 둔다(#421): 꼬리에 두면 마지막 14초를 일꾼 하나가 혼자 돌아 나머지가 논다. 앞에 두면 다른 칸과 겹쳐 돈다.
       // 서버를 끊고 잇는 칸: 한 번에 하나씩. 웹소켓이 다시 붙고(뒤로 물러나며 재시도) 백엔드가 다시 뜨는 데 몇 초가 들어 한도를 20초로 연다.
       name: 'serial',
       use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${srvFrontPort}` },
@@ -43,6 +42,8 @@ export default defineConfig({
       workers: 1,
       timeout: 20_000,
     },
+    { name: 'ipad', use: { ...devices['iPad Pro 11'], browserName: 'chromium', deviceScaleFactor: 1 }, testIgnore: /(desktop|serial)\.spec/ },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] }, testMatch: /desktop\.spec/ },
   ],
   webServer: [
     {
