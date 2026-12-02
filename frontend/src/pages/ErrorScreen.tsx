@@ -1,6 +1,7 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { api, ApiError, failureKind } from '../api/client'
 import { Brand } from '../components/Brand'
 import { useOnline } from '../useOnline'
 import './invite.css'
@@ -107,8 +108,8 @@ export function ErrorScreen({ kind, onAction, href, detail, retrying, failed }: 
     window.addEventListener('online', retry)
     return () => window.removeEventListener('online', retry)
   }, [retry])
-  // 내보낸 노트의 주소. 다시 허용됐는지는 그 주소를 새로 읽어야 안다
-  const retryNote = kind === 'kicked' ? /^\/note\/[^/]+/.exec(window.location.pathname)?.[0] : undefined
+  // 내보낸 노트. 다시 허용됐는지는 노트를 새로 읽어 본다
+  const kickedFrom = kind === 'kicked' ? /^\/note\/([^/]+)/.exec(window.location.pathname) : null
   const desc = (
     <>
       {detail || copy.desc}
@@ -122,11 +123,9 @@ export function ErrorScreen({ kind, onAction, href, detail, retrying, failed }: 
   )
   return (
     <MessageCard kicker={copy.kicker} title={copy.title} desc={desc}>
-      {retryNote ? (
+      {kickedFrom ? (
         <>
-          <a className="btn btn-primary btn-lg invite-cta" href={retryNote}>
-            다시 들어가 보기
-          </a>
+          <EnterAgain path={kickedFrom[0]} noteId={kickedFrom[1]} />
           <Link to="/" className="btn btn-lg invite-cta invite-cta-next">
             첫 화면으로
           </Link>
@@ -160,6 +159,40 @@ export function ErrorScreen({ kind, onAction, href, detail, retrying, failed }: 
         </Link>
       )}
     </MessageCard>
+  )
+}
+
+/**
+ * 내보내진 사람의 「다시 들어가 보기」(#443-15). 아직 막혀 있으면 화면을 그대로 두고 그 결과를 알린다.
+ * 풀렸거나 다른 까닭이 생겼으면 노트 주소를 새로 열어 그 화면을 보인다.
+ */
+function EnterAgain({ path, noteId }: { path: string; noteId: string }) {
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState('')
+  async function enter() {
+    setBusy(true)
+    setResult('')
+    try {
+      await api(`/api/notes/${noteId}`)
+    } catch (e) {
+      const still =
+        e instanceof ApiError && e.code === 'kicked' ? '아직 들어갈 수 없어요' : failureKind(e) === 'offline' ? '아직 연결되지 않았어요' : null
+      if (still) {
+        setBusy(false)
+        return setResult(still)
+      }
+    }
+    window.location.assign(path)
+  }
+  return (
+    <>
+      <button type="button" className="btn btn-primary btn-lg invite-cta" aria-busy={busy || undefined} onClick={() => busy || void enter()}>
+        다시 들어가 보기
+      </button>
+      <p role="status" className={result ? 'invite-retry' : 'visually-hidden'}>
+        {result}
+      </p>
+    </>
   )
 }
 

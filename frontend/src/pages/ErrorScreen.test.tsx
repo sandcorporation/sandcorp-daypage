@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { ErrorScreen, MessageCard } from './ErrorScreen'
 
@@ -20,9 +20,34 @@ test('내보낸 화면은 다음 길을 말하고 같은 노트를 다시 읽는
   )
   expect(screen.getByText('노트를 만든 사람이 이 노트에서 내보냈어요.')).toBeInTheDocument()
   expect(screen.getByText('다시 허용되면 이 링크로 들어올 수 있어요.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: '다시 들어가 보기' })).toHaveAttribute('href', '/note/abc')
+  expect(screen.getByRole('button', { name: '다시 들어가 보기' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '첫 화면으로' })).toHaveAttribute('href', '/')
   window.history.replaceState(null, '', '/')
+})
+
+test('#443-15 「다시 들어가 보기」는 아직 막혀 있으면 알리고, 풀렸으면 그 노트를 연다', async () => {
+  const assign = vi.fn()
+  vi.stubGlobal('location', { pathname: '/note/abc', assign })
+  let allowed = false
+  const fetched = vi.fn(async () =>
+    new Response(JSON.stringify(allowed ? {} : { code: 'kicked' }), { status: allowed ? 200 : 403, headers: { 'Content-Type': 'application/json' } }),
+  )
+  vi.stubGlobal('fetch', fetched)
+  render(
+    <MemoryRouter>
+      <ErrorScreen kind="kicked" />
+    </MemoryRouter>,
+  )
+  const again = screen.getByRole('button', { name: '다시 들어가 보기' })
+  fireEvent.click(again)
+  expect(await screen.findByText('아직 들어갈 수 없어요')).toHaveAttribute('role', 'status')
+  expect(fetched).toHaveBeenCalledWith('/api/notes/abc', expect.anything())
+  expect(assign).not.toHaveBeenCalled()
+
+  allowed = true
+  fireEvent.click(again)
+  await waitFor(() => expect(assign).toHaveBeenCalledWith('/note/abc'))
+  vi.unstubAllGlobals()
 })
 
 test('못 불러온 화면은 「다시 시도」를 두고 연결이 돌아오면 저절로 다시 부른다', () => {
