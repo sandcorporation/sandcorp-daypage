@@ -242,7 +242,7 @@ export async function fakePeers(page: Page) {
   })
   let clock = 0
   let shown = 0
-  return async (others: number) => {
+  return async (others: number, names: string[] = []) => {
     const update = encoding.createEncoder()
     const count = Math.max(others, shown)
     clock++
@@ -250,7 +250,7 @@ export async function fakePeers(page: Page) {
     for (let i = 0; i < count; i++) {
       encoding.writeVarUint(update, 1000 + i)
       encoding.writeVarUint(update, clock)
-      encoding.writeVarString(update, JSON.stringify(i < others ? { nickname: `푸른 펭귄${i}`, color: '#5E6270' } : null))
+      encoding.writeVarString(update, JSON.stringify(i < others ? { nickname: names[i] ?? `푸른 펭귄${i}`, color: '#5E6270' } : null))
     }
     shown = others
     const message = encoding.createEncoder()

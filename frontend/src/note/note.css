@@ -151,6 +151,11 @@
 .avatar + .avatar {
   margin-left: -8px;
 }
+/* 두 글자 얼굴(첫 글자가 같은 사람을 구분한다)은 다음 얼굴에 가리지 않게 위에 둔다 */
+.avatar[data-two] {
+  position: relative;
+  z-index: 1;
+}
 .avatar-more {
   background: var(--muted-2);
   font-size: 12px;
@@ -1794,6 +1799,11 @@
     width: 28px;
     height: 28px;
     font-size: 12px;
+  }
+  /* 28px 얼굴에 두 글자는 안쪽 24px 에 들어가도록 줄인다 */
+  .note-header .avatar[data-two] {
+    font-size: 10px;
+    letter-spacing: -0.02em;
   }
   .note-header-right .btn {
     min-height: 34px;

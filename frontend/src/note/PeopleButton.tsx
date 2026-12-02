@@ -44,7 +44,13 @@ export function PeopleButton({ people, faces }: Props) {
       >
         {people.slice(0, faces).map((p, i) => (
           // 얼굴의 머리글자만으로는 누구인지 알 수 없어, 마우스에는 툴팁으로 닉네임을 보인다
-          <span key={`${p.nickname}-${i}`} className="avatar" title={displayName(p)} style={{ background: p.color }}>
+          <span
+            key={`${p.nickname}-${i}`}
+            className="avatar"
+            data-two={Array.from(letters[i]).length > 1 || undefined}
+            title={displayName(p)}
+            style={{ background: p.color }}
+          >
             {letters[i]}
           </span>
         ))}
@@ -61,7 +67,7 @@ export function PeopleButton({ people, faces }: Props) {
             <ul className="people-list">
               {people.map((p, i) => (
                 <li key={`${p.nickname}-${i}`}>
-                  <span className="avatar" aria-hidden="true" style={{ background: p.color }}>
+                  <span className="avatar" data-two={Array.from(letters[i]).length > 1 || undefined} aria-hidden="true" style={{ background: p.color }}>
                     {letters[i]}
                   </span>
                   <span className="people-name">{displayName(p)}</span>
