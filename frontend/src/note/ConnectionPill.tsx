@@ -7,7 +7,7 @@ const LABEL: Record<ConnectionStatus, string> = {
   offline: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요',
 }
 
-/** 낮은 화면에서 보이는 짧은 말(작은 화면은 점만 보인다, #395) */
+/** 낮은 화면에서 보이는 짧은 말(작은 화면은 점만 보이되, 끊김은 이 말을 점 옆에 보인다, #395·#414) */
 const SHORT: Record<ConnectionStatus, string> = {
   connecting: '연결 중…',
   connected: '연결됨',
@@ -59,10 +59,12 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow }: P
   }
   const syncing = status === 'connected' && !synced
   const tone = ready ? '' : status === 'offline' ? ' offline' : ' connecting'
+  // 끊김(offline·reconnecting)은 작은 화면에서도 짧은 말을 점 옆에 보인다(#414). 연결됨·연결 중은 점만.
+  const alert = status === 'offline' || status === 'reconnecting'
   const label = syncing ? SYNCING : LABEL[status]
   return (
     <span className="connection-status">
-      <button type="button" className="connection-pill" aria-label={label} title={label} onClick={() => onShow?.(label)}>
+      <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
         <span className={`status-dot${tone}`} aria-hidden="true" />
         <Label long={label} short={syncing ? SYNCING : SHORT[status]} />
       </button>
