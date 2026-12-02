@@ -18,7 +18,7 @@ export function eulReul(word: string): Josa {
   const code = last.charCodeAt(0)
   if (code >= HANGUL_FIRST && code <= HANGUL_LAST) return (code - HANGUL_FIRST) % JONGSEONG_COUNT !== 0 ? '을' : '를'
   // ng 로 끝나면(Ring·Meeting) 받침 소리다
-  if (/ng[^\p{L}\p{N}]*$/i.test(text)) return '을'
+  if (/ng[^\p{L}\p{N}]*$/iu.test(text)) return '을'
   if (CLOSED_ENDINGS.test(last)) return '을'
   if (UNSURE_ENDINGS.test(last)) return '을(를)'
   return '를'
