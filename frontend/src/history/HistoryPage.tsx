@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import { api, ApiError } from '../api/client'
 import { useToast } from '../components/Toast'
 import { formatHourRange, formatPageKey, formatPagePeriod, formatShortDate, seqSuffix } from '../note/time'
+import { pageCounts } from './pageCounts'
 import { ZoomControl, type Zoom } from '../note/ZoomControl'
 import type { NoteDetail } from '../note/types'
 import { isPageEmpty } from '../page/doc'
@@ -28,6 +29,7 @@ type SealedPage = {
   closedAt: string
   participantCount: number
   strokeCount: number
+  textBoxCount?: number | null
   paper?: unknown
 }
 
@@ -218,7 +220,7 @@ export function HistoryPage() {
                     aria-current={p.key === selected ? 'true' : undefined}
                     onClick={() => navigate(`/note/${noteId}/history/${p.key}`)}
                   >
-                    {/* 그림 미리보기가 없는데 그림 자리 상자만 있으면 그림이 빠진 것처럼 보인다: 날짜·쓴 사람·획 수만 보인다 */}
+                    {/* 그림 미리보기가 없는데 그림 자리 상자만 있으면 그림이 빠진 것처럼 보인다: 날짜·쓴 사람·획·글 상자 수만 보인다 */}
                     <span>
                       <span className="history-date">
                         {formatShortDate(p.date)}
@@ -226,7 +228,7 @@ export function HistoryPage() {
                       </span>
                       <span className="history-meta">
                         {formatHourRange(p.openedAt, p.closedAt) && `${formatHourRange(p.openedAt, p.closedAt)} · `}
-                        쓴 사람 {p.participantCount}명 · 획 {p.strokeCount}개
+                        쓴 사람 {p.participantCount}명 · {pageCounts(p.strokeCount, p.textBoxCount)}
                       </span>
                     </span>
                   </button>

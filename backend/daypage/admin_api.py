@@ -268,6 +268,7 @@ def note_detail(request, note_id: str):
                 "closedAt": closed.astimezone(clock.KST).isoformat(),
                 "participantCount": p.participant_count,
                 "strokeCount": p.stroke_count,
+                "textBoxCount": p.text_box_count,
                 "paper": p.paper,
             }
             for p, opened, closed in pages.recorded_pages(note)

@@ -17,12 +17,15 @@ def kst(*args) -> dt.datetime:
     return dt.datetime(*args, tzinfo=clock.KST)
 
 
-def write(note_id: str, date: dt.date, strokes: dict[str, str]) -> None:
+def write(note_id: str, date: dt.date, strokes: dict[str, str], boxes: int = 0) -> None:
     page = get_or_create_page(Note.objects.get(pk=note_id), date)
     doc = Doc()
     m = doc.get("strokes", type=Map)
     for sid, author in strokes.items():
         m[sid] = Map({"tool": "pen", "author": author})
+    t = doc.get("textboxes", type=Map)
+    for i in range(boxes):
+        t[f"box{i}"] = Map({"author": "졸린 수달"})
     PageUpdate.objects.create(page=page, update=doc.get_update())
 
 
@@ -33,7 +36,7 @@ def history(monkeypatch):
     note_id = create_note(owner)
     write(note_id, dt.date(2026, 10, 13), {"a": "졸린 수달", "b": "푸른 펭귄", "c": "졸린 수달"})
     get_or_create_page(Note.objects.get(pk=note_id), dt.date(2026, 10, 14))
-    write(note_id, dt.date(2026, 10, 15), {"d": "졸린 수달"})
+    write(note_id, dt.date(2026, 10, 15), {"d": "졸린 수달"}, boxes=2)
     monkeypatch.setattr(clock, "now", lambda: kst(2026, 10, 16, 9, 0))
     seal_due_pages()
     write(note_id, dt.date(2026, 10, 16), {"today": "졸린 수달"})
@@ -55,6 +58,7 @@ def test_sealed_pages_newest_first_without_empty_ones(history):
             "closedAt": "2026-10-16T00:00:00+09:00",
             "participantCount": 1,
             "strokeCount": 1,
+            "textBoxCount": 2,
             "paper": DEFAULT_PAPER,
         },
         {
@@ -65,6 +69,7 @@ def test_sealed_pages_newest_first_without_empty_ones(history):
             "closedAt": "2026-10-14T00:00:00+09:00",
             "participantCount": 2,
             "strokeCount": 3,
+            "textBoxCount": 0,
             "paper": DEFAULT_PAPER,
         },
     ]

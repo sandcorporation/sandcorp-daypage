@@ -104,6 +104,8 @@ class Page(models.Model):
     state = models.BinaryField(default=b"")
     sealed_at = models.DateTimeField(null=True, blank=True)
     stroke_count = models.PositiveIntegerField(default=0)
+    # 글 상자 수. 봉인 전, 세기 전에 봉인한 장은 비어 있다(기록 목록은 획 수만 보인다).
+    text_box_count = models.PositiveIntegerField(null=True, blank=True, default=None)
     participant_count = models.PositiveIntegerField(default=0)
     is_empty = models.BooleanField(default=True)
     # 봉인할 때의 노트 종이(지난 기록이 그날 종이로 보이게). 봉인 전·옛 장은 비어 있다.

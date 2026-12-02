@@ -45,7 +45,7 @@ export function NoteDetail({ id }: { id: string }) {
             <li key={p.key}>
               <a href={`/staff/notes/${note.id}/${p.key}`}>
                 {dayLabel(p.date)}
-                {p.seq > 1 ? ` (${p.seq})` : ''} · 쓴 사람 {p.participantCount}명 · 획 {p.strokeCount}개
+                {p.seq > 1 ? ` (${p.seq})` : ''} · 쓴 사람 {p.participantCount}명 · 획 {p.strokeCount}개{p.textBoxCount !== null && ` · 글 상자 ${p.textBoxCount}개`}
               </a>
             </li>
           ))}

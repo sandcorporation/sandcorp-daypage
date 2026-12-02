@@ -266,8 +266,8 @@ def drop_empty_text_boxes(doc: Doc) -> int:
     return len(empty)
 
 
-def doc_stats(doc: Doc) -> tuple[int, int, bool]:
-    """(획 수, 참여 인원, 빈 장 여부). 참여 인원은 획·글 상자·사진을 만든 사람 수."""
+def doc_stats(doc: Doc) -> tuple[int, int, int, bool]:
+    """(획 수, 글 상자 수, 참여 인원, 빈 장 여부). 참여 인원은 획·글 상자·사진을 만든 사람 수."""
     strokes = doc.get("strokes", type=Map)
     boxes = doc.get("textboxes", type=Map)
     photos = doc.get("photos", type=Map)
@@ -275,4 +275,4 @@ def doc_stats(doc: Doc) -> tuple[int, int, bool]:
     for item in list(strokes.values()) + list(boxes.values()) + list(photos.values()):
         if isinstance(item, Map) and item.get("author"):
             authors.add(str(item.get("author")))
-    return len(strokes), len(authors), len(strokes) == 0 and len(boxes) == 0 and len(photos) == 0
+    return len(strokes), len(boxes), len(authors), len(strokes) == 0 and len(boxes) == 0 and len(photos) == 0

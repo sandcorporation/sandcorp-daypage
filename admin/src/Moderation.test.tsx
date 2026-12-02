@@ -34,7 +34,7 @@ const NOTE = {
     { id: 11, userId: 3, nickname: '노란 감자', color: '#f2c230', joinedAt: '2026-10-10T01:00:00Z', lastVisitedAt: '2026-10-20T01:00:00Z' },
     { id: 12, userId: 4, nickname: '푸른 고래', color: '#2a47b0', joinedAt: '2026-10-11T01:00:00Z', lastVisitedAt: '2026-10-20T02:00:00Z' },
   ],
-  pages: [{ key: '2026-10-19', date: '2026-10-19', seq: 1, participantCount: 2, strokeCount: 40, paper: null }],
+  pages: [{ key: '2026-10-19', date: '2026-10-19', seq: 1, participantCount: 2, strokeCount: 40, textBoxCount: 3, paper: null }],
 }
 
 afterEach(() => {

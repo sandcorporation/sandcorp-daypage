@@ -103,7 +103,7 @@ export type NoteDetail = {
   openPage: string
   sealHour: number
   members: { id: number; userId: number; nickname: string; color: string; joinedAt: string; lastVisitedAt: string }[]
-  pages: { key: string; date: string; seq: number; participantCount: number; strokeCount: number }[]
+  pages: { key: string; date: string; seq: number; participantCount: number; strokeCount: number; textBoxCount: number | null }[]
 }
 
 export type UserDetail = {

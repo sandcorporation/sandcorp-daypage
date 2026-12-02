@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { SealedPageView } from '../history/HistoryPage'
 import { photoBase } from '../page/photos'
+import { pageCounts } from '../history/pageCounts'
 import { formatShortDate, parsePageKey, seqTail } from '../note/time'
 import { normalizePaper } from '../page/paper'
 import { ErrorScreen } from '../pages/ErrorScreen'
@@ -18,7 +19,7 @@ type StaffNote = {
   openPage: string
   closed: { at: string; reason: string } | null
   members: { id: number; userId: number; nickname: string; color: string }[]
-  pages: { key: string; date: string; seq: number; participantCount: number; strokeCount: number; paper: unknown }[]
+  pages: { key: string; date: string; seq: number; participantCount: number; strokeCount: number; textBoxCount: number | null; paper: unknown }[]
 }
 
 /**
@@ -59,7 +60,7 @@ export function StaffNotePage() {
     ...note.pages.map((p) => ({
       key: p.key,
       label: formatShortDate(p.date) + seqTail(p.seq),
-      meta: `쓴 사람 ${p.participantCount}명 · 획 ${p.strokeCount}개`,
+      meta: `쓴 사람 ${p.participantCount}명 · ${pageCounts(p.strokeCount, p.textBoxCount)}`,
       paper: p.paper,
     })),
   ]

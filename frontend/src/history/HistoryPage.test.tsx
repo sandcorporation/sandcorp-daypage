@@ -105,6 +105,18 @@ test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 
   expect(screen.queryByText(/참여 \d+명/)).toBeNull()
 })
 
+test('글 상자를 센 장은 「획 n개 · 글 상자 m개」, 세기 전에 보관한 장은 획 수만 보인다(#425-17)', async () => {
+  const pass = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url) =>
+    String(url) === '/api/notes/n1/pages'
+      ? json([{ ...sealed[0], strokeCount: 0, textBoxCount: 2 }, { ...sealed[1], strokeCount: 7, textBoxCount: null }])
+      : pass(url),
+  )
+  open()
+  expect(await screen.findByText(/획 0개 · 글 상자 2개$/)).toBeInTheDocument()
+  expect(screen.getByText(/획 7개$/)).toBeInTheDocument()
+})
+
 test('하루를 다 채우지 않은 장은 큰 제목 밑에 기간을, 정시가 아닌 때 보관된 장은 까닭까지 보인다(#415-4)', async () => {
   const pass = vi.mocked(fetch).getMockImplementation()!
   const partial = { ...sealed[0], openedAt: '2026-10-22T00:00:00+09:00', closedAt: '2026-10-22T14:07:30+09:00' }
