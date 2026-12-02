@@ -285,6 +285,7 @@ body {
   gap: 10px;
 }
 .card {
+  min-width: 0;
   background: var(--white);
   border: 1.5px solid var(--line);
   border-radius: 12px;
@@ -293,6 +294,8 @@ body {
 .card-text {
   margin: 0;
   white-space: pre-wrap;
+  /* 띄어쓰기 없는 긴 글도 카드 안에서 줄을 바꾼다 */
+  overflow-wrap: anywhere;
   line-height: 1.6;
 }
 .card-context {
