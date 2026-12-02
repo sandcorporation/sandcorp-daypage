@@ -408,7 +408,7 @@ ACTIONS = {
 @pytest.mark.parametrize("name", ACTIONS)
 def test_one_action_counts_once(name):
     """(#298) 한 번의 동작 = 갱신 하나 = 버린 편집 1개. 클라이언트의 놓지 않은 끌기(heldEditLost)도 끌기 하나를 1개로 센다:
-    같은 동작표가 frontend/src/page/pendingEdits.test.tsx에 있다."""
+    같은 동작표가 frontend/src/page/pendingEdits.test.tsx와 frontend/src/note/carry.test.ts(끊긴 동안 쌓인 편집 셈, #409)에 있다."""
     edit, want = ACTIONS[name]
     c = old_page()
     ledger = boundary.LateEdits()

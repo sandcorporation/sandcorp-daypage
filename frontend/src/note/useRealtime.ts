@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 import { takePendingEdits } from '../page/pendingEdits'
-import { CARRY_START, carryAfter, editGroups, type Carry, type CarryEvent } from './carry'
+import { CARRY_START, carryAfter, editCount, type Carry, type CarryEvent } from './carry'
 import { DRAIN_MAX_MS, RETIRE_MAX_MS, rollAfter, type RollEvent, type RollPhase } from './rollover'
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline'
@@ -187,14 +187,13 @@ export function useRealtime({
   }, [loseConnection])
   useEffect(() => () => window.clearTimeout(switchTimer.current), [])
 
-  // 맞춰진 연결 없이 한 내 편집을 묶음으로 적는다(carry.ts). 남이 보낸 것(provider가 적용)은 local이 아니다.
+  // 맞춰진 연결 없이 한 내 편집을 동작 하나씩 적는다(carry.ts). 남이 보낸 것(provider가 적용)은 local이 아니다.
   useEffect(() => {
     const book = ledger.current
     const onTransaction = (tr: Y.Transaction) => {
       if (!tr.local) return
-      const groups = editGroups(tr)
-      if (groups.length === 0) return
-      const next = carryAfter(book.state, { type: 'edit', groups, live: book.live && navigator.onLine })
+      if (editCount(tr) === 0) return
+      const next = carryAfter(book.state, { type: 'edit', live: book.live && navigator.onLine })
       book.state = next.state
       if (next.lost > 0) onEditsLostRef.current?.(next.lost)
     }

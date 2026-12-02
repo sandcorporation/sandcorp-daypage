@@ -12,13 +12,13 @@ import * as Y from 'yjs'
  * 그 연결로 서버에 닿고 100·106이 온다. 그래서 거절된 연결의 셈은 물러나는 옛 연결이 모두 정리된 뒤에 낸다 — 연결이
  * 몇 개였든, 어느 쪽이 먼저 붙었든 한 번만 센다.
  *
- * 세는 단위는 끊긴 동안 쌓인 편집의 묶음이다: 한 글 상자를 여러 번 고쳐도 하나. 서버가 장 교체 때 늦게 닿은 갱신을 세는 규칙(boundary.lost_count,
- * 갱신 하나 = 1개, #298)과 다르다: 끊긴 동안의 여러 동작은 서버에 갱신 하나(sync)로 닿아 서버가 동작별로 쪼갤 수 없지만, 서버가 받지
- * 못한 편집은 여기서 무엇이 저장되지 않았는지 묶음으로 센다.
+ * 세는 단위는 서버(boundary.lost_count)와 같은 동작 하나다: 한 transaction(선택 지우기·여러 개 옮기기·지우개·순서 바꾸기)이 몇 개의
+ * 항목을 건드렸든 1개. 서버는 닫힌 장으로 온 갱신 하나를 1개로 센다(#298, 닫힌 뒤 연결로 편집을 보낼 때는 동작마다 갱신 하나가 간다).
+ * 같은 항목을 여러 번 고친 편집은 동작마다 하나씩 센다(서버가 그 편집을 하나씩 받았다면 센 것과 같다, #409).
  */
 export type Carry = {
-  /** 맞춰진 연결 없이 한 내 편집의 묶음(아직 어느 연결도 서버에 넘기지 못했다) */
-  pending: ReadonlySet<string>
+  /** 맞춰진 연결 없이 한 내 편집(동작)의 수(아직 어느 연결도 서버에 넘기지 못했다) */
+  pending: number
   /** 서버가 이 장의 교체를 이 장 연결로 알렸다: 그 뒤의 셈은 서버(106)와 rollover.ts가 한다 */
   handed: boolean
   /** 세대 교체로 물러나는 중이라 아직 100·106이 올 수 있는 옛 연결 수 */
@@ -27,11 +27,11 @@ export type Carry = {
   refused: boolean
 }
 
-export const CARRY_START: Carry = { pending: new Set(), handed: false, retiring: 0, refused: false }
+export const CARRY_START: Carry = { pending: 0, handed: false, retiring: 0, refused: false }
 
 export type CarryEvent =
-  /** 내가 이 장 문서를 고쳤다. live: 그때 맞춰진 연결이 있었다(그 연결이 바로 보냈다) */
-  | { type: 'edit'; groups: readonly string[]; live: boolean }
+  /** 내가 이 장 문서를 동작 하나(transaction) 고쳤다. live: 그때 맞춰진 연결이 있었다(그 연결이 바로 보냈다) */
+  | { type: 'edit'; live: boolean }
   /** 연결이 서버와 맞춰졌다: 남은 편집은 그 연결이 sync로 보냈다 */
   | { type: 'synced' }
   /** 이 장 연결이 교체 알림(100)을 받았거나, 맞춘 뒤 4409로 닫혔다(서버가 그 연결로 받은 편집을 셈한다) */
@@ -53,19 +53,19 @@ export function carryAfter(state: Carry, event: CarryEvent): CarryStep {
   const keep = (next: Carry = state): CarryStep => ({ state: next, lost: 0 })
   // 거절됐고, 서버가 셈을 맡지 않았고, 더 소식이 올 옛 연결도 없으면 남은 편집은 버려졌다
   const settle = (next: Carry): CarryStep =>
-    next.refused && !next.handed && next.retiring === 0 && next.pending.size > 0
-      ? { state: { ...next, pending: new Set() }, lost: next.pending.size }
+    next.refused && !next.handed && next.retiring === 0 && next.pending > 0
+      ? { state: { ...next, pending: 0 }, lost: next.pending }
       : keep(next)
   switch (event.type) {
     case 'edit':
       // 맞춰진 연결로 바로 간 편집은 서버가 맡는다. 교체를 들었거나 셈이 끝난 뒤의 옛 문서 편집은 rollover.ts가 센다.
-      if (event.live || state.handed || event.groups.length === 0) return keep()
+      if (event.live || state.handed) return keep()
       if (state.refused && state.retiring === 0) return keep()
-      return keep({ ...state, pending: new Set([...state.pending, ...event.groups]) })
+      return keep({ ...state, pending: state.pending + 1 })
     case 'synced':
-      return keep({ ...state, pending: new Set() })
+      return keep({ ...state, pending: 0 })
     case 'rolled':
-      return keep({ ...state, handed: true, pending: new Set() })
+      return keep({ ...state, handed: true, pending: 0 })
     case 'retire':
       return keep({ ...state, retiring: state.retiring + 1 })
     case 'retired':
@@ -77,48 +77,22 @@ export function carryAfter(state: Carry, event: CarryEvent): CarryStep {
 
 /** 장 문서의 맵 중 장이 정하는 것(boundary.IGNORED): 내 편집으로 세지 않는다 */
 const IGNORED = new Set(['meta'])
-/** 사진 겹침 순서: 한 번에 다시 매긴 order는 하나로 센다 */
-const PHOTO_ORDER = 'order'
-
-/** 끊긴 동안 쌓인 편집을 셀 묶음. fields가 null이면 항목째 또는 그 안 깊은 곳을 바꿨다. */
-export function lostGroup(map: string, key: string, fields: ReadonlySet<string> | null): string {
-  if (map === 'photos' && fields !== null && fields.size > 0 && [...fields].every((f) => f === PHOTO_ORDER)) return 'photos\u0000order'
-  // 지우개가 자른 조각은 원래 획 id의 앞 16자를 잇는다(page/doc.ts pieceId)
-  if (map === 'strokes') return `strokes\u0000${key.slice(0, 16)}`
-  if (map !== 'textboxes' && map !== 'photos') return `${map}\u0000${key.split('/', 1)[0]}`
-  return `${map}\u0000${key}`
-}
 
 /** yjs가 transaction.changed에 담는 공유 타입 */
 type Shared = Y.Transaction['changed'] extends Map<infer T, unknown> ? T : never
 
-/** 한 transaction이 건드린 묶음. 맨 위 맵의 항목(맵 키)마다, 그 안 어디를 바꿨든 항목 하나로 본다. */
-export function editGroups(tr: Y.Transaction): string[] {
+/**
+ * 한 transaction이 센다면 1, 아니면 0. 맨 위 맵(획·글 상자·사진·레이어 등) 어디든 바꿨으면 항목이 몇 개든 한 동작이라 1이다(#409).
+ * 장이 정하는 meta나 맨 위 맵이 아닌 것만 바꿨으면 0.
+ */
+export function editCount(tr: Y.Transaction): 0 | 1 {
   const names = new Map<Shared, string>()
   tr.doc.share.forEach((type, name) => names.set(type, name))
-  const groups = new Set<string>()
-  tr.changed.forEach((keys, type) => {
-    if (type._item === null) {
-      // 맨 위 맵의 키를 쓰거나 지웠다(항목째 만들기·바꾸기·지우기)
-      const name = names.get(type)
-      if (name === undefined || IGNORED.has(name) || !(type instanceof Y.Map)) return
-      for (const key of keys) if (key !== null) groups.add(lostGroup(name, key, null))
-      return
-    }
-    // 항목 안을 바꿨다: 맨 위 맵 바로 아래 항목까지 올라간다
-    let child: Shared = type
-    let deep = false
-    while (child._item !== null && child._item.parent instanceof Y.AbstractType && child._item.parent._item !== null) {
-      child = child._item.parent
-      deep = true
-    }
-    const item = child._item
-    const top = item?.parent
-    if (!item || !(top instanceof Y.AbstractType) || item.parentSub === null) return
+  for (const type of tr.changed.keys()) {
+    let top: Shared = type
+    while (top._item !== null && top._item.parent instanceof Y.AbstractType) top = top._item.parent
     const name = names.get(top)
-    if (name === undefined || IGNORED.has(name) || !(top instanceof Y.Map)) return
-    const fields = deep || !(type instanceof Y.Map) ? null : new Set([...keys].filter((k): k is string => k !== null))
-    groups.add(lostGroup(name, item.parentSub, fields))
-  })
-  return [...groups]
+    if (name !== undefined && !IGNORED.has(name) && top instanceof Y.Map) return 1
+  }
+  return 0
 }
