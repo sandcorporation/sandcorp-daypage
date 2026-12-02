@@ -16,7 +16,7 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
     member(2, '푸른 고래'),
     ...others.map((name, i) => member(3 + i, name)),
   ]
-  let kicked: { id: number; nickname: string; at: string }[] = []
+  let kicked: { id: number; nickname: string; color: string; at: string }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     calls.push({ url, method })
@@ -37,7 +37,7 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
       const m = members.find((x) => x.id === id)!
       members = members.filter((x) => x.id !== id)
       // 첫 번째로 내보낸 사람의 번호는 9
-      kicked = [...kicked, { id: 9 + kicked.length, nickname: m.nickname, at: '2026-10-20T03:00:00Z' }]
+      kicked = [...kicked, { id: 9 + kicked.length, nickname: m.nickname, color: m.color, at: '2026-10-20T03:00:00Z' }]
       return json({ ok: true })
     }
     kicked = kicked.filter((k) => k.id !== Number(url.split('/').at(-1)))

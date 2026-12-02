@@ -566,7 +566,7 @@ def note_members(request, note_id: str):
             for m in members
         ],
         "kicked": [
-            {"id": b.id, "nickname": b.nickname, "at": b.created_at.isoformat()}
+            {"id": b.id, "nickname": b.nickname, "color": b.color, "at": b.created_at.isoformat()}
             for b in NoteBan.objects.filter(note=note).order_by("-created_at")
         ],
     }

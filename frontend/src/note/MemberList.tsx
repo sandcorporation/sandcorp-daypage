@@ -4,7 +4,7 @@ import { MemberMemo } from './MemberMemo'
 import { colorName } from './people'
 
 type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string; memo: string }
-type Kicked = { id: number; nickname: string; at: string }
+type Kicked = { id: number; nickname: string; color: string | null; at: string }
 type Members = { members: Member[]; kicked: Kicked[] }
 
 const LOAD_FAILED = '참여자를 불러오지 못했어요'
@@ -228,6 +228,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
         <ul>
           {data.kicked.map((k) => (
             <li key={k.id} className="member-row">
+              <span className="member-dot" style={{ background: k.color ?? 'var(--line)' }} aria-hidden="true" />
               <span className="member-name muted">{k.nickname}</span>
               <button
                 type="button"

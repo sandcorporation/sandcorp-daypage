@@ -42,6 +42,7 @@ const COPY = {
     kicker: '잠시만요',
     title: '이 노트에 들어갈 수 없어요',
     desc: '노트를 만든 사람이 이 노트에서 내보냈어요.',
+    next: '다시 허용되면 이 링크로 들어올 수 있어요.',
   },
   left: {
     kicker: '다녀오세요',
@@ -92,10 +93,32 @@ export function blockedKind(code: string | undefined): BlockedKind | null {
 }
 
 export function ErrorScreen({ kind, onAction, href, detail }: Props) {
-  const copy: { kicker: string; title: string; desc: string; action?: string } = COPY[kind]
+  const copy: { kicker: string; title: string; desc: string; next?: string; action?: string } = COPY[kind]
+  // 내보낸 노트의 주소. 다시 허용됐는지는 그 주소를 새로 읽어야 안다
+  const retryNote = kind === 'kicked' ? /^\/note\/[^/]+/.exec(window.location.pathname)?.[0] : undefined
+  const desc = (
+    <>
+      {detail || copy.desc}
+      {copy.next && (
+        <>
+          <br />
+          <span>{copy.next}</span>
+        </>
+      )}
+    </>
+  )
   return (
-    <MessageCard kicker={copy.kicker} title={copy.title} desc={detail || copy.desc}>
-      {href && copy.action ? (
+    <MessageCard kicker={copy.kicker} title={copy.title} desc={desc}>
+      {retryNote ? (
+        <>
+          <a className="btn btn-primary btn-lg invite-cta" href={retryNote}>
+            다시 들어가 보기
+          </a>
+          <Link to="/" className="btn btn-lg invite-cta invite-cta-next">
+            첫 화면으로
+          </Link>
+        </>
+      ) : href && copy.action ? (
         <a className="btn btn-kakao btn-lg invite-cta" href={href}>
           {copy.action}
         </a>
