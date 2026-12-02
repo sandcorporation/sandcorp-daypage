@@ -156,7 +156,7 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
       )}
       {announced}
       <div className="layer-foot">
-        <button type="button" className="btn" aria-disabled={!!addBlocked || undefined} title={addBlocked ?? '용량을 줄여서 붙여요'} onClick={() => addBlocked || onAdd()}>
+        <button type="button" className="btn" data-autofocus aria-disabled={!!addBlocked || undefined} title={addBlocked ?? '용량을 줄여서 붙여요'} onClick={() => addBlocked || onAdd()}>
           + 사진 붙이기
         </button>
         <p className="tool-pop-caption">

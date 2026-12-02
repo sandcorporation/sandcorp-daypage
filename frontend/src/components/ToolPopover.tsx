@@ -25,8 +25,10 @@ type Props = {
   focusFirst?: boolean
 }
 
-/** 창 본문(머리의 닫기 빼고)에서 처음 조작할 수 있는 것 */
+/** 창 본문(머리의 닫기 빼고)에서 먼저 둘 곳(`data-autofocus`), 없으면 처음 조작할 수 있는 것 */
 function firstControl(dialog: HTMLElement): HTMLElement | undefined {
+  const wanted = dialog.querySelector<HTMLElement>('[data-autofocus]')
+  if (wanted) return wanted
   return [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select, textarea, input, [tabindex="0"]')].find(
     (el) => !el.closest('.tool-pop-head'),
   )

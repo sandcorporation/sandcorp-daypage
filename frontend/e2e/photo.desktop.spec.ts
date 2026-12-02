@@ -124,3 +124,17 @@ test('#443-12 「사진을 뺐어요 · 되돌리기」는 목록에서 빼도 �
   await page.mouse.up()
   await expect(toast(page, '사진을 뺐어요')).toHaveCount(0)
 })
+
+test('#443-13 사진이 있어도 사진 창을 열면 초점은 「+ 사진 붙이기」에 간다', async ({ page }) => {
+  await openNote(page)
+  await pick(page, png())
+  await expect(photosOnPage(page)).toHaveCount(1)
+  const opener = page.locator('nav.toolbar').getByRole('button', { name: '사진', exact: true })
+  const add = page.getByRole('button', { name: '+ 사진 붙이기' })
+  // 붙인 뒤 창이 열려 있으면 닫고 다시 연다
+  if (await add.isVisible()) await page.keyboard.press('Escape')
+  await expect(add).toBeHidden()
+  await opener.press('Enter')
+  await expect(page.getByRole('button', { name: '사진 1 순서 바꾸기' })).toBeVisible()
+  await expect(add).toBeFocused()
+})
