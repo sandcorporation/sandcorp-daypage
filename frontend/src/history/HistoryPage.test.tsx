@@ -294,3 +294,12 @@ test('기록 화면이 열리는 사이 노트가 닫히면 빈 화면이 아니
   open()
   expect(await screen.findByText('운영자가 닫은 노트예요')).toBeInTheDocument()
 })
+
+test('들어오면 「지난 페이지」 제목에 초점이 오고, 장을 고를 때는 옮기지 않는다(#443-34)', async () => {
+  open()
+  const title = await screen.findByRole('heading', { level: 1, name: '지난 페이지' })
+  await waitFor(() => expect(title).toHaveFocus())
+  const item = document.querySelector<HTMLButtonElement>('.history-item')!
+  await userEvent.click(item)
+  expect(item).toHaveFocus()
+})

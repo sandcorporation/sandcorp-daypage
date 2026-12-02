@@ -133,6 +133,7 @@
 }
 .history-empty .hand {
   font-size: 34px;
+  font-weight: 400;
   color: var(--accent);
   margin: 0 0 8px;
 }

@@ -54,6 +54,13 @@ export function HistoryPage() {
   const cancelBookRef = useRef<HTMLButtonElement>(null)
   const { toast, show } = useToast()
 
+  // 들어와 다 불러오면 제목에 초점을 둔다(낭독기가 「지난 페이지」로 간다, #443-34). 장을 고를 때는 옮기지 않는다
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const loaded = note !== null && pages !== null
+  useEffect(() => {
+    if (loaded) titleRef.current?.focus()
+  }, [loaded])
+
   // 화면을 떠나면 엮던 책을 멈춘다
   useEffect(() => () => bindingAbort.current?.abort(), [])
 
@@ -198,14 +205,18 @@ export function HistoryPage() {
 
       {pages.length === 0 ? (
         <main className="history-empty">
-          <p className="hand">아직 지난 페이지가 없어요</p>
+          <h1 ref={titleRef} className="hand" tabIndex={-1}>
+            아직 지난 페이지가 없어요
+          </h1>
           <p>새 페이지가 열리는 시각(기본 밤 12시)이 지나면 쓰던 페이지가 이곳에 보관돼요.</p>
         </main>
       ) : (
         <main className="history-main">
           <section className="history-list" aria-labelledby="history-title">
             <div className="history-list-head">
-              <h1 id="history-title">지난 페이지</h1>
+              <h1 ref={titleRef} id="history-title" tabIndex={-1}>
+                지난 페이지
+              </h1>
               <button
                 ref={bookRef}
                 type="button"
