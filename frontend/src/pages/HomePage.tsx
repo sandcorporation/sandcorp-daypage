@@ -22,16 +22,10 @@ export function HomePage() {
     setRetrying(true)
     void reload().finally(() => setRetrying(false))
   }, [reload])
-  // 못 불러온 채 연결이 돌아오면 저절로 다시 불러온다(#420-4)
-  useEffect(() => {
-    if (!error) return
-    window.addEventListener('online', retry)
-    return () => window.removeEventListener('online', retry)
-  }, [error, retry])
   if (error instanceof ApiError && error.status === 401) return <Landing />
   if (!me) {
     if (retrying || !error) return <LoadingScreen />
-    return online ? <ErrorScreen kind="server" /> : <ErrorScreen kind="offline" onAction={retry} />
+    return <ErrorScreen kind={online ? 'server' : 'offline'} onAction={retry} />
   }
   return me.authenticated ? (
     <MyNotes notes={me.notes} onChanged={reload} suspension={me.suspension ?? null} />

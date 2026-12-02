@@ -64,6 +64,7 @@ const COPY = {
     kicker: '앗!',
     title: '문제가 생겼어요',
     desc: '서버와 이야기하지 못했어요. 잠시 후 새로고침해 주세요.',
+    action: '다시 시도',
   },
   offline: {
     kicker: '앗!',
@@ -93,7 +94,17 @@ export function blockedKind(code: string | undefined): BlockedKind | null {
 }
 
 export function ErrorScreen({ kind, onAction, href, detail }: Props) {
-  const copy: { kicker: string; title: string; desc: string; next?: string; action?: string } = COPY[kind]
+  const online = useOnline()
+  // 망이 끊겨 못 불러온 것이면 서버 탓으로 말하지 않는다
+  const shown = kind === 'server' && onAction && !online ? 'offline' : kind
+  const copy: { kicker: string; title: string; desc: string; next?: string; action?: string } = COPY[shown]
+  // 못 불러온 채 연결이 돌아오면 저절로 다시 불러온다(#420-4)
+  const retry = kind === 'server' || kind === 'offline' ? onAction : undefined
+  useEffect(() => {
+    if (!retry) return
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [retry])
   // 내보낸 노트의 주소. 다시 허용됐는지는 그 주소를 새로 읽어야 안다
   const retryNote = kind === 'kicked' ? /^\/note\/[^/]+/.exec(window.location.pathname)?.[0] : undefined
   const desc = (
@@ -123,9 +134,17 @@ export function ErrorScreen({ kind, onAction, href, detail }: Props) {
           {copy.action}
         </a>
       ) : onAction && copy.action ? (
-        <button type="button" className="btn btn-primary btn-lg invite-cta" onClick={onAction}>
-          {copy.action}
-        </button>
+        <>
+          <button type="button" className="btn btn-primary btn-lg invite-cta" onClick={onAction}>
+            {copy.action}
+          </button>
+          {/* 홈에서도 뜨니 문서를 새로 연다. 오프라인이면 문서를 못 받으니 이 길을 두지 않는다 */}
+          {retry && online && (
+            <Link to="/" reloadDocument className="btn btn-lg invite-cta invite-cta-next">
+              첫 화면으로
+            </Link>
+          )}
+        </>
       ) : (
         // server는 홈에서도 뜬다. 같은 주소로 가는 라우터 이동은 다시 불러오지 않으니 문서를 새로 연다
         <Link to="/" reloadDocument={kind === 'server'} className="btn btn-primary btn-lg invite-cta">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { useMe } from '../auth/me'
@@ -18,8 +18,16 @@ type State =
 
 export function NoteRoute() {
   const { noteId = '' } = useParams()
-  const { me, error: meError } = useMe()
+  const { me, error: meError, reload } = useMe()
   const [state, setState] = useState<State>({ kind: 'loading' })
+  // 커지면 노트를 다시 읽는다
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => {
+    setState({ kind: 'loading' })
+    setAttempt((n) => n + 1)
+    // 나를 못 불러온 것이면 그것부터. 다 불러온 뒤에 다시 부르면 노트를 두 번 읽는다
+    if (meError) void reload()
+  }, [meError, reload])
 
   useEffect(() => {
     if (!me) return
@@ -51,9 +59,9 @@ export function NoteRoute() {
     return () => {
       cancelled = true
     }
-  }, [me, noteId])
+  }, [me, noteId, attempt])
 
-  if (meError) return <ErrorScreen kind="server" />
+  if (meError) return <ErrorScreen kind="server" onAction={retry} />
   switch (state.kind) {
     case 'loading':
       return <LoadingScreen />
@@ -62,7 +70,7 @@ export function NoteRoute() {
     case 'blocked':
       return <ErrorScreen kind={state.reason} detail={state.detail} />
     case 'error':
-      return <ErrorScreen kind="server" />
+      return <ErrorScreen kind="server" onAction={retry} />
     case 'invite':
       return (
         <InvitePage

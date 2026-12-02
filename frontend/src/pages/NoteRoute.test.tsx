@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { NoteRoute } from './NoteRoute'
 
@@ -73,4 +74,26 @@ test('정원이 찬 노트의 미리보기를 못 받으면(403 까닭 없음) �
     </MemoryRouter>,
   )
   expect(await screen.findByText('정원이 찼어요', { selector: '.invite-full' })).toBeInTheDocument()
+})
+
+test('노트를 못 불러온 화면의 「다시 시도」는 문서를 새로 열지 않고 다시 읽는다', async () => {
+  let fail = true
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      if (fail) throw new TypeError('Failed to fetch')
+      return respond(200, { name: '우리집', online: 2, isFull: false })
+    }),
+  )
+  render(
+    <MemoryRouter initialEntries={['/note/n1']}>
+      <Routes>
+        <Route path="/note/:noteId" element={<NoteRoute />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  const again = await screen.findByRole('button', { name: '다시 시도' })
+  fail = false
+  await userEvent.click(again)
+  expect(await screen.findByRole('link', { name: /카카오로 로그인하고 참여하기/ })).toBeInTheDocument()
 })

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { ErrorScreen, MessageCard } from './ErrorScreen'
 
@@ -23,6 +23,26 @@ test('내보낸 화면은 다음 길을 말하고 같은 노트를 다시 읽는
   expect(screen.getByRole('link', { name: '다시 들어가 보기' })).toHaveAttribute('href', '/note/abc')
   expect(screen.getByRole('link', { name: '첫 화면으로' })).toHaveAttribute('href', '/')
   window.history.replaceState(null, '', '/')
+})
+
+test('못 불러온 화면은 「다시 시도」를 두고 연결이 돌아오면 저절로 다시 부른다', () => {
+  const retry = vi.fn()
+  const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  render(
+    <MemoryRouter>
+      <ErrorScreen kind="server" onAction={retry} />
+    </MemoryRouter>,
+  )
+  // 끊겨서 못 불러온 것이면 서버 탓으로 말하지 않고, 문서를 새로 여는 길도 두지 않는다
+  expect(screen.getByRole('heading', { name: '인터넷 연결이 끊겼어요' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: '첫 화면으로' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }))
+  expect(retry).toHaveBeenCalledTimes(1)
+  onLine.mockReturnValue(true)
+  act(() => void window.dispatchEvent(new Event('online')))
+  expect(retry).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('link', { name: '첫 화면으로' })).toBeInTheDocument()
+  onLine.mockRestore()
 })
 
 test('기다리는 화면(status)은 초점을 가져가지 않는다', () => {

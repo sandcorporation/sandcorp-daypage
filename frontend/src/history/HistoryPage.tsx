@@ -54,6 +54,13 @@ export function HistoryPage() {
   // 화면을 떠나면 엮던 책을 멈춘다
   useEffect(() => () => bindingAbort.current?.abort(), [])
 
+  // 커지면 기록을 다시 읽는다
+  const [attempt, setAttempt] = useState(0)
+  const retry = useCallback(() => {
+    setError(null)
+    setAttempt((n) => n + 1)
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     // 노트를 먼저 부른다. 여기서 참여하게 되고, 같이 부르면 기록 목록의 not_member가 먼저 와서 까닭을 가린다.
@@ -85,7 +92,7 @@ export function HistoryPage() {
     return () => {
       cancelled = true
     }
-  }, [noteId])
+  }, [noteId, attempt])
 
   const selected = pageKey ?? pages?.[0]?.key ?? null
 
@@ -158,7 +165,7 @@ export function HistoryPage() {
   }
 
   if (blocked) return <ErrorScreen kind={blocked.kind} detail={blocked.detail} />
-  if (error) return <ErrorScreen kind={error} />
+  if (error) return <ErrorScreen kind={error} onAction={error === 'server' ? retry : undefined} />
   if (full)
     return <InvitePage noteId={noteId} noteName={full.name} online={full.online} isFull={full.isFull} loggedIn />
   if (!note || !pages) return <div className="grid-bg" />
