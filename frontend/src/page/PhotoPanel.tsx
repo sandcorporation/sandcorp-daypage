@@ -155,7 +155,7 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
           + 사진 붙이기
         </button>
         <p className="tool-pop-caption">
-          {photos.length}/{PHOTO_LIMIT}장 · 서버 비용 때문에 한 페이지에 {PHOTO_LIMIT}장까지, 작게 줄여서 붙여요.
+          {photos.length}/{PHOTO_LIMIT}장 · 서버 비용 때문에 한 페이지에 {PHOTO_LIMIT}장까지, 용량을 줄여서 붙여요.
         </p>
         <p className="tool-pop-caption">
           위에 있는 사진이 앞에 보여요. 사진은 종이 위, 그림과 글씨 아래에 깔려요. 옮기기·크기 바꾸기는 선택·이동 도구로 해요.
