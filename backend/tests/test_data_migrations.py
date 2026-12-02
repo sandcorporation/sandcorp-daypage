@@ -49,9 +49,9 @@ def backfill() -> None:
     box_count.count_sealed(apps, None)
 
 
-def recount() -> str:
+def recount(*args: str) -> str:
     out = StringIO()
-    call_command("recount_text_boxes", stdout=out)
+    call_command("recount_text_boxes", *args, stdout=out)
     return out.getvalue()
 
 
@@ -156,3 +156,17 @@ def test_navy_color_goes_back_and_forth(note_id):
     assert colors() == {navy.OLD}
     operation.code(apps, None)
     assert colors() == {navy.NEW}
+
+
+@pytest.mark.django_db
+def test_recount_since_only_opens_pages_sealed_from_that_time():
+    note_id = create_note(login_as(1))
+    deploy = dt.datetime(2026, 10, 10, 14, 0, tzinfo=clock.now().tzinfo)
+    before = sealed_page(note_id, 1, boxes=1, text_box_count=9)
+    after = sealed_page(note_id, 2, boxes=2, text_box_count=9)
+    Page.objects.filter(pk=before.pk).update(sealed_at=deploy - dt.timedelta(seconds=1))
+    Page.objects.filter(pk=after.pk).update(sealed_at=deploy)
+
+    assert recount("--since", deploy.isoformat()) == "고친 장 1개\n"
+
+    assert (count_of(before), count_of(after)) == (9, 2)
