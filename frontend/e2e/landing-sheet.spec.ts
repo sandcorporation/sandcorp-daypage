@@ -18,19 +18,29 @@ for (const width of [360, 390, 768, 1280]) {
     expect(highlight.y).toBeLessThan(marked.y + marked.height)
     expect(highlight.y + highlight.height).toBeGreaterThan(marked.y)
 
-    const check = await box(page.locator('.landing-check'))
-    const circle = await box(page.locator('.landing-circle'))
-    const cx = check.x + check.width / 2
-    const cy = check.y + check.height / 2
-    expect(cx).toBeGreaterThan(circle.x)
-    expect(cx).toBeLessThan(circle.x + circle.width)
-    expect(cy).toBeGreaterThan(circle.y)
-    expect(cy).toBeLessThan(circle.y + circle.height)
+    // 동그라미는 고르지 않은 곡선이라 감싸는 상자의 귀퉁이는 원 밖이다. 체크 중심이 곡선 안인지를 svg 좌표로 본다(#429)
+    const inCircle = await page.locator('.landing-check').evaluate((check: SVGPathElement) => {
+      const { x, y, width, height } = check.getBBox()
+      const circle = check.ownerSVGElement!.querySelector<SVGPathElement>('.landing-circle')!
+      return circle.isPointInFill(new DOMPoint(x + width / 2, y + height / 2))
+    })
+    expect(inCircle).toBe(true)
 
     const rules = page.locator('.landing-rule')
-    const lines = page.locator('.landing-sheet-list text')
     const ruleGap = (await box(rules.nth(3))).y - (await box(rules.nth(2))).y
-    const [first, last] = [await box(lines.first()), await box(lines.last())]
-    expect(Math.abs((last.y - first.y) / 2 - ruleGap)).toBeLessThanOrEqual(1)
+    const middles = await page.locator('.landing-sheet-list text').evaluateAll((texts) =>
+      texts.map((t) => t.getBoundingClientRect()).map((r) => r.y + r.height / 2),
+    )
+    // 높이가 가까운 글끼리 한 줄로 묶는다
+    const lines: number[][] = []
+    for (const y of middles.sort((a, b) => a - b)) {
+      const line = lines.at(-1)
+      if (line && y - line[0] < ruleGap / 2) line.push(y)
+      else lines.push([y])
+    }
+    expect(lines.map((l) => l.length)).toEqual([1, 2, 1])
+    // 같은 줄의 글은 기준선이 같고, 모든 인접 줄은 종이 줄 간격이다
+    for (const line of lines) expect(line.at(-1)! - line[0]).toBeLessThanOrEqual(1)
+    for (let i = 1; i < lines.length; i++) expect(Math.abs(lines[i][0] - lines[i - 1][0] - ruleGap)).toBeLessThanOrEqual(1)
   })
 }
