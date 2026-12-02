@@ -33,7 +33,7 @@ test('#171 390 닫힌 노트를 지우려 하면 운영 사유가 확인 창 안
   await page.goto('/')
   const trash = page.getByRole('button', { name: '노트 삭제: e2e 닫힌 노트', exact: true })
   await trash.tap()
-  const dialog = page.getByRole('alertdialog', { name: '‘e2e 닫힌 노트’를 지울까요?' })
+  const dialog = page.getByRole('alertdialog', { name: '노트 지우기 — ‘e2e 닫힌 노트’' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: '삭제', exact: true }).tap()
   const reason = dialog.getByRole('alert')

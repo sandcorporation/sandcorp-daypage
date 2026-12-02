@@ -8,7 +8,6 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { MemberLimitPicker } from '../components/MemberLimitPicker'
 import { useToast } from '../components/Toast'
 import { ARRIVE_AT_TITLE, noteDeletedNotice, useFocusOnArrival, type ArrivalState } from '../components/useFocusOnArrival'
-import { eulReul } from '../josa'
 import { useOnline } from '../useOnline'
 import { ErrorScreen, LoadingScreen } from './ErrorScreen'
 import './home.css'
@@ -344,7 +343,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
       </main>
       {deleting && (
         <ConfirmDialog
-          title={`‘${deleting.name}’${eulReul(deleting.name)} 지울까요?`}
+          title={`노트 지우기 — ‘${deleting.name}’`}
           confirmLabel="삭제"
           busy={busy}
           onConfirm={confirmDelete}

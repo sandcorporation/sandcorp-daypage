@@ -50,7 +50,6 @@ import {
   noteLeftNotice,
   useFocusOnArrival,
 } from "../components/useFocusOnArrival";
-import { eulReul } from "../josa";
 import { ErrorScreen, MessageCard } from "../pages/ErrorScreen";
 import { BottomArea } from "./BottomArea";
 import { ConnectionPill } from "./ConnectionPill";
@@ -1350,7 +1349,7 @@ export function NotePage({ initial }: Props) {
       </BottomArea>
       {confirmDelete && (
         <ConfirmDialog
-          title={`‘${note.name}’${eulReul(note.name)} 지울까요?`}
+          title={`노트 지우기 — ‘${note.name}’`}
           confirmLabel="삭제"
           busy={deleting}
           onConfirm={deleteNote}

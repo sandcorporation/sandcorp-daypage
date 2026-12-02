@@ -218,7 +218,7 @@ describe('지우기', () => {
     addStroke(doc, stroke({ id: 'a', layer: top, author: '푸른 펭귄' }))
     setup(doc)
     await userEvent.click(screen.getByRole('button', { name: '레이어 2 지우기' }))
-    const dialog = screen.getByRole('alertdialog')
+    const dialog = screen.getByRole('alertdialog', { name: '레이어 지우기 — ‘레이어 2’' })
     expect(dialog).toHaveTextContent('획 1개')
     expect(dialog).toHaveTextContent('푸른 펭귄')
     await userEvent.click(within(dialog).getByRole('button', { name: '지우기' }))

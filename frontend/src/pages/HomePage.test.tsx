@@ -178,6 +178,8 @@ test('내가 만든 노트만 지울 수 있고, 확인하면 지운 뒤 목록�
 
   await userEvent.click(screen.getByRole('button', { name: '노트 삭제: 우리집 노트' }))
   const dialog = screen.getByRole('alertdialog')
+  // 조사가 필요 없는 제목(영문 이름에 「을(를)」이 붙지 않는다, #430-2)
+  expect(dialog).toHaveAccessibleName('노트 지우기 — ‘우리집 노트’')
   expect(dialog).toHaveTextContent('되돌릴 수 없어요')
   expect(dialog).toHaveTextContent('참여자 1명') // 2명 중 나를 뺀 사람
   await userEvent.click(screen.getByRole('button', { name: '삭제' }))

@@ -710,6 +710,7 @@ describe('성공한 쓰기 알림', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
     await userEvent.click(screen.getByRole('button', { name: '이 노트 삭제' }))
+    expect(screen.getByRole('alertdialog', { name: '노트 지우기 — ‘우리 노트’' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '삭제' }))
     expect(await screen.findByText('‘우리 노트’ 노트를 지웠어요')).toBeInTheDocument()
   })
