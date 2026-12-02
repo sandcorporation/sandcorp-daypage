@@ -438,6 +438,7 @@ def sealed_pages(request, note_id: str):
             "participantCount": p.participant_count,
             "strokeCount": p.stroke_count,
             "textBoxCount": p.text_box_count,
+            "photoCount": p.photo_count,
             # 그날 쓰던 종이(종이 설정 전에 봉인한 장은 기본 줄 노트)
             "paper": paper.normalize(p.paper),
         }

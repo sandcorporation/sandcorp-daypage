@@ -34,7 +34,7 @@ const NOTE = {
     { id: 11, userId: 3, nickname: '노란 감자', color: '#f2c230', joinedAt: '2026-10-10T01:00:00Z', lastVisitedAt: '2026-10-20T01:00:00Z' },
     { id: 12, userId: 4, nickname: '푸른 고래', color: '#2a47b0', joinedAt: '2026-10-11T01:00:00Z', lastVisitedAt: '2026-10-20T02:00:00Z' },
   ],
-  pages: [{ key: '2026-10-19', date: '2026-10-19', seq: 1, participantCount: 2, strokeCount: 40, textBoxCount: 3, paper: null }],
+  pages: [{ key: '2026-10-19', date: '2026-10-19', seq: 1, participantCount: 2, strokeCount: 40, textBoxCount: 3, photoCount: 2, paper: null }],
 }
 
 afterEach(() => {
@@ -55,7 +55,7 @@ test('노트 목록에서 노트를 열면 참여자·페이지와 읽기 전용
   expect(screen.getByText('푸른 고래')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '열린 페이지 보기' })).toHaveAttribute('href', '/staff/notes/n1/2026-10-20')
   expect(screen.getByRole('link', { name: /10\/19/ })).toHaveAttribute('href', '/staff/notes/n1/2026-10-19')
-  expect(screen.getByRole('link', { name: /10\/19/ }).closest('li')).toHaveTextContent('쓴 사람 2명 · 획 40개')
+  expect(screen.getByRole('link', { name: /10\/19/ }).closest('li')).toHaveTextContent('쓴 사람 2명 · 획 40개 · 글 상자 3개 · 사진 2장')
 })
 
 test('노트를 닫으려면 사유를 적고, 닫힌 노트는 다시 열 수 있다', async () => {

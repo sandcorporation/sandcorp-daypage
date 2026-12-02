@@ -59,6 +59,7 @@ def test_sealed_pages_newest_first_without_empty_ones(history):
             "participantCount": 1,
             "strokeCount": 1,
             "textBoxCount": 2,
+            "photoCount": 0,
             "paper": DEFAULT_PAPER,
         },
         {
@@ -70,6 +71,7 @@ def test_sealed_pages_newest_first_without_empty_ones(history):
             "participantCount": 2,
             "strokeCount": 3,
             "textBoxCount": 0,
+            "photoCount": 0,
             "paper": DEFAULT_PAPER,
         },
     ]

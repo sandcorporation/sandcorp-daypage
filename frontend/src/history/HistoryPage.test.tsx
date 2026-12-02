@@ -109,12 +109,13 @@ test('글 상자를 센 장은 「획 n개 · 글 상자 m개」, 세기 전에 
   const pass = vi.mocked(fetch).getMockImplementation()!
   vi.mocked(fetch).mockImplementation(async (url) =>
     String(url) === '/api/notes/n1/pages'
-      ? json([{ ...sealed[0], strokeCount: 0, textBoxCount: 2 }, { ...sealed[1], strokeCount: 7, textBoxCount: null }])
+      ? json([{ ...sealed[0], strokeCount: 0, textBoxCount: 2, photoCount: 0 }, { ...sealed[1], strokeCount: 7, textBoxCount: null, photoCount: 3 }])
       : pass(url),
   )
   open()
   expect(await screen.findByText(/획 0개 · 글 상자 2개$/)).toBeInTheDocument()
-  expect(screen.getByText(/획 7개$/)).toBeInTheDocument()
+  // #434 사진은 있을 때만 장수를 붙인다
+  expect(screen.getByText(/획 7개 · 사진 3장$/)).toBeInTheDocument()
 })
 
 test('하루를 다 채우지 않은 장은 큰 제목 밑에 기간을, 정시가 아닌 때 보관된 장은 까닭까지 보인다(#415-4)', async () => {

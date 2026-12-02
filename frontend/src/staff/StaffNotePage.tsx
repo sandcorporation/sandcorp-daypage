@@ -21,7 +21,7 @@ type StaffNote = {
   openPageOpenedAt: string
   closed: { at: string; reason: string } | null
   members: { id: number; userId: number; nickname: string; color: string }[]
-  pages: { key: string; date: string; seq: number; openedAt: string; closedAt: string; participantCount: number; strokeCount: number; textBoxCount: number | null; paper: unknown }[]
+  pages: { key: string; date: string; seq: number; openedAt: string; closedAt: string; participantCount: number; strokeCount: number; textBoxCount: number | null; photoCount?: number; paper: unknown }[]
 }
 
 /**
@@ -68,7 +68,7 @@ export function StaffNotePage() {
     ...note.pages.map((p) => ({
       key: p.key,
       label: dayName(p.date, p.seq),
-      meta: `쓴 사람 ${p.participantCount}명 · ${pageCounts(p.strokeCount, p.textBoxCount)}`,
+      meta: `쓴 사람 ${p.participantCount}명 · ${pageCounts(p.strokeCount, p.textBoxCount, p.photoCount)}`,
       paper: p.paper,
       span: { openedAt: p.openedAt, closedAt: p.closedAt },
     })),

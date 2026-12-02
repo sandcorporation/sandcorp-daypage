@@ -30,6 +30,7 @@ type SealedPage = {
   participantCount: number
   strokeCount: number
   textBoxCount?: number | null
+  photoCount?: number
   paper?: unknown
 }
 
@@ -235,7 +236,7 @@ export function HistoryPage() {
                       </span>
                       <span className="history-meta">
                         {formatHourRange(p.openedAt, p.closedAt) && `${formatHourRange(p.openedAt, p.closedAt)} · `}
-                        쓴 사람 {p.participantCount}명 · {pageCounts(p.strokeCount, p.textBoxCount)}
+                        쓴 사람 {p.participantCount}명 · {pageCounts(p.strokeCount, p.textBoxCount, p.photoCount)}
                       </span>
                     </span>
                   </button>

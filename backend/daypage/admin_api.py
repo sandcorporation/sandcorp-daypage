@@ -270,6 +270,7 @@ def note_detail(request, note_id: str):
                 "participantCount": p.participant_count,
                 "strokeCount": p.stroke_count,
                 "textBoxCount": p.text_box_count,
+                "photoCount": p.photo_count,
                 "paper": p.paper,
             }
             for p, opened, closed in pages.recorded_pages(note)

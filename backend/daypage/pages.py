@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from django.conf import settings
 from django.db import models, transaction
+from django.db.models import Count
 from pycrdt import Doc, Map, XmlFragment, merge_updates
 
 from . import boundary, clock
@@ -122,7 +123,9 @@ def recorded_pages(note: Note) -> list[tuple[Page, dt.datetime, dt.datetime]]:
     """
     result = []
     previous_closed = None
-    for page in Page.objects.filter(note=note, sealed_at__isnull=False).defer("state").order_by("date", "seq"):
+    # 사진은 봉인할 때 장 문서에 남은 것만 행이 남으니 행 수가 그 장의 사진 장수다(photo_count)
+    sealed = Page.objects.filter(note=note, sealed_at__isnull=False).defer("state").annotate(photo_count=Count("photos"))
+    for page in sealed.order_by("date", "seq"):
         opened = page.opened_at if previous_closed is None else max(page.opened_at, previous_closed)
         previous_closed = _closed_at(page)
         if not page.is_empty:
