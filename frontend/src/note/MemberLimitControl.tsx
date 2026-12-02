@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useDismiss } from '../components/useDismiss'
 import { MemberLimitPicker } from '../components/MemberLimitPicker'
 import { MemberList } from './MemberList'
@@ -32,6 +32,7 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
   const [picked, setPicked] = useState<number | null | undefined>(undefined)
   const ref = useRef<HTMLDivElement>(null)
   const badgeRef = useRef<HTMLButtonElement>(null)
+  const facesTitleId = useId()
   const savingRef = useRef(false)
   // 저장 요청을 기다리는 동안 단추가 진행 중임을 보인다
   const [saving, setSaving] = useState(false)
@@ -77,8 +78,8 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
         {open && (
           <div className="member-popover" role="dialog" aria-label="참여자">
             {people && people.length > 0 && (
-              <section className="member-faces" aria-label={`지금 접속 ${people.length}명`}>
-                <h2 className="member-faces-title">지금 접속 {people.length}명</h2>
+              <section className="member-faces" aria-labelledby={facesTitleId}>
+                <h2 id={facesTitleId} className="member-faces-title">지금 접속 {people.length}명</h2>
                 <PeopleList people={people} />
               </section>
             )}
