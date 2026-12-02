@@ -127,50 +127,32 @@
   display: inline-block;
 }
 .landing-sheet-body {
-  /* #420-11 440×340 무대를 몸통 폭에 맞춰 통째로 줄인다. 글·동그라미·형광펜·이름표가 같은 비율로 움직여 어긋나지 않는다 */
-  container-type: inline-size;
-  position: relative;
-  aspect-ratio: 440 / 340;
-  overflow: hidden;
-  background-image: linear-gradient(#eef0f4 1px, transparent 1px);
-  background-size: 100% calc(100cqw / 440 * 30);
-}
-.landing-sheet-body > * {
-  --u: min(1px, calc(100cqw / 440));
-}
-.landing-sheet-body svg {
-  position: absolute;
-  left: 0;
-  top: 0;
+  display: block;
   width: 100%;
-  height: 100%;
+  height: auto;
+}
+.landing-rule {
+  stroke: #eef0f4;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.landing-sheet-body text {
+  dominant-baseline: central;
+}
+.landing-ink {
+  fill: var(--ink-soft);
 }
 .landing-sheet-title {
-  position: absolute;
-  left: calc(var(--u) * 14);
-  top: calc(var(--u) * 22);
-  margin: 0;
-  font-size: calc(var(--u) * 34);
+  fill: var(--ink);
+  font-size: 34px;
 }
 .landing-sheet-list {
-  position: absolute;
-  left: calc(var(--u) * 22);
-  top: calc(var(--u) * 76);
-  margin: 0;
-  font-size: calc(var(--u) * 26);
-  line-height: calc(var(--u) * 30);
-  color: var(--ink-soft);
+  font-size: 26px;
 }
-.landing-cursor {
-  position: absolute;
-  left: calc(var(--u) * var(--x));
-  top: calc(var(--u) * var(--y));
-  font-size: calc(var(--u) * 12);
+.landing-cursor text {
+  fill: var(--white);
+  font-size: 12px;
   font-weight: 600;
-  color: var(--white);
-  padding: calc(var(--u) * 3) calc(var(--u) * 8);
-  border-radius: 6px;
-  white-space: nowrap;
 }
 .landing-sticker {
   word-break: keep-all;

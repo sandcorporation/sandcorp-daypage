@@ -1,5 +1,5 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { logout, useMe, type MyNote, type Suspension } from '../auth/me'
@@ -91,26 +91,7 @@ function Landing() {
                 3명 함께 쓰는 중
               </span>
             </div>
-            <div className="landing-sheet-body">
-              <p className="hand landing-sheet-title">오늘 할 일</p>
-              <p className="hand landing-sheet-list">
-                - 회의록 정리
-                <br />- 장 보기 (우유, 계란)
-                <br />- 6시 운동!!
-              </p>
-              <svg viewBox="0 0 440 340" fill="none">
-                <path d="M98 130c30 -6 62 -4 94 2" stroke="var(--yellow)" strokeWidth="16" strokeLinecap="round" opacity="0.55" />
-                <path d="M260 60c40-30 110-20 120 30s-50 80-90 60-60-60-30-90z" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
-                <path d="M300 95l14 14 26-30" stroke="var(--accent)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-                <path d="M60 250c20-30 40 20 60-5s40-25 60 5 40 15 60-10" stroke="var(--orange)" strokeWidth="3" strokeLinecap="round" />
-              </svg>
-              <span className="landing-cursor" style={{ '--x': 330, '--y': 196, background: 'var(--orange)' } as CSSProperties}>
-                용감한 고구마
-              </span>
-              <span className="landing-cursor" style={{ '--x': 150, '--y': 280, background: 'var(--accent)' } as CSSProperties}>
-                졸린 수달
-              </span>
-            </div>
+            <LandingSheetArt />
           </div>
           <div className="hand landing-sticker">자정에 새 페이지!</div>
         </section>
@@ -138,6 +119,57 @@ function Landing() {
         </a>
       </footer>
     </div>
+  )
+}
+
+/**
+ * #423 랜딩 견본 종이: 줄·제목·목록·형광펜·동그라미·이름표를 모두 440×340 한 좌표계에 그린다. 폭이 바뀌어도 통째로 늘고 준다.
+ * 글 폭은 textLength 로 못 박아 어느 글꼴이 잡혀도 형광펜이 「(우유, 계란)」 위에 놓인다.
+ */
+function LandingSheetArt() {
+  return (
+    <svg className="landing-sheet-body" viewBox="0 0 440 340" fill="none">
+      {Array.from({ length: 11 }, (_, i) => (
+        <line key={i} className="landing-rule" x1="0" x2="440" y1={(i + 1) * 30} y2={(i + 1) * 30} />
+      ))}
+      <g className="hand landing-ink">
+        <text className="landing-sheet-title" x="14" y="42" textLength="90">
+          오늘 할 일
+        </text>
+        <g className="landing-sheet-list">
+          <text x="22" y="91" textLength="93">
+            - 회의록 정리
+          </text>
+          <text x="22" y="121" textLength="66">
+            - 장 보기
+          </text>
+          <text className="landing-marked" x="95" y="121" textLength="94">
+            (우유, 계란)
+          </text>
+          <text x="22" y="151" textLength="82">
+            - 6시 운동!!
+          </text>
+        </g>
+      </g>
+      <path className="landing-highlight" d="M98 130c30 -6 62 -4 94 2" stroke="var(--yellow)" strokeWidth="16" strokeLinecap="round" opacity="0.55" />
+      <path className="landing-circle" d="M260 60c40-30 110-20 120 30s-50 80-90 60-60-60-30-90z" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" />
+      <path className="landing-check" d="M300 95l14 14 26-30" stroke="var(--accent)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M60 250c20-30 40 20 60-5s40-25 60 5 40 15 60-10" stroke="var(--orange)" strokeWidth="3" strokeLinecap="round" />
+      <LandingCursor x={330} y={196} width={75} color="var(--orange)" name="용감한 고구마" />
+      <LandingCursor x={150} y={280} width={51} color="var(--accent)" name="졸린 수달" />
+    </svg>
+  )
+}
+
+/** 이름표: `width` 는 글 폭이고 좌우로 8씩 여백을 둔다 */
+function LandingCursor({ x, y, width, color, name }: { x: number; y: number; width: number; color: string; name: string }) {
+  return (
+    <g className="landing-cursor">
+      <rect x={x} y={y} width={width + 16} height="23" rx="6" fill={color} />
+      <text x={x + 8} y={y + 12} textLength={width}>
+        {name}
+      </text>
+    </g>
   )
 }
 

@@ -24,7 +24,7 @@ for (const width of [360, 390]) {
     const body = page.locator('.landing-sheet-body')
     await body.scrollIntoViewIfNeeded()
     // 폭에 맞춘 비율: 몸통 높이 = 폭 × 340/440(종이가 살짝 기울어 있어 레이아웃 크기로 잰다), 이름표도 몸통 안에 있다
-    const size = await body.evaluate((el) => ({ w: (el as HTMLElement).offsetWidth, h: (el as HTMLElement).offsetHeight }))
+    const size = await body.evaluate((el) => ({ w: parseFloat(getComputedStyle(el).width), h: parseFloat(getComputedStyle(el).height) }))
     expect(Math.abs(size.h - (size.w * 340) / 440)).toBeLessThan(1.5)
     const b = (await body.boundingBox())!
     for (const cursor of await page.locator('.landing-cursor').all()) {
