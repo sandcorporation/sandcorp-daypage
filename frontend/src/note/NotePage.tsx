@@ -22,8 +22,8 @@ import { usePhotoPicker } from "../page/usePhotoPicker";
 import { createTextBoxAt, removeLeftoverEmptyBoxes } from "../page/textbox";
 import { primeKeyboard, releaseKeyboard } from "../page/keyboardProxy";
 import type { Point } from "../page/geometry";
-import { isPageBlank, updateTextBox } from "../page/doc";
-import { fontOf } from "../page/fonts";
+import { isPageBlank, readTextBoxes, updateTextBox } from "../page/doc";
+import { fontOf, newBoxFontSize } from "../page/fonts";
 import { LayerPanel } from "../page/LayerPanel";
 import { useLayerList } from "../page/useLayers";
 import { loadHiddenLayers, saveHiddenLayers } from "./hiddenLayers";
@@ -743,13 +743,17 @@ export function NotePage({ initial }: Props) {
     (id: string) => {
       setFont(id);
       // 편집 중인 상자가 있으면 그 상자에도 바로 적용한다(내 작업이라 되돌릴 수 있음).
-      if (editingBoxId)
+      if (editingBoxId) {
+        // 폰에서 만든 큰 상자는 글꼴을 바꿔도 크게 남는다(#434)
+        const box = readTextBoxes(doc).find((b) => b.id === editingBoxId);
+        const large = !!box && box.fontSize > fontOf(box.font).size;
         updateTextBox(
           doc,
           editingBoxId,
-          { font: id, fontSize: fontOf(id).size },
+          { font: id, fontSize: newBoxFontSize(id, large) },
           origin,
         );
+      }
     },
     [doc, editingBoxId, origin],
   );
@@ -759,12 +763,12 @@ export function NotePage({ initial }: Props) {
       const id = createTextBoxAt(
         doc,
         p,
-        { color: ink, author: note.me.nickname, font },
+        { color: ink, author: note.me.nickname, font, large: phone },
         origin,
       );
       setFocusId(id);
     },
-    [doc, ink, note.me.nickname, origin, font],
+    [doc, ink, note.me.nickname, origin, font, phone],
   );
 
   // 폭 손잡이의 넓힌 영역을 손가락·펜으로 톡 누른 자리: 지면을 톡 누른 것처럼 새 상자를 만든다(#383)

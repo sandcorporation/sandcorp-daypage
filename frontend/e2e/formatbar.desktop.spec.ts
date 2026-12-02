@@ -226,7 +226,7 @@ test.describe('#306 폰 터치 390', () => {
     })
     expect(clear).toBe(true)
 
-    // 'llo'만 골라 +로 30px → 상자 안에 28·30px이 섞인다
+    // 'llo'만 골라 +로 34px → 상자 안에 32(폰 기본, #434)·34px이 섞인다
     for (let i = 0; i < 3; i++) await page.keyboard.press('Shift+ArrowLeft')
     await grip.tap()
     const bar = page.getByRole('toolbar', { name: '글자 서식' })
@@ -240,7 +240,7 @@ test.describe('#306 폰 터치 390', () => {
     await expect(bar.getByText('섞임')).toBeVisible()
     await plus.tap()
     const sizes = () => page.locator('.textbox-editor p span').evaluateAll((els) => els.map((e) => `${e.textContent}:${(e as HTMLElement).style.fontSize}`))
-    await expect.poll(sizes).toEqual(['he:30px', 'llo:32px'])
+    await expect.poll(sizes).toEqual(['he:34px', 'llo:36px'])
     await page.screenshot({ path: 'test-results/shots-306/390-corner-mixed.png' })
   })
 })

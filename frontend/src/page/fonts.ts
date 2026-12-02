@@ -22,3 +22,9 @@ export const DEFAULT_FONT = FONTS[0]
 export function fontOf(id: string | undefined | null): FontDef {
   return FONTS.find((f) => f.id === id) ?? DEFAULT_FONT
 }
+
+/** 새 글 상자의 기본 크기. 폰은 사진 옆에서도 읽히게 한 단계(「크게」와 같은 비율) 키운다(#434) */
+export function newBoxFontSize(id: string | undefined | null, large: boolean): number {
+  const { size } = fontOf(id)
+  return large ? Math.round(size * 1.15) : size
+}

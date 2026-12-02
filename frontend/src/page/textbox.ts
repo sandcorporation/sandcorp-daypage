@@ -1,7 +1,7 @@
 import * as Y from 'yjs'
 import { addTextBox, deleteTextBox, newId, readTextBoxes, round, textBoxText } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH, rowTop, snapToLine, type Point } from './geometry'
-import { fontOf } from './fonts'
+import { fontOf, newBoxFontSize } from './fonts'
 
 export const DEFAULT_BOX_WIDTH = 360
 export const MIN_BOX_WIDTH = 120
@@ -14,7 +14,7 @@ export function clampBoxWidth(width: number, x: number): number {
 export function createTextBoxAt(
   doc: Y.Doc,
   p: Point,
-  opts: { color: string; author: string; font?: string },
+  opts: { color: string; author: string; font?: string; large?: boolean },
   origin?: unknown,
 ): string {
   const id = newId()
@@ -27,7 +27,7 @@ export function createTextBoxAt(
       y: rowTop(p.y),
       width: clampBoxWidth(DEFAULT_BOX_WIDTH, x),
       color: opts.color,
-      fontSize: fontOf(opts.font).size,
+      fontSize: newBoxFontSize(opts.font, opts.large ?? false),
       font: fontOf(opts.font).id,
       author: opts.author,
     },

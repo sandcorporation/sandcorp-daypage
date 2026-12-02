@@ -22,6 +22,9 @@ test('고른 글꼴로 상자를 만들면 그 글꼴의 기본 크기를 쓴다
   const box = readTextBoxes(doc).find((b) => b.id === id)!
   expect(box.font).toBe('myeongjo')
   expect(box.fontSize).toBe(fontOf('myeongjo').size)
+  // #434 폰의 새 상자는 한 단계 크다
+  const big = createTextBoxAt(doc, { x: 100, y: 200 }, { color: '#000', author: '나', font: 'pen', large: true })
+  expect(readTextBoxes(doc).find((b) => b.id === big)!.fontSize).toBe(32)
   expect(textStyle(box, {}).family).toContain('Nanum Myeongjo')
 })
 
