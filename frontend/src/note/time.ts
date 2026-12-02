@@ -77,6 +77,17 @@ export function formatHourRange(openedAt: string, closedAt: string): string | nu
   return `${formatClock(openedAt)}–${endDate}${formatClock(closedAt)}`
 }
 
+/**
+ * 기록 큰 제목 밑에 보이는 기간(`22:00–12월 2일 21:48`)과, 정시가 아닌 때 보관된 장의 까닭.
+ * 새 페이지 시각은 정시라서, 분이 0이 아닌 끝은 시각을 바꾼 순간 바로 보관된 장이다. 꼬박 하루 장은 null.
+ */
+export function formatPagePeriod(openedAt: string, closedAt: string): { range: string; reason: string | null } | null {
+  const range = formatHourRange(openedAt, closedAt)
+  if (!range) return null
+  const early = !formatClock(closedAt).endsWith(':00')
+  return { range, reason: early ? '새 페이지 시각을 바꾸는 순간 보관됐어요' : null }
+}
+
 /** 페이지 키를 `10월 21일 (수) 2번째` 형식으로 */
 export function formatPageKey(key: string): string {
   const { date, seq } = parsePageKey(key)

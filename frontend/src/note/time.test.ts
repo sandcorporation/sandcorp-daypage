@@ -6,6 +6,7 @@ import {
   formatUpcoming,
   millisUntil,
   formatHourRange,
+  formatPagePeriod,
   formatPageKey,
   parsePageKey,
   sealsImmediately,
@@ -57,6 +58,21 @@ describe('페이지 키와 기간 표시', () => {
   test('바로 보관한 장은 보관한 시각(분 단위)까지, 그 다음 장은 그때부터 보인다', () => {
     expect(formatHourRange('2026-10-21T00:00:00+09:00', '2026-10-21T14:07:41.123456+09:00')).toBe('00:00–14:07')
     expect(formatHourRange('2026-10-21T14:07:41.123456+09:00', '2026-10-22T08:00:00+09:00')).toBe('14:07–10월 22일 08:00')
+  })
+})
+
+describe('기록 제목 밑 기간(#415-4)', () => {
+  test('꼬박 하루 장은 기간이 없다', () => {
+    expect(formatPagePeriod('2026-10-21T00:00:00+09:00', '2026-10-22T00:00:00+09:00')).toBeNull()
+  })
+  test('정시에 끝난 장은 기간만, 끝 날짜가 다르면 날짜까지 보인다', () => {
+    expect(formatPagePeriod('2026-10-21T04:00:00+09:00', '2026-10-22T11:00:00+09:00')).toEqual({ range: '04:00–10월 22일 11:00', reason: null })
+  })
+  test('정시가 아닌 때 끝난 장은 바꾼 순간 보관됐다는 까닭이 붙는다', () => {
+    expect(formatPagePeriod('2026-10-21T00:00:00+09:00', '2026-10-21T14:07:41+09:00')).toEqual({
+      range: '00:00–14:07',
+      reason: '새 페이지 시각을 바꾸는 순간 보관됐어요',
+    })
   })
 })
 

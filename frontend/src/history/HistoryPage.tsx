@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import * as Y from 'yjs'
 import { api, ApiError } from '../api/client'
 import { useToast } from '../components/Toast'
-import { formatHourRange, formatPageKey, formatShortDate, seqSuffix } from '../note/time'
+import { formatHourRange, formatPageKey, formatPagePeriod, formatShortDate, seqSuffix } from '../note/time'
 import { ZoomControl, type Zoom } from '../note/ZoomControl'
 import type { NoteDetail } from '../note/types'
 import { isPageEmpty } from '../page/doc'
@@ -241,6 +241,7 @@ export function HistoryPage() {
               noteName={note.name}
               pageKey={selected}
               paper={normalizePaper(pages?.find((p) => p.key === selected)?.paper)}
+              span={pages?.find((p) => p.key === selected)}
             />
           )}
         </main>
@@ -259,6 +260,7 @@ export function SealedPageView({
   src,
   photos,
   label,
+  span,
 }: {
   noteId: string
   noteName: string
@@ -270,6 +272,8 @@ export function SealedPageView({
   photos?: string
   /** 제목(없으면 날짜) */
   label?: string
+  /** 열려 있던 때. 하루를 다 채우지 않았으면 제목 밑에 기간을 보인다. */
+  span?: { openedAt: string; closedAt: string }
 }) {
   const doc = useMemo(() => new Y.Doc(), [])
   const [loaded, setLoaded] = useState<'loading' | 'ok' | 'missing'>('loading')
@@ -284,6 +288,7 @@ export function SealedPageView({
   const [saving, setSaving] = useState(false)
   const { toast, show } = useToast()
   const photoSrc = photos ?? photoBase(noteId)
+  const period = span ? formatPagePeriod(span.openedAt, span.closedAt) : null
 
   useEffect(() => {
     api<ArrayBuffer>(src ?? `/api/notes/${noteId}/pages/${pageKey}`)
@@ -310,7 +315,15 @@ export function SealedPageView({
   return (
     <section className="history-view" aria-label={`${formatPageKey(pageKey)} 페이지`}>
       <div className="history-view-head">
-        <h2>{label ?? formatPageKey(pageKey)}</h2>
+        <div className="history-view-title">
+          <h2>{label ?? formatPageKey(pageKey)}</h2>
+          {period && (
+            <p className="history-period">
+              {period.range}
+              {period.reason && <span> · {period.reason}</span>}
+            </p>
+          )}
+        </div>
         <div className="history-view-actions">
           <span className="readonly-badge">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">

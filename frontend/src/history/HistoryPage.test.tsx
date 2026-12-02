@@ -105,6 +105,15 @@ test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 
   expect(screen.queryByText(/참여 \d+명/)).toBeNull()
 })
 
+test('하루를 다 채우지 않은 장은 큰 제목 밑에 기간을, 정시가 아닌 때 보관된 장은 까닭까지 보인다(#415-4)', async () => {
+  const pass = vi.mocked(fetch).getMockImplementation()!
+  const partial = { ...sealed[0], openedAt: '2026-10-22T00:00:00+09:00', closedAt: '2026-10-22T14:07:30+09:00' }
+  vi.mocked(fetch).mockImplementation(async (url) => (String(url) === '/api/notes/n1/pages' ? json([partial, sealed[1]]) : pass(url)))
+  open()
+  expect(await screen.findByText('00:00–14:07')).toBeInTheDocument()
+  expect(screen.getByText(/새 페이지 시각을 바꾸는 순간 보관됐어요/)).toBeInTheDocument()
+})
+
 test('‘이미지로 저장’ 뒤에도 초점이 그 단추에 남는다', async () => {
   open()
   const button = await screen.findByRole('button', { name: '이미지로 저장' })
