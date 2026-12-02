@@ -2,7 +2,7 @@
 import * as Y from 'yjs'
 import { createPageDoc, textBoxContent } from './doc'
 import { createTextBoxAt } from './textbox'
-import { exportFileName, paragraphsOf, wrapLine } from './exportPng'
+import { exportFileName, pageFileTail, paragraphsOf, wrapLine } from './exportPng'
 
 const measure = (s: string) => s.length * 10
 
@@ -39,4 +39,13 @@ test('글 상자 내용을 문단과 서식 조각으로 읽는다', () => {
 
 test('저장 파일 이름에는 노트 이름과 날짜가 들어간다', () => {
   expect(exportFileName('우리집/공용 노트', '2026-10-14')).toBe('daypage-우리집_공용 노트-2026-10-14.png')
+})
+
+test('하루를 다 채우지 않은 장은 저장 파일 이름에 기간이 들어간다', () => {
+  // KST 10월 14일 00:00 – 11:00
+  const part = { openedAt: '2026-10-13T15:00:00Z', closedAt: '2026-10-14T02:00:00Z' }
+  expect(exportFileName('우리집', pageFileTail('2026-10-14', part))).toBe('daypage-우리집-2026-10-14 00.00–11.00.png')
+  const full = { openedAt: '2026-10-13T15:00:00Z', closedAt: '2026-10-14T15:00:00Z' }
+  expect(pageFileTail('2026-10-14', full)).toBe('2026-10-14')
+  expect(pageFileTail('2026-10-14')).toBe('2026-10-14')
 })

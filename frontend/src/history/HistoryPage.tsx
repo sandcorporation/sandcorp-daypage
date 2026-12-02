@@ -9,7 +9,7 @@ import { ZoomControl, type Zoom } from '../note/ZoomControl'
 import type { NoteDetail } from '../note/types'
 import { isPageEmpty } from '../page/doc'
 import { bookFileName, bookOrder, comparePages, isBookCancelled, renderNoteBook, type BookSource } from '../page/exportPdf'
-import { downloadBlob, exportFileName, renderPagePng } from '../page/exportPng'
+import { downloadBlob, exportFileName, pageFileTail, renderPagePng } from '../page/exportPng'
 import { normalizePaper, type Paper } from '../page/paper'
 import { PageView } from '../page/PageView'
 import { TextLayer } from '../page/TextLayer'
@@ -274,7 +274,7 @@ export function SealedPageView({
   photos?: string
   /** 제목(없으면 날짜) */
   label?: string
-  /** 열려 있던 때. 하루를 다 채우지 않았으면 제목 밑에 기간을 보인다. */
+  /** 열려 있던 때. 하루를 다 채우지 않았으면 제목 밑과 저장 파일 이름에 기간을 보인다. */
   span?: { openedAt: string; closedAt: string }
 }) {
   const doc = useMemo(() => new Y.Doc(), [])
@@ -305,7 +305,7 @@ export function SealedPageView({
     if (saving) return
     setSaving(true)
     try {
-      downloadBlob(await renderPagePng(doc, 1, paper, photoSrc), exportFileName(noteName, pageKey))
+      downloadBlob(await renderPagePng(doc, 1, paper, photoSrc), exportFileName(noteName, pageFileTail(pageKey, span)))
       show('이미지를 내려받았어요')
     } catch {
       show('이미지를 만들지 못했어요')

@@ -1,4 +1,5 @@
 import * as Y from 'yjs'
+import { formatHourRange } from '../note/time'
 import { readStrokes, readTextBoxes, textBoxContent, type TextBox } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { layerOf, layerPlan, readLayers } from './layers'
@@ -180,6 +181,15 @@ export async function renderPagePng(doc: Y.Doc, pixelScale = 1, paper?: Paper, p
 export function exportFileName(noteName: string, tail: string, ext = 'png'): string {
   const safe = noteName.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'note'
   return `daypage-${safe}-${tail}.${ext}`
+}
+
+/**
+ * 장 하나의 파일 이름 꼬리. 하루를 다 채우지 않은 장은 날짜(키) 뒤에 기간을 붙인다(`2026-10-21 00.00–11.00`).
+ * `:`는 파일 이름에 못 써서 `.`로 쓴다.
+ */
+export function pageFileTail(pageKey: string, span?: { openedAt: string; closedAt: string }): string {
+  const range = span ? formatHourRange(span.openedAt, span.closedAt) : null
+  return range ? `${pageKey} ${range.replaceAll(':', '.')}` : pageKey
 }
 
 export function downloadBlob(blob: Blob, fileName: string): void {
