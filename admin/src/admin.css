@@ -106,16 +106,39 @@ body {
 .top > a {
   margin-left: auto;
 }
+.tabs-wrap {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
 .tabs {
   display: flex;
   gap: 4px;
   overflow-x: auto;
-  /* 가려진 쪽 끝에만 그늘이 비친다(밀어 볼 곳이 있다는 표시) */
-  background:
-    linear-gradient(to right, var(--white) 30%, transparent) 0 0 / 24px 100% no-repeat local,
-    linear-gradient(to left, var(--white) 30%, transparent) 100% 0 / 24px 100% no-repeat local,
-    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 38%), transparent) 0 0 / 14px 100% no-repeat scroll,
-    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 38%), transparent) 100% 0 / 14px 100% no-repeat scroll;
+}
+/* 탭이 막대 밖으로 넘치면 넘친 쪽 끝에 화살표가 선다(App 의 Tabs 가 data-more 를 단다) */
+.tabs-wrap[data-more~='start']::before,
+.tabs-wrap[data-more~='end']::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.tabs-wrap[data-more~='start']::before {
+  content: '‹';
+  left: 0;
+  background: linear-gradient(to right, var(--white) 55%, transparent);
+}
+.tabs-wrap[data-more~='end']::after {
+  content: '›';
+  right: 0;
+  background: linear-gradient(to left, var(--white) 55%, transparent);
 }
 .tab {
   display: inline-flex;

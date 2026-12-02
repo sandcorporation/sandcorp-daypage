@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api, type Me } from './api'
 import { Dashboard } from './pages/Dashboard'
 import { Notes, Users } from './pages/Lists'
@@ -24,6 +24,45 @@ function routeFromHash(): Route {
   const [id, ...rest] = window.location.hash.slice(1).split('/')
   const tab = (TABS.find((t) => t.id === id)?.id ?? 'dashboard') as TabId
   return { tab, sub: rest.length ? decodeURIComponent(rest.join('/')) : null }
+}
+
+/**
+ * 운영 메뉴 탭 막대. 좁은 화면에서 탭이 막대 밖으로 넘치면 넘친 쪽 끝에 화살표(‹ ›)가 서서 다음 탭이 있음을 보인다(#420-8).
+ * 그늘만으로는 반쯤 잘린 탭 글자가 「그냥 잘렸다」로 읽혔다.
+ */
+function Tabs({ tab }: { tab: TabId }) {
+  const nav = useRef<HTMLElement>(null)
+  const wrap = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = nav.current
+    const box = wrap.current
+    if (!el || !box) return
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth
+      const more = [el.scrollLeft > 1 && 'start', el.scrollLeft < max - 1 && 'end'].filter(Boolean).join(' ')
+      if (more) box.dataset.more = more
+      else delete box.dataset.more
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(el)
+    return () => {
+      el.removeEventListener('scroll', update)
+      observer?.disconnect()
+    }
+  }, [])
+  return (
+    <div className="tabs-wrap" ref={wrap}>
+      <nav aria-label="운영 메뉴" className="tabs" ref={nav}>
+        {TABS.map((t) => (
+          <a key={t.id} href={`#${t.id}`} className="tab" aria-current={tab === t.id ? 'page' : undefined}>
+            {t.label}
+          </a>
+        ))}
+      </nav>
+    </div>
+  )
 }
 
 export function App() {
@@ -82,13 +121,7 @@ export function App() {
     <div className="shell">
       <header className="top">
         <h1>Daypage 운영</h1>
-        <nav aria-label="운영 메뉴" className="tabs">
-          {TABS.map((t) => (
-            <a key={t.id} href={`#${t.id}`} className="tab" aria-current={tab === t.id ? 'page' : undefined}>
-              {t.label}
-            </a>
-          ))}
-        </nav>
+        <Tabs tab={tab} />
         <a className="muted small" href="/">
           Daypage 열기
         </a>

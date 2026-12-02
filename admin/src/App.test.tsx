@@ -112,3 +112,28 @@ test('건의함에서 상태를 바꾸면 저장하고, 거르는 상태에서 �
   expect(patch.init?.method).toBe('PATCH')
   expect(JSON.parse(patch.init?.body as string)).toEqual({ status: 'done' })
 })
+
+test('탭이 막대 밖으로 넘치면 넘친 쪽에 화살표 표시(data-more)가 선다(#420-8)', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/stats': STATS })
+  const widths = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(520)
+  const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360)
+  try {
+    const { container } = render(<App />)
+    const nav = await screen.findByRole('navigation', { name: '운영 메뉴' })
+    const wrap = container.querySelector('.tabs-wrap') as HTMLElement
+    await waitFor(() => expect(wrap.dataset.more).toBe('end'))
+    nav.scrollLeft = 80
+    nav.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(wrap.dataset.more).toBe('start end'))
+    nav.scrollLeft = 160
+    nav.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(wrap.dataset.more).toBe('start'))
+    nav.scrollLeft = 0
+    widths.mockReturnValue(360)
+    nav.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(wrap.dataset.more).toBeUndefined())
+  } finally {
+    widths.mockRestore()
+    client.mockRestore()
+  }
+})
