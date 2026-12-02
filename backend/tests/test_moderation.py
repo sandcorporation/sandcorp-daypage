@@ -190,6 +190,14 @@ def test_staff_cannot_be_suspended_and_days_are_checked():
     assert admin.post(f"/api/admin/users/{user_id(2)}/suspend", {"days": 1, "reason": ""}, content_type="application/json").status_code == 400
 
 
+def test_home_list_marks_a_closed_note():
+    owner, guest, note_id = note_with_guest()
+    other = create_note(owner, name="열린 노트")
+    assert {n["id"]: n["closed"] for n in owner.get("/api/me").json()["notes"]} == {note_id: False, other: False}
+    Note.objects.filter(pk=note_id).update(closed_at=clock.now(), closed_reason="광고 글")
+    assert {n["id"]: n["closed"] for n in guest.get("/api/me").json()["notes"]} == {note_id: True}
+
+
 def test_admin_lists_show_closed_and_suspended_state():
     owner, guest, note_id = note_with_guest()
     admin = staff()

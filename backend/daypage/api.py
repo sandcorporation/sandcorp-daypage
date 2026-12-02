@@ -118,6 +118,8 @@ def me(request):
             "isOwner": m.note.owner_id == request.user.id,
             "memberCount": m.member_count,
             "memberLimit": m.note.member_limit,
+            # 운영자가 닫은 노트: 홈 카드가 닫힘을 알린다
+            "closed": m.note.closed_at is not None,
         }
         for m in memberships
     ]

@@ -7,6 +7,8 @@ export type MyNote = {
   isOwner: boolean
   memberCount: number
   memberLimit: number | null
+  /** 운영자가 닫은 노트 */
+  closed?: boolean
 }
 
 /** 운영자 정지(until이 null이면 영구) */

@@ -270,6 +270,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
                       <span className="note-card-meta">
                         참여 {n.memberCount}
                         {n.memberLimit ? ` / ${n.memberLimit}` : ''}명{n.isOwner ? ' · 내가 만듦' : ''}
+                        {n.closed ? ' · 닫힌 노트' : ''}
                       </span>
                     </span>
                   </Link>

@@ -293,3 +293,16 @@ test('노트 화면에서 지우고 오면 알리고, 방문 기록에서는 알
   await waitFor(() => expect(screen.getByRole('heading', { name: '새 노트 만들기' })).toHaveFocus())
   expect(states.at(-1)).toEqual({ focusTitle: true })
 })
+
+test('운영자가 닫은 노트의 카드는 닫힘을 알린다', async () => {
+  mockApi(() => ({
+    authenticated: true,
+    notes: [
+      { id: 'a', name: '열린 노트', isOwner: false, memberCount: 2, memberLimit: null, closed: false },
+      { id: 'b', name: '닫힌 노트 하나', isOwner: false, memberCount: 2, memberLimit: null, closed: true },
+    ],
+  }))
+  renderHome()
+  expect(await screen.findByRole('link', { name: /닫힌 노트 하나.*닫힌 노트$/ })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /열린 노트/ })).not.toHaveTextContent('닫힌')
+})
