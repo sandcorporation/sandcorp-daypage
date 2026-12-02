@@ -36,15 +36,17 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
       나: <b>{note.me.nickname}</b>
     </span>
   )
-  // 자정을 넘겼는지는 서버 시각으로 본다. 켜 둔 화면에서도 자정이 지나면 바뀐다
-  const [now, setNow] = useState(() => Date.now() + clockOffset)
+  // 자정을 넘겼는지는 서버 시각으로 본다. 켜 둔 화면에서도 자정이 지나면 바뀐다. 상태는 보일 글이라, 글이 같으면
+  // 다시 그리지 않는다(#452-13)
+  const started = page.startedAt ?? page.openedAt
+  const sinceNow = () => formatSince(started, Date.now() + clockOffset)
+  const [since, setSince] = useState(sinceNow)
   useEffect(() => {
-    const tick = () => setNow(Date.now() + clockOffset)
+    const tick = () => setSince(formatSince(started, Date.now() + clockOffset))
     tick()
     const timer = window.setInterval(tick, 1000)
     return () => window.clearInterval(timer)
-  }, [clockOffset])
-  const since = formatSince(page.startedAt ?? page.openedAt, now)
+  }, [started, clockOffset])
   const ref = useRef<HTMLElement>(null)
   // 머리글 높이를 --note-header-h로 알린다. 툴바가 이 아래에 붙는다(휴대폰에서는 머리글이 두 줄로 높아진다).
   useLayoutEffect(() => {
