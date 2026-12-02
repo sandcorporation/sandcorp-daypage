@@ -22,15 +22,15 @@ type Props = {
 export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, settings, titleRef }: Props) {
   const shown = [{ nickname: note.me.nickname, color: note.me.color, isMe: true }, ...peers]
   const isPhone = useIsPhone()
-  // 좁은 폭에서는 얼굴을 줄이고 내 닉네임을 남은 시간 옆에 둔다
-  const isNarrow = useMediaQuery('(max-width: 1023px)') || isPhone
   // 1280~1439에서 얼굴 여섯이 자리를 넓게 잡으면 닉네임·노트 이름 길이에 따라 머리말이 두 줄로 불어난다(#192): 얼굴은 셋까지
   const isMedium = useMediaQuery('(max-width: 1439px)')
   // 360 폭에서는 얼굴 하나와 「+n」(#420-7): 둘이면 단추 줄이 한 줄에 들지 않는다. 390 은 앞의 둘(spec S38a)
   const isTiny = useMediaQuery('(max-width: 380px)')
-  // 1024~1279 은 닉네임까지 놓으면 머리말이 두 줄이 된다(#430-4): 얼굴 둘과 짧은 접속 수만 남긴다(내 닉네임은 접속 목록에 있다)
-  const isCompact = useMediaQuery('(max-width: 1279px)')
-  const faces = isTiny ? 1 : isNarrow || isCompact ? 2 : isMedium ? 3 : 6
+  // 1279 아래는 닉네임까지 놓으면 머리말이 두 줄이 된다(#430-4, #434): 얼굴 둘과 짧은 접속 수만 남긴다. 폰은 내 닉네임을
+  // 남은 시간 옆에 두고, 태블릿은 접속 목록에 두며 접속 단추 이름으로 읽힌다
+  const isCompact = useMediaQuery('(max-width: 1279px)') || isPhone
+  const isTablet = isCompact && !isPhone
+  const faces = isTiny ? 1 : isCompact ? 2 : isMedium ? 3 : 6
   const me = (
     <span className="me-label">
       나: <b>{note.me.nickname}</b>
@@ -68,7 +68,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
               {seqTail(page.seq)} ·{' '}
             </span>
             <Countdown until={page.dueAt} clockOffset={clockOffset} />
-            {isNarrow && me}
+            {isPhone && me}
           </p>
         </div>
       </div>
@@ -81,12 +81,17 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
           aria-label={`지금 접속 ${shown.length}명`}
           style={{ '--avatar-slots': faces + 1 } as CSSProperties}
           // 짧은 접속 수 글의 자리도 같이 잡아 둔다
-          data-count={!isPhone && isCompact ? 'short' : undefined}
+          data-count={isTablet ? 'short' : undefined}
         >
           {/* 태블릿도 접속 수를 글로 보여야 정원(「참여 n / m명」)과 갈린다(#430-8). 폰은 자리가 없다 */}
-          <PeopleButton people={shown} faces={faces} countLabel={isPhone ? undefined : isCompact ? '접속' : '지금 접속'} />
+          <PeopleButton
+            people={shown}
+            faces={faces}
+            countLabel={isPhone ? undefined : isCompact ? '접속' : '지금 접속'}
+            mine={isTablet ? note.me.nickname : undefined}
+          />
         </div>
-        {!isNarrow && !isCompact && me}
+        {!isCompact && me}
         {settings}
         <Link to={`/note/${note.id}/history`} className="btn" aria-label="기록" title="기록">
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">

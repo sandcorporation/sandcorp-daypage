@@ -9,10 +9,12 @@ type Props = {
   faces: number
   /** 있으면 얼굴 옆에 「<countLabel> n」을 글로 보인다(폰보다 넓은 화면, #425-12, #430-8) */
   countLabel?: string
+  /** 머리말에 내 닉네임이 안 보이는 폭(태블릿)에서 단추 이름에 싣는다(#434) */
+  mine?: string
 }
 
 /** 지금 접속 중인 사람 얼굴 묶음. 누르면 모두의 닉네임 목록이 열린다. 창은 body에 떠서 머리글 높이를 바꾸지 않는다. */
-export function PeopleButton({ people, faces, countLabel }: Props) {
+export function PeopleButton({ people, faces, countLabel, mine }: Props) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const hidden = people.length - faces
@@ -40,7 +42,7 @@ export function PeopleButton({ people, faces, countLabel }: Props) {
         ref={button}
         type="button"
         className="avatars-button"
-        aria-label={`지금 접속 ${people.length}명 — 목록 보기`}
+        aria-label={`지금 접속 ${people.length}명${mine ? `(나: ${mine})` : ''} — 목록 보기`}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}

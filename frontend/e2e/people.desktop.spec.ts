@@ -29,7 +29,7 @@ for (const size of [
     await nextFrames(page)
     const before = await headerAndPage(page)
 
-    await page.getByRole('button', { name: `지금 접속 ${others + 1}명 — 목록 보기` }).click()
+    await page.getByRole('button', { name: new RegExp(`^지금 접속 ${others + 1}명.*목록 보기$`) }).click()
     const list = page.getByRole('dialog', { name: `지금 접속 ${others + 1}명` })
     await expect(list.getByRole('listitem')).toHaveCount(others + 1)
     await expect(list.getByRole('listitem').first()).toContainText('(나)')
@@ -52,7 +52,7 @@ test('#220 768 폭: 키보드로 열고 Esc로 닫으면 단추로 돌아오고,
   const setPeers = await fakePeers(page)
   await openNote(page)
   await setPeers(4)
-  const button = page.getByRole('button', { name: '지금 접속 5명 — 목록 보기' })
+  const button = page.getByRole('button', { name: /^지금 접속 5명.*목록 보기$/ })
   const list = page.getByRole('dialog', { name: '지금 접속 5명' })
   // Space는 키보드(Tab)로 초점이 온 단추만 받는다(그 밖에는 지면 끌기, #200)
   await button.focus()
@@ -83,7 +83,7 @@ async function twoPeople(page: Page, width: number, height: number) {
   await setPeers(1)
   await nextFrames(page)
   return {
-    button: page.getByRole('button', { name: '지금 접속 2명 — 목록 보기' }),
+    button: page.getByRole('button', { name: /^지금 접속 2명.*목록 보기$/ }),
     list: page.getByRole('dialog', { name: '지금 접속 2명' }),
   }
 }

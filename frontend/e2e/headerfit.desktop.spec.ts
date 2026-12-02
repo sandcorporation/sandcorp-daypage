@@ -35,16 +35,37 @@ test.describe('#430 1024', () => {
     await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       const res = await route.fetch()
-      const body = (await res.json()) as { me: { nickname: string } }
-      await route.fulfill({ response: res, json: { ...body, name: '우리 동네 그림 모임이 함께 쓰는 아주 긴 이름의 노트', me: { ...body.me, nickname: LONG_NICKNAME } } })
+      const body = (await res.json()) as { me: { nickname: string }; page: object }
+      await route.fulfill({ response: res, json: { ...body, name: '우리 동네 그림 모임이 함께 쓰는 아주 긴 이름의 노트', page: { ...body.page, seq: 2 }, me: { ...body.me, nickname: LONG_NICKNAME } } })
     })
     await openNote(page)
     await expect(page.getByText('접속 1', { exact: true })).toBeVisible()
     const head = await page.evaluate(() => ({
       header: document.querySelector('.note-header')!.getBoundingClientRect().height,
+      sub: document.querySelector('.note-sub')!.getBoundingClientRect().height,
       overflow: document.documentElement.scrollWidth - window.innerWidth,
     }))
     expect(head.header).toBeLessThan(80)
+    // #434 둘째 장의 부제도 한 줄이고, 접속 단추 이름이 내 닉네임을 말한다
+    expect(head.sub).toBeLessThan(24)
     expect(head.overflow).toBe(0)
+    await expect(page.getByRole('button', { name: `지금 접속 1명(나: ${LONG_NICKNAME}) — 목록 보기` })).toBeVisible()
+  })
+})
+
+// #434 768 태블릿 세로: 머리말이 한 단이다(부제는 날짜와 남은 시간 두 줄까지)
+test.describe('#434 768', () => {
+  test.use({ viewport: { width: 768, height: 1024 } })
+
+  test('머리말의 단추 줄이 이름 옆에 선다', async ({ page }) => {
+    await openNote(page)
+    await expect(page.getByText('접속 1', { exact: true })).toBeVisible()
+    const head = await page.evaluate(() => ({
+      right: document.querySelector('.note-header-right')!.getBoundingClientRect().top < document.querySelector('.note-header-left')!.getBoundingClientRect().bottom,
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    }))
+    expect(head.right).toBe(true)
+    expect(head.overflow).toBe(0)
+    await expect(page.getByText('나:')).toHaveCount(0)
   })
 })

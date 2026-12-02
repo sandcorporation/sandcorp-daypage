@@ -83,7 +83,7 @@ test('360 폭 폰은 얼굴 하나와 「+N」이다: 둘이면 단추 줄이 �
 test('#246 얼굴 묶음은 +N 유무와 상관없이 목록 단추 하나이고, 얼굴의 툴팁은 닉네임(자기는 「(나)」)이다', () => {
   const group = setup(3, true)
   expect([...group.querySelectorAll('.avatar:not(.avatar-more)')].map((el) => el.getAttribute('title'))).toEqual(['말랑한 고양이(나)', '졸린 수달0'])
-  const button = within(group).getByRole('button', { name: '지금 접속 4명 — 목록 보기' })
+  const button = within(group).getByRole('button', { name: /^지금 접속 4명.*목록 보기$/ })
   expect(within(group).getAllByRole('button')).toEqual([button])
   expect(button).toHaveTextContent('+2')
   expect(button).toHaveAttribute('aria-haspopup', 'dialog')
@@ -111,7 +111,7 @@ test.each([
   { width: 1440, more: '+2' },
 ])('#220 폭 $width: 「$more」를 누르면 지금 접속 8명 전부가 목록에 나온다', async ({ width, more }) => {
   setup(7, width)
-  const button = screen.getByRole('button', { name: '지금 접속 8명 — 목록 보기' })
+  const button = screen.getByRole('button', { name: /^지금 접속 8명.*목록 보기$/ })
   expect(button).toHaveTextContent(more)
   await userEvent.click(button)
   expect(screen.getByRole('dialog', { name: '지금 접속 8명' })).toBeInTheDocument()
@@ -142,7 +142,7 @@ test('#228 목록이 열린 채 한 사람이 나가도 목록은 열려 있고 
   await act(async () => setPeers(3))
   expect(screen.getByRole('dialog', { name: '지금 접속 4명' })).toBeInTheDocument()
   expect(listed()).toEqual(everyone(3))
-  expect(screen.getByRole('button', { name: '지금 접속 4명 — 목록 보기' })).toBe(button)
+  expect(screen.getByRole('button', { name: /^지금 접속 4명.*목록 보기$/ })).toBe(button)
   expect(button).toHaveTextContent('+2')
   expect(focused).toHaveFocus()
 })
@@ -182,12 +182,13 @@ test.each([{ phone: true }, { phone: false }])('자기 닉네임은 글자로 �
 
 test.each([
   { width: 390, count: null, mine: true },
-  { width: 768, count: '접속 4', mine: true },
+  { width: 768, count: '접속 4', mine: false },
   { width: 1024, count: '접속 4', mine: false },
   { width: 1280, count: '지금 접속 4', mine: true },
 ])('폭 $width: 접속 수 글은 $count, 머리말의 내 닉네임 $mine (#430-4·8)', ({ width, count, mine }) => {
   setup(3, width)
-  const button = screen.getByRole('button', { name: '지금 접속 4명 — 목록 보기' })
+  // 머리말에 내 닉네임이 없는 태블릿 폭은 접속 단추 이름이 대신 말한다(#434)
+  const button = screen.getByRole('button', { name: mine ? '지금 접속 4명 — 목록 보기' : '지금 접속 4명(나: 말랑한 고양이) — 목록 보기' })
   expect(button.querySelector('.avatars-count')?.textContent ?? null).toBe(count)
   expect(screen.queryByText('말랑한 고양이', { selector: 'b' }) !== null).toBe(mine)
 })
