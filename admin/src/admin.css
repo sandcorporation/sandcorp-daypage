@@ -131,12 +131,14 @@ body {
   pointer-events: none;
 }
 .tabs-wrap[data-more~='start']::before {
+  /* 장식 화살표라 낭독기에는 대체 글을 비운다(대체 글 문법을 모르는 브라우저는 앞 줄) */
   content: '‹';
+  content: '‹' / '';
   left: 0;
   background: linear-gradient(to right, var(--white) 55%, transparent);
 }
 .tabs-wrap[data-more~='end']::after {
-  content: '›';
+  content: '›' / '';
   right: 0;
   background: linear-gradient(to left, var(--white) 55%, transparent);
 }
