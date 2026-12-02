@@ -138,9 +138,9 @@ jobs:
       - run: pnpm test
 
   e2e:
-    # 임시 예외(#421, 남은 줄이기는 #437): PR 검사 job 은 3분이 한도인데 이 job 은 캐시 적중 때 200~245초(러너가 느린 날 260초)다.
-    # 4분으로 걸면 느린 러너에서 번갈아 실패해 5분으로 둔다. 두 run 연속 3분 안이면 이 줄을 지운다.
-    timeout-minutes: 5
+    # 임시 예외(#421, 남은 줄이기는 #437): PR 검사 job 은 3분이 한도인데 이 job 은 캐시 적중 때 200~245초, 느린 러너에서는 300초를 넘는다
+    # (5분으로 걸었더니 304초에 끊겼다). 6분으로 둔다. 두 run 연속 3분 안이면 이 줄을 지운다.
+    timeout-minutes: 6
     # Playwright e2e 전체(#344): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
