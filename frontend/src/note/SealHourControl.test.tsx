@@ -170,3 +170,23 @@ test('참여자에게는 아무것도 보이지 않는다(카운트다운으로 
   )
   expect(container).toBeEmptyDOMElement()
 })
+
+test('Tab 으로 창 묶음을 벗어나면 닫고, 안에서 옮기면 열어 둔다(#443-31)', async () => {
+  render(
+    <>
+      <SealHourControl sealHour={0} openedAt={OPENED_AT} clockOffset={0} editable onChange={vi.fn(async () => {})} />
+      <button type="button">뒤 화면</button>
+    </>,
+  )
+  await userEvent.click(trigger())
+  await userEvent.tab()
+  await userEvent.tab({ shift: true })
+  await userEvent.tab({ shift: true })
+  expect(trigger()).toHaveFocus()
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  await userEvent.tab()
+  await userEvent.tab()
+  await userEvent.tab()
+  expect(screen.getByRole('button', { name: '뒤 화면' })).toHaveFocus()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

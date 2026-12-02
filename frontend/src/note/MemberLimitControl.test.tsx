@@ -139,3 +139,16 @@ test('참여 창을 열면 초점이 첫 칸으로 간다(주인은 정원 칸, 
   await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
   expect(screen.getByRole('button', { name: '노트에서 나가기' })).toHaveFocus()
 })
+
+test('참여자 창도 초점이 묶음 밖으로 나가면 닫는다(#443-31)', async () => {
+  render(
+    <>
+      <MemberLimitControl memberCount={2} memberLimit={4} editable onChange={vi.fn()} />
+      <button type="button">뒤 화면</button>
+    </>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  act(() => screen.getByRole('button', { name: '뒤 화면' }).focus())
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
