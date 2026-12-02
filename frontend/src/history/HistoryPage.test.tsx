@@ -303,3 +303,13 @@ test('들어오면 「지난 페이지」 제목에 초점이 오고, 장을 고
   await userEvent.click(item)
   expect(item).toHaveFocus()
 })
+
+test('첫 불러오기 실패는 제목만 보이고, 「다시 시도」가 또 실패하면 그때 아직 연결되지 않았다고 알린다(#449)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+  open()
+  const button = await screen.findByRole('button', { name: '다시 시도' })
+  expect(screen.getByRole('status')).toHaveTextContent('')
+  expect(screen.queryByText('아직 연결되지 않았어요')).not.toBeInTheDocument()
+  await userEvent.click(button)
+  expect(await screen.findByText('아직 연결되지 않았어요')).toHaveAttribute('role', 'status')
+})

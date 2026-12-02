@@ -73,6 +73,8 @@ export function HistoryPage() {
 
   useEffect(() => {
     let cancelled = false
+    // 「아직 연결되지 않았어요」는 다시 시도가 실패로 끝났을 때만 말한다. 첫 불러오기 실패는 제목만(#449)
+    const settleRetry = () => setRetried((r) => (r === 'running' ? 'done' : r))
     // 노트를 먼저 부른다. 여기서 참여하게 되고, 같이 부르면 기록 목록의 not_member가 먼저 와서 까닭을 가린다.
     api<NoteDetail>(`/api/notes/${noteId}`)
       .then(async (n) => {
@@ -92,14 +94,14 @@ export function HistoryPage() {
           // 두 요청 사이에 노트가 닫혔으면 정원이 아니라 닫힘을 알린다
           const invite = await loadFullInvite(noteId)
           if (cancelled) return
-          setRetried('done')
+          settleRetry()
           if (invite.kind === 'invite') return (setError(null), setFull(invite.preview))
           if (invite.kind === 'blocked') return setBlocked({ kind: invite.reason, detail: invite.detail })
           return setError('server')
         }
         const kind = e instanceof ApiError ? blockedKind(e.code) : null
         if (kind) return setBlocked({ kind, detail: (e as ApiError).message })
-        setRetried('done')
+        settleRetry()
         setError(e instanceof ApiError && (e.status === 404 || e.status === 403) ? 'missing' : failureKind(e))
       })
     return () => {
