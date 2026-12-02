@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from './App'
 
@@ -144,4 +144,28 @@ test('탭이 막대 밖으로 넘치면 넘친 쪽에 화살표 표시(data-more
     widths.mockRestore()
     client.mockRestore()
   }
+})
+
+// frontend/e2e/admin-fit.spec.ts 는 운영 앱을 띄우지 않고 아래 구조를 손으로 베껴 admin.css 로 잰다. 구조를 바꾸면 그 마크업도 같이 바꾼다.
+test('탭 막대의 구조는 .tabs-wrap > nav.tabs > a.tab 이다(#434-12)', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/stats': STATS })
+  const { container } = render(<App />)
+  const nav = await screen.findByRole('navigation', { name: '운영 메뉴' })
+  expect([...container.querySelectorAll('.tabs-wrap > nav.tabs > a.tab')]).toEqual(within(nav).getAllByRole('link'))
+})
+
+test.each([
+  [
+    '노트',
+    '#notes',
+    '/api/admin/notes',
+    { id: 'n', name: '우리집', ownerId: 3, closed: false, memberCount: 2, memberLimit: 4, pageCount: 3, todayBytes: 0, lastVisitedAt: null, createdAt: '2026-10-19T05:00:00Z' },
+  ],
+  ['운영 기록', '#logs', '/api/admin/logs', { id: 1, at: '2026-10-19T05:00:00Z', staffId: 1, action: 'view', noteId: 'n', noteName: '우리집', detail: '' }],
+])('%s 표의 이름 칸 구조는 .table-wrap > table.table 안의 td.wrap > a.clamp 다(#434-12)', async (_, hash, url, row) => {
+  window.location.hash = hash
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, [url]: [row] })
+  const { container } = render(<App />)
+  const link = await screen.findByRole('link', { name: '우리집' })
+  expect(container.querySelector('.table-wrap > table.table td.wrap > a.clamp')).toBe(link)
 })
