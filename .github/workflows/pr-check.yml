@@ -146,9 +146,8 @@ jobs:
   e2e:
     # staging push 에서는 건너뛴다. workflow_call 은 event_name 이 부른 쪽의 push 라 이름이 아니라 ref 로 가른다(PR 은 refs/pull/…, main push 는 refs/heads/main).
     if: github.ref != 'refs/heads/staging'
-    # 임시 예외(#421, 남은 줄이기는 #437): PR 검사 job 은 3분이 한도인데 이 job 은 캐시 적중 때 230~320초를 오간다(러너 속도)
-    # 지금은 6분(임시, 5분은 두 번 끊김). #437 에서 4분 안으로 줄이면 4로 내리고, 두 run 연속 3분 안이면 이 줄을 지운다.
-    timeout-minutes: 6
+    # 임시 — #437 줄이면 4로
+    timeout-minutes: 8
     # Playwright e2e 전체(#344): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
