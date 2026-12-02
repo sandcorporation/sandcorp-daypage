@@ -42,6 +42,7 @@ import type { ShapeFill, ShapeKind } from "../page/shapes";
 import { hasSelection, useEditTools } from "../page/useEditTools";
 import { keyTargetOf, useUndo } from "../page/useUndo";
 import { useNavigate } from "react-router";
+import { kakaoLoginHref } from "../components/Brand";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
   ARRIVE_AT_TITLE,
@@ -572,6 +573,9 @@ export function NotePage({ initial }: Props) {
     } catch (e) {
       if (e instanceof ApiError && e.status === 404)
         return setFatal("notFound");
+      // 다른 탭에서 로그아웃했다: 몇 초마다 되풀이하지 않고 로그인으로 안내한다
+      if (e instanceof ApiError && e.status === 401)
+        return setFatal("unauthorized");
       // 네트워크 오류는 화면을 굳히지 않고 다시 시도한다.
       abandonSwitchRef.current();
       retryTimer.current = window.setTimeout(() => void refreshToday(), 5000);
@@ -1026,6 +1030,14 @@ export function NotePage({ initial }: Props) {
 
   if (fatal === "closed" || fatal === "suspended" || fatal === "kicked")
     return <ErrorScreen kind={fatal} detail={blockedDetail ?? undefined} />;
+  // 다른 탭에서 로그아웃했다(실시간이 다시 붙을 때 4401, 장 교체 재조회가 401)
+  if (fatal === "unauthorized")
+    return (
+      <ErrorScreen
+        kind="unauthorized"
+        href={kakaoLoginHref(`/note/${note.id}`)}
+      />
+    );
   // 같은 사람이 다른 탭에서 노트를 나갔다
   if (fatal === "left") return <ErrorScreen kind="left" />;
   if (fatal === "crowded") return <ErrorScreen kind="crowded" />;

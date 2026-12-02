@@ -38,7 +38,14 @@ export function NoteRoute() {
         const blocked = e instanceof ApiError ? blockedKind(e.code) : null
         if (blocked) return set({ kind: 'blocked', reason: blocked, detail: (e as ApiError).message })
         if (e instanceof ApiError && e.code === 'note_full') {
-          return set({ kind: 'invite', preview: await fetchFullPreview(noteId), loggedIn: true })
+          // 두 요청 사이에 닫혔으면 정원이 아니라 닫힘을 알린다
+          try {
+            return set({ kind: 'invite', preview: await fetchFullPreview(noteId), loggedIn: true })
+          } catch (pe) {
+            const closed = pe instanceof ApiError ? blockedKind(pe.code) : null
+            if (closed) return set({ kind: 'blocked', reason: closed, detail: (pe as ApiError).message })
+            return set({ kind: 'error' })
+          }
         }
         set({ kind: 'error' })
       }

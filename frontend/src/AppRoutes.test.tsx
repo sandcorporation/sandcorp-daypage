@@ -4,13 +4,14 @@ import { AppRoutes } from './AppRoutes'
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('없는 주소는 찾을 수 없어요 화면과 첫 화면으로 링크를 보여준다', () => {
+test.each(['/no-such-page', '/note/abc/histor'])('없는 주소(%s)는 주소를 찾을 수 없어요 화면과 첫 화면으로 링크를 보여준다(노트가 지워졌다는 말은 없다)', (path) => {
   render(
-    <MemoryRouter initialEntries={['/no-such-page']}>
+    <MemoryRouter initialEntries={[path]}>
       <AppRoutes />
     </MemoryRouter>,
   )
-  expect(screen.getByRole('heading', { name: '노트를 찾을 수 없어요' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '주소를 찾을 수 없어요' })).toBeInTheDocument()
+  expect(screen.queryByText(/지웠어요/)).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: '첫 화면으로' })).toHaveAttribute('href', '/')
 })
 

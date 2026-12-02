@@ -192,6 +192,24 @@ test('내보내지거나 정지되면 다시 붙지 않고 그 안내를 보인�
   expect(screen.getByRole('heading', { name: '이 노트에 들어갈 수 없어요' })).toBeInTheDocument()
 })
 
+test('다른 탭에서 로그아웃한 뒤 실시간이 4401로 닫히면 로그인으로 안내한다', () => {
+  renderNote()
+  const first = latest()
+  act(() => first.emit('connection-close', [{ code: 4401 }]))
+  expect(first.shouldConnect).toBe(false)
+  expect(screen.getByRole('heading', { name: '로그인이 풀렸어요' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '카카오 로그인' })).toHaveAttribute('href', '/auth/kakao/login?next=%2Fnote%2Fn1')
+})
+
+test('장 교체 재조회가 401이면 몇 초마다 되풀이하지 않고 로그인으로 안내한다', async () => {
+  const request = vi.fn(async () => new Response('{}', { status: 401 }))
+  vi.stubGlobal('fetch', request)
+  renderNote()
+  act(() => latest().emit('connection-close', [{ code: 4409 }]))
+  expect(await screen.findByRole('heading', { name: '로그인이 풀렸어요' })).toBeInTheDocument()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
 test('같은 사람이 다른 탭에서 노트를 나가면 다시 붙지 않고 나갔다고 알린다', () => {
   renderNote()
   const first = latest()

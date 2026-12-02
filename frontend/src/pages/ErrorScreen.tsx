@@ -47,6 +47,17 @@ const COPY = {
     title: '노트에서 나갔어요',
     desc: '같은 링크로 언제든 다시 들어올 수 있어요.',
   },
+  unauthorized: {
+    kicker: '잠시만요',
+    title: '로그인이 풀렸어요',
+    desc: '다른 곳에서 로그아웃했거나 로그인이 끝났어요. 다시 로그인하면 이 노트로 돌아와요.',
+    action: '카카오 로그인',
+  },
+  nopage: {
+    kicker: '어라?',
+    title: '주소를 찾을 수 없어요',
+    desc: '주소가 잘못되었어요. 받은 링크를 다시 확인하거나 첫 화면에서 시작해 주세요.',
+  },
   server: {
     kicker: '앗!',
     title: '문제가 생겼어요',
@@ -58,6 +69,8 @@ type Props = {
   kind: keyof typeof COPY
   /** 있으면 '첫 화면으로' 대신 이 동작(다시 시도·다시 들어가기)을 주 버튼으로 보인다 */
   onAction?: () => void
+  /** 있으면 주 버튼이 이 주소로 가는 링크가 된다(로그인 등) */
+  href?: string
   /** 있으면 설명 대신 보인다(서버가 알려 준 사유 등) */
   detail?: string
 }
@@ -70,11 +83,15 @@ export function blockedKind(code: string | undefined): BlockedKind | null {
   return code && code in BLOCKED_KINDS ? BLOCKED_KINDS[code as keyof typeof BLOCKED_KINDS] : null
 }
 
-export function ErrorScreen({ kind, onAction, detail }: Props) {
+export function ErrorScreen({ kind, onAction, href, detail }: Props) {
   const copy: { kicker: string; title: string; desc: string; action?: string } = COPY[kind]
   return (
     <MessageCard kicker={copy.kicker} title={copy.title} desc={detail || copy.desc}>
-      {onAction && copy.action ? (
+      {href && copy.action ? (
+        <a className="btn btn-kakao btn-lg invite-cta" href={href}>
+          {copy.action}
+        </a>
+      ) : onAction && copy.action ? (
         <button type="button" className="btn btn-primary btn-lg invite-cta" onClick={onAction}>
           {copy.action}
         </button>
