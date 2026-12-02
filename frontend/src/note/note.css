@@ -2631,8 +2631,11 @@
   border-radius: 50%;
   background: var(--green);
 }
+/* 확인 단추는 이름 아래 둘째 줄: 이름·색 이름·접속 점이 그대로 보인다 */
 .member-confirm {
-  display: inline-flex;
+  display: flex;
+  flex: 1 0 100%;
+  justify-content: flex-end;
   gap: 4px;
 }
 .member-kick {
