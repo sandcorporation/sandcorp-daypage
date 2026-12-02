@@ -26,7 +26,7 @@ test('#170 화살표로 옮기는 동안 PATCH가 없고, Enter로 저장하면 
   await expect(trigger).toHaveText('새 페이지 02:00')
   await expect(trigger).toBeFocused()
   // #203 저장은 live 영역(Toast) 하나만 알린다. 새 장의 openedAt은 오늘 00:00이라 시각에 따라 보관 문구가 붙는다
-  await expect(page.getByRole('status').filter({ hasText: '바꿨어요' })).toHaveText([/^(새 페이지가 열리는 시각을|새 페이지가 열렸어요\. 새 페이지 시각을) 02:00로 바꿨어요/])
+  await expect(page.getByRole('status').filter({ hasText: '바꿨어요' })).toHaveText([/^(새 페이지가 열리는 시각을|새 페이지가 열렸어요\. 새 페이지 시각을) 02:00으로 바꿨어요/])
   await expect(page.getByRole('dialog', { name: '새 페이지 시각' })).toBeHidden()
   expect(patches).toEqual(['{"sealHour":2}'])
 
@@ -88,7 +88,7 @@ test('#208 바로 보관: 함께 있던 사람과 주인이 새 페이지 알림
   await nextFrames(guest)
 
   await expect.poll(() => said(guest)).toEqual(['새 페이지가 열렸어요. 만든 사람이 새 페이지 시각을 바꿨어요'])
-  expect(await said(page)).toEqual([expect.stringMatching(/^새 페이지가 열렸어요\. 새 페이지 시각을 \d\d:00로 바꿨어요\. 빈 페이지라 기록에는 남지 않아요$/)])
+  expect(await said(page)).toEqual([expect.stringMatching(/^새 페이지가 열렸어요\. 새 페이지 시각을 \d\d:00으로 바꿨어요\. 빈 페이지라 기록에는 남지 않아요$/)])
   for (const screen of [page, guest]) await expect(screen.getByRole('button', { name: '실시간 연결됨 · 자동 저장' })).toBeAttached()
   await expect(guest.getByRole('link', { name: '기록', exact: true })).toBeVisible()
   await guestContext.close()

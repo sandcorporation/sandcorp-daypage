@@ -550,9 +550,9 @@ const stroke = (doc: Y.Doc) =>
 const blankBox = (doc: Y.Doc) => addTextBox(doc, { id: 't1', x: 0, y: 0, width: 200, color: '#000000', fontSize: 20, author: '말랑한 고양이' })
 
 test.each([
-  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00로 바꿨어요', history: true },
-  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요', history: false },
-  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요', history: false },
+  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00으로 바꿨어요', history: true },
+  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00으로 바꿨어요. 빈 페이지라 기록에는 남지 않아요', history: false },
+  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00으로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요', history: false },
 ])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message, history }) => {
   const page = moved ? { ...NOTE.page, key: '2026-10-15-2', seq: 2 } : { ...NOTE.page, dueAt: '2026-10-16T12:00:00+09:00' }
   const patch = vi.fn()
@@ -813,7 +813,7 @@ describe('성공한 쓰기 알림', () => {
 // 새 장으로 바뀌면 빈 종이만 남지 않게 알린다(#208)
 describe('새 페이지 알림', () => {
   const NOTICE = '새 페이지가 열렸어요'
-  const SAVED = '새 페이지가 열렸어요. 새 페이지 시각을 02:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
+  const SAVED = '새 페이지가 열렸어요. 새 페이지 시각을 02:00으로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
   const NEXT: NoteDetail = {
     ...NOTE,
     page: { key: '2026-10-15-2', date: '2026-10-15', seq: 2, openedAt: '2026-10-15T15:00:00+09:00', dueAt: '2026-10-16T02:00:00+09:00' },

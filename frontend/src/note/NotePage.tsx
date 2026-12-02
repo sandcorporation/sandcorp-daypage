@@ -933,14 +933,14 @@ export function NotePage({ initial }: Props) {
         const hour = `${String(res.sealHour).padStart(2, "0")}:00`;
         if (!archived) {
           show(
-            `새 페이지가 열리는 시각을 ${hour}로 바꿨어요. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`,
+            `새 페이지가 열리는 시각을 ${hour}으로 바꿨어요. 지금 페이지는 ${formatUpcoming(new Date(res.page.dueAt).getTime(), Date.now() + clockOffset)}에 보관돼요`,
           );
           return;
         }
         // 바로 보관했으면 함께 있던 사람과 같은 새 페이지 알림 하나로 말한다(#212, #425). 빈 장은 기록에 남지 않는다.
         const written = !isPageBlank(doc) ? true : wasSynced ? false : null;
         showRolled(
-          `새 페이지가 열렸어요. 새 페이지 시각을 ${hour}로 바꿨어요` +
+          `새 페이지가 열렸어요. 새 페이지 시각을 ${hour}으로 바꿨어요` +
             (written === false ? ". 빈 페이지라 기록에는 남지 않아요" : ""),
           { key: note.page.key, written },
         );
