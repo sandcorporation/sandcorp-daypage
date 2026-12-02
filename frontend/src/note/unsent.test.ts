@@ -343,6 +343,12 @@ describe('useInAppLeaveGuard 의 뒤로 가드', () => {
     expect(result.current.target).toBeNull()
   })
 
+  // 위 시험이 실패해도 전역 가짜(navigation·referrer)가 다음 시험으로 새지 않는다
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
   test.each([
     ['Navigation API 가 없을 때', undefined],
     ['currentEntry 가 null 일 때', { currentEntry: null }],
@@ -357,8 +363,6 @@ describe('useInAppLeaveGuard 의 뒤로 가드', () => {
     await waitFor(() => expect(result.current.target).toBe(BACK_TARGET))
     act(() => result.current.leave())
     await waitFor(() => expect(window.location.pathname).toBe('/admin/'))
-    vi.restoreAllMocks()
-    vi.unstubAllGlobals()
   })
 
   test('걷힌 가드 항목으로 되살아나면 그 항목을 가드로 되돌려 쓴다: 다시 「떠나기」가 앞 화면에 닿는다(#426)', async () => {
