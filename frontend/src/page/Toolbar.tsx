@@ -172,13 +172,13 @@ const TOOLS: { kind: ToolKind; label: string; icon: string }[] = [
   { kind: 'select', label: '선택·이동', icon: 'M5 4l12 6-5 1.5L10 17z' },
 ]
 
+/** 손가락이 이만큼 움직이면 막대를 미는 것으로 본다. 브라우저가 스크롤을 시작하기(터치 slop) 전에 켜야 스냅이 걸린다 */
+const SWIPE_MIN_PX = 4
+
 /**
  * 막대가 넘쳐 스크롤되면 넘친 쪽을 data-more(start·end, 축은 data-more-axis)로 알린다(#308).
  * CSS가 그쪽 끝을 흐리게 해 단추가 더 있다는 것을 보인다.
  */
-/** 손가락이 이만큼 움직이면 막대를 미는 것으로 본다. 브라우저가 스크롤을 시작하기(터치 slop) 전에 켜야 스냅이 걸린다 */
-const SWIPE_MIN_PX = 4
-
 function markOverflow(el: HTMLElement) {
   const vertical = el.scrollHeight - el.clientHeight > 1
   const horizontal = !vertical && el.scrollWidth - el.clientWidth > 1
