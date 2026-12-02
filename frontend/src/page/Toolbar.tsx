@@ -798,7 +798,7 @@ export function Toolbar(props: Props) {
             <span className="tool-label" aria-hidden="true">사진</span>
           </button>
           {photosOpen && (
-            <ToolPopover title="사진" anchor={photosRef} align="bottom" onClose={() => setPhotosOpen(false)}>
+            <ToolPopover title="사진" anchor={photosRef} align="bottom" focusFirst onClose={() => setPhotosOpen(false)}>
               {props.photoPanel}
             </ToolPopover>
           )}

@@ -80,7 +80,7 @@ export function SuggestButton({ noteId, context }: Props) {
         <span className="news-btn-label">건의</span>
       </button>
       {open && (
-        <ToolPopover title="기능 건의" anchor={ref} align="bottom" className="suggest-pop" onClose={close}>
+        <ToolPopover title="기능 건의" anchor={ref} align="bottom" className="suggest-pop" focusFirst onClose={close}>
           {state === 'sent' ? (
             <div className="suggest-done" role="status">
               <p ref={thanksRef} tabIndex={-1}>

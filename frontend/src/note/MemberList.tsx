@@ -25,7 +25,7 @@ type Props = {
 
 /**
  * 만든 사람이 보는 참여자 목록. 참여자를 내보내면 접속해 있어도 바로 나가고, 다시 허용할 때까지 들어오지 못한다.
- * 내보내기는 한 번 더 확인한다. 다시 허용은 확인이 없어, 성공한 뒤 초점을 다른 「다시 허용」 단추에 두지 않는다.
+ * 내보내기는 한 번 더 확인한다. 성공한 뒤 초점은 제목에 둔다: 다음 사람의 단추에 두면 Enter 연타가 그 사람까지 건드린다(#433).
  */
 export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: Props) {
   const [data, setData] = useState<Members | null>(null)
@@ -131,12 +131,6 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
     }
   }
 
-  /** 목록에서 index 다음 사람의 단추. 없으면 목록 제목. */
-  function nextKick(members: Member[], index: number): FocusKey {
-    const next = members.slice(index + 1).find((m) => !m.isOwner)
-    return next ? `kick:${next.id}` : 'title'
-  }
-
   if (!data) return <p className="member-help">{error ?? '참여자를 불러오는 중…'}</p>
   return (
     <div className="member-list" ref={listRef}>
@@ -144,7 +138,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
         참여자 {data.members.length}명
       </p>
       <ul>
-        {data.members.map((m, index) => (
+        {data.members.map((m) => (
           <li key={m.id} className="member-row">
             <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
             <span className="member-name">
@@ -178,7 +172,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
                       void act(
                         () => api(`/api/notes/${noteId}/members/${m.id}/kick`, { method: 'POST' }),
                         `${m.nickname}님을 내보냈어요`,
-                        nextKick(data.members, index),
+                        'title',
                       )
                     }
                   >

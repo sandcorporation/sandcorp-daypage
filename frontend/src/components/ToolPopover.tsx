@@ -21,6 +21,15 @@ type Props = {
    * 열 때도 닫을 때도 초점을 옮기지 않아 그 상자에 계속 쓴다. 창 안 단추도 편집기의 초점을 빼앗지 않는다(`data-keeps-editing`).
    */
   keepsEditing?: boolean
+  /** 열 때 초점을 창이 아니라 본문의 첫 조작 칸에 둔다(#433) */
+  focusFirst?: boolean
+}
+
+/** 창 본문(머리의 닫기 빼고)에서 처음 조작할 수 있는 것 */
+function firstControl(dialog: HTMLElement): HTMLElement | undefined {
+  return [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), select, textarea, input, [tabindex="0"]')].find(
+    (el) => !el.closest('.tool-pop-head'),
+  )
 }
 
 /**
@@ -28,7 +37,7 @@ type Props = {
  * 여는 쪽이 열림 상태를 갖는다. 창은 body에 붙여 그린다: 도구 막대(가로 스크롤·쌓임 맥락) 안에 두면
  * 폰에서 잘리거나 확대·연결 표시 아래로 깔린다.
  */
-export function ToolPopover({ title, anchor, onClose, children, align = 'top', className, keepsEditing }: Props) {
+export function ToolPopover({ title, anchor, onClose, children, align = 'top', className, keepsEditing, focusFirst }: Props) {
   const phone = useIsPhone()
   const ref = useRef<HTMLDivElement>(null)
   // 열 때 초점을 창으로 가져왔는지. 가져오지 않았으면(글 상자에 초점을 둔 채 열었으면) 닫을 때 연 버튼으로 돌리지 않는다.
@@ -87,12 +96,15 @@ export function ToolPopover({ title, anchor, onClose, children, align = 'top', c
     window.addEventListener('keydown', onKey)
     const active = document.activeElement
     tookFocus.current = !keepsEditing || !active || active === document.body || active === anchorEl
-    if (tookFocus.current) ref.current?.focus()
+    if (tookFocus.current && ref.current) {
+      const first = focusFirst ? firstControl(ref.current) : undefined
+      ;(first ?? ref.current).focus()
+    }
     return () => {
       window.removeEventListener('keydown', onKey)
       offPress()
     }
-  }, [anchor, keepsEditing])
+  }, [anchor, keepsEditing, focusFirst])
 
   // 데스크톱: 버튼 옆(도구 막대를 붙인 가장자리의 반대쪽)에 붙이되 화면 안에 들어오게 민다.
   const side = useContext(PopoverSideContext)

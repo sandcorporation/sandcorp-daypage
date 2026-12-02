@@ -41,6 +41,12 @@ test('만든 사람은 새 페이지가 열리는 시각을 0~23시 중에 고�
   expect(values[23]).toBe('23')
 })
 
+test('창을 열면 초점이 시각 선택 칸으로 간다(#433)', async () => {
+  renderControl()
+  await userEvent.click(trigger())
+  expect(select()).toHaveFocus()
+})
+
 test('선택을 옮기는 동안에는 저장하지 않고, 저장을 눌러야 바꾸고 닫으며 초점이 단추로 돌아온다', async () => {
   const onChange = renderControl()
   await userEvent.click(trigger())

@@ -29,10 +29,16 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const savingRef = useRef(false)
+  const selectRef = useRef<HTMLSelectElement>(null)
   const warningId = useId()
 
   const close = useCallback(() => setOpen(false), [])
   useDismiss(ref, open, close)
+
+  // 열면 첫 조작 칸으로 간다(#433)
+  useEffect(() => {
+    if (open) selectRef.current?.focus()
+  }, [open])
 
   // 창을 열어 둔 사이에 고른 시각이 지나면 경고가 따라 나타난다
   useEffect(() => {
@@ -110,6 +116,7 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
           <label className="member-limit-row">
             새 페이지 시각(정각)
             <select
+              ref={selectRef}
               aria-label="새 페이지 시각(정각)"
               value={draft}
               onChange={(e) => setDraft(Number(e.target.value))}

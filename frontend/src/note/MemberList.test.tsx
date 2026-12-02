@@ -108,16 +108,20 @@ test.each(['확인 단추', 'body'])('초점이 %s에 있을 때 Esc는 확인 �
   window.removeEventListener('keydown', onWindowKey)
 })
 
-test('내보낸 뒤 초점은 목록의 다음 사람으로 간다', async () => {
-  mockServer({ others: ['초록 여우'] })
+test('내보낸 뒤 초점은 다음 사람 단추가 아니라 목록 제목이라, Enter를 더 눌러도 아무도 나가지 않는다(#433)', async () => {
+  const calls = mockServer({ others: ['초록 여우'] })
   render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   await press(button('푸른 고래 내보내기 확인'))
   await screen.findByRole('button', { name: '푸른 고래 다시 허용' })
-  await waitFor(() => expect(button('초록 여우 내보내기')).toHaveFocus())
+  await waitFor(() => expect(screen.getByText('참여자 2명')).toHaveFocus())
+
+  await userEvent.keyboard('{Enter}{Enter}')
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: '초록 여우 내보내기 확인' })).not.toBeInTheDocument()
 })
 
-test('다음 사람이 없으면 목록 제목으로, 다시 허용한 뒤에는 「내보낸 사람」 제목으로 간다', async () => {
+test('내보낸 뒤에는 목록 제목으로, 다시 허용한 뒤에는 「내보낸 사람」 제목으로 간다', async () => {
   mockServer()
   render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
