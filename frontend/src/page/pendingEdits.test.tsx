@@ -1,7 +1,8 @@
 import { renderHook, act } from '@testing-library/react'
 import type { PointerEvent } from 'react'
 import * as Y from 'yjs'
-import { takePendingEdits } from './pendingEdits'
+import { heldEditLost, takePendingEdits, type HeldEdit } from './pendingEdits'
+import { IDENTITY } from './transform'
 import { useEditTools } from './useEditTools'
 import { useReorder } from './useReorder'
 import { addStroke, readStrokes } from './doc'
@@ -86,5 +87,27 @@ describe('놓기 전의 편집', () => {
     expect(moved).not.toHaveBeenCalled()
     expect(result.current.rowClass('a')).toBe(false)
     expect(result.current.rowClass('b')).toBe(false)
+  })
+})
+
+// 서버가 장 교체 때 버린 편집을 세는 규칙과 같은 수를 낸다(backend/tests/test_sealing_boundary.py ACTIONS, #298·#302):
+// 한 번의 동작 = 1개. 몇 개를 건드렸든(획 여럿·사진 여럿·레이어 줄 둘) 하나로 센다. 놓지 않은 끌기가 아닌 동작
+// (선택 지우기·레이어 지우기)은 놓을 것이 없어 클라이언트에 쥔 끌기가 없다: 서버에 닿은 갱신이 1개로 센다.
+describe('놓지 않은 끌기 하나 = 1개 (서버 셈과 같다)', () => {
+  const moved = [...IDENTITY]
+  moved[4] = 40
+  const box = { x: 0, y: 0, width: 10, height: 10 }
+  const actions: [string, HeldEdit, number][] = [
+    ['획 여럿 옮기기 · 크기 · 돌리기', { kind: 'strokes', matrix: moved }, 1],
+    ['획 옮기기 뒤 제자리로', { kind: 'strokes', matrix: IDENTITY }, 0],
+    ['지우개로 획 여럿 지우기 · 자르기', { kind: 'erase', hits: 7 }, 1],
+    ['사진 순서', { kind: 'reorder', id: 'p1', active: true, over: 'p0' }, 1],
+    ['레이어 순서', { kind: 'reorder', id: 'L1', active: true, over: 'L2' }, 1],
+    ['사진 옮기기', { kind: 'photo', from: box, to: { ...box, x: 5 } }, 1],
+    ['글 상자 옮기기', { kind: 'text', moved: 30 }, 1],
+    ['고르기만', { kind: 'pick' }, 0],
+  ]
+  test.each(actions)('%s → %i', (_, held, want) => {
+    expect(Number(heldEditLost(held))).toBe(want)
   })
 })

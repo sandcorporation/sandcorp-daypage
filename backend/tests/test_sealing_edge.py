@@ -481,7 +481,7 @@ async def test_erasing_or_typing_into_old_page_things_after_due_is_told_not_sile
 
     rolled, lost = await next_rolled_and_lost(a)
     assert b'"key":"2026-10-16"' in rolled
-    assert lost == 2
+    assert lost == 1  # 갱신 하나 = 동작 하나(#298): 획 자르기와 글자 치기가 한 갱신에 와도 1개
     assert set(await strokes_on(note_id, "2026-10-16")) == {"freshstroke00000"}
     old = await doc_on(note_id, "2026-10-15")
     assert set(old.get("strokes", type=Map).keys()) == {old_id}

@@ -180,7 +180,8 @@ def test_ledger_moves_new_things_and_counts_edits_to_old_ones():
 
     routed, late = take(ledger, c.edit(late_edits))
 
-    assert routed.lost == 3
+    # 한 번의 동작(갱신 하나)은 1개: 앞 장 것을 고친 편집이 몇 항목이든 하나로 센다(#298)
+    assert routed.lost == 1
     assert sorted(routed.moved) == [("photos", "fresh-photo"), ("strokes", "freshstroke00000"), ("textboxes", "fresh-box")]
     assert routed.photos == {"p" * 32}
 
@@ -218,14 +219,14 @@ def test_one_photo_reorder_after_the_page_closed_counts_once():
     routed, _ = take(ledger, c.edit(lambda: c.layers.update({"L2/order": 0.5})))
     assert routed.lost == 1
 
-    # 순서가 아닌 편집은 사진마다 센다: 순서 바꾸기와 다른 사진 옮기기가 한 갱신에 오면 둘
+    # 한 갱신은 무엇을 담았든 1개다(#298): 순서 바꾸기와 다른 사진 옮기기가 한 갱신에 와도 하나
     def reorder_and_move():
         c.photos["p0"]["order"] = 0
         c.photos["p2"]["order"] = 1
         c.photos["p1"]["x"] = 40
 
     routed, _ = take(ledger, c.edit(reorder_and_move))
-    assert routed.lost == 2
+    assert routed.lost == 1
 
 
 @pytest.mark.parametrize("winner_first", [True, False])
@@ -329,3 +330,126 @@ SETTLED = [
 def test_settled_prefix_of_a_held_batch(sides, carried, expected):
     late = [i for i, side in enumerate(sides) if side == "L"]
     assert boundary.settled(len(sides), late, carried) == expected
+
+
+# ── 한 번의 동작 = 1개(#298·#302) ─────────────────────────────────
+
+STROKE_IDS = [f"oldstroke{i:07d}" for i in range(4)]
+
+
+def old_page() -> Client:
+    """앞 장: 획 넷, 글 상자 둘, 사진 둘, 레이어 둘"""
+    c = Client()
+    c.edit(lambda: c.strokes.update({k: Map(pen(layer="L1" if i < 2 else "L2")) for i, k in enumerate(STROKE_IDS)}))
+    for key in ("box-a", "box-b"):
+        c.edit(lambda key=key: c.boxes.update({key: box()}))
+        c.edit(lambda key=key: type_into(c.boxes, key, "앞 장 글"))
+    c.edit(lambda: c.photos.update({"p0": photo(0, 0), "p1": photo(1, 1)}))
+    c.edit(lambda: c.layers.update({"L1/order": 1, "L1/name": "하나", "L2/order": 2, "L2/name": "둘"}))
+    return c
+
+
+def _move_strokes(c: Client) -> None:  # moveStrokes·transformStrokes·transformSelection: 고른 획 모두의 점을 바꾼다
+    for key in STROKE_IDS:
+        c.strokes[key] = Map(pen(points=[5.0, 6.0, 0.5]))
+
+
+def _delete_selection(c: Client) -> None:  # deleteSelection: 고른 획과 글 상자를 한 번에 지운다
+    for key in STROKE_IDS[:3]:
+        del c.strokes[key]
+    del c.boxes["box-a"]
+
+
+def _delete_layer(c: Client) -> None:  # deleteLayer: 그 레이어의 획과 레이어 필드를 한 번에 지운다
+    for key in STROKE_IDS[:2]:
+        del c.strokes[key]
+    for key in ("L1/order", "L1/name"):
+        del c.layers[key]
+
+
+def _erase(c: Client) -> None:  # 지우개: 조각 둘을 만들고 원래 획을 지운다
+    c.strokes[STROKE_IDS[0] + "aaaa"] = Map(pen())
+    c.strokes[STROKE_IDS[0] + "bbbb"] = Map(pen())
+    del c.strokes[STROKE_IDS[0]]
+
+
+def _reorder_photos(c: Client) -> None:  # 사진 순서 한 번: 사진마다 order를 다시 매긴다
+    c.photos["p1"]["order"] = 0
+    c.photos["p0"]["order"] = 1
+
+
+def _reorder_layers(c: Client) -> None:  # 레이어 순서 한 번
+    c.layers["L1/order"] = 3
+    c.layers["L2/order"] = 0.5
+
+
+def _text_box_edits(c: Client) -> None:  # 글 상자 둘의 글자
+    type_into(c.boxes, "box-a", "!")
+    type_into(c.boxes, "box-b", "!")
+
+
+def _old_and_new(c: Client) -> None:  # 앞 장 것을 고친 편집과 새로 만든 것이 한 갱신에
+    c.strokes[STROKE_IDS[0]] = Map(pen(points=[9.0, 9.0, 0.5]))
+    c.strokes["freshstroke00000"] = Map(pen())
+
+
+ACTIONS = {
+    "획 여럿 옮기기": (_move_strokes, 1),
+    "선택 지우기": (_delete_selection, 1),
+    "레이어 지우기": (_delete_layer, 1),
+    "지우개": (_erase, 1),
+    "사진 순서": (_reorder_photos, 1),
+    "레이어 순서": (_reorder_layers, 1),
+    "글 상자 둘의 글자": (_text_box_edits, 1),
+    "앞 장 것과 새 것": (_old_and_new, 1),
+}
+
+
+@pytest.mark.parametrize("name", ACTIONS)
+def test_one_action_counts_once(name):
+    """(#298) 한 번의 동작 = 갱신 하나 = 버린 편집 1개. 클라이언트의 놓지 않은 끌기(heldEditLost)도 끌기 하나를 1개로 센다:
+    같은 동작표가 frontend/src/page/pendingEdits.test.tsx에 있다."""
+    edit, want = ACTIONS[name]
+    c = old_page()
+    ledger = boundary.LateEdits()
+    ledger.start(c.doc.get_update())
+    routed, _ = take(ledger, c.edit(lambda: edit(c)))
+    assert routed.lost == want
+
+
+@pytest.mark.parametrize(
+    ("dests", "want"),
+    [
+        ([], 0),
+        ([D.NEW_PAGE], 0),
+        ([D.OLD_PAGE], 0),
+        ([D.DROP], 1),
+        ([D.DROP] * 5, 1),
+        ([D.NEW_PAGE, D.DROP, D.NEW_PAGE], 1),
+    ],
+)
+def test_lost_count_is_one_per_update(dests, want):
+    assert boundary.lost_count(dests) == want
+
+
+@pytest.mark.parametrize("winner_first", [True, False])
+def test_two_people_reordering_layers_at_once_each_count_once(winner_first):
+    """(#302) 닫힌 장의 레이어 순서를 두 사람이 동시에 바꾸면 진 쪽 갱신은 최상위 맵 이벤트의 keys가 비어 온다: 그 갱신도
+    순서 바꾸기 한 번이라 1개로 센다(진 쪽 순서는 실제로 버려진다)."""
+    base = old_page()
+    ledger = boundary.LateEdits()
+    ledger.start(base.doc.get_update())
+
+    def reorder(client_id: int, order: float) -> bytes:
+        c = Client()
+        c.doc = Doc(client_id=client_id)
+        c.layers = c.doc.get("layers", type=Map)
+        c.doc.apply_update(ledger.base)
+        return c.edit(lambda: c.layers.update({"L1/order": order}))
+
+    # client id가 큰 쪽이 같은 키의 동시 쓰기에서 이긴다
+    big, small = reorder(200, 3), reorder(100, 0.5)
+    for update in (big, small) if winner_first else (small, big):
+        routed, _ = take(ledger, update)
+        assert routed.lost == 1
+        assert routed.moved == []
