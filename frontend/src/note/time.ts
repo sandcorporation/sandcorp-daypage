@@ -51,6 +51,17 @@ export function seqSuffix(seq: number): string {
   return seq > 1 ? ` ${seq}번째` : ''
 }
 
+/** 폰 머리의 꼬리: ` 2번째 장`(「2번째」만으로는 무엇의 순번인지 안 읽힌다, #420-14) */
+export function seqTail(seq: number): string {
+  return seq > 1 ? ` ${seq}번째 장` : ''
+}
+
+const SEQ_WORDS: Record<number, string> = { 1: '첫', 2: '두', 3: '세', 4: '네', 5: '다섯', 6: '여섯', 7: '일곱', 8: '여덟', 9: '아홉', 10: '열' }
+/** 읽어 주는 이름: `두 번째 페이지` */
+export function seqName(seq: number): string {
+  return SEQ_WORDS[seq] ? `${SEQ_WORDS[seq]} 번째 페이지` : `${seq}번째 페이지`
+}
+
 /** 페이지 키(`2026-10-21`, `2026-10-21-2`)를 (날짜, 순번)으로 */
 export function parsePageKey(key: string): { date: string; seq: number } {
   return { date: key.slice(0, 10), seq: key.length > 10 ? Number(key.slice(11)) || 1 : 1 }

@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberLimitControl, memberLabel } from './MemberLimitControl'
 
@@ -93,6 +93,22 @@ test('만든 사람이 아닌 참여자는 참여 수 단추에서 나가기를 
   expect(onLeave).toHaveBeenCalledOnce()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '참여 3 / 4명' })).toHaveFocus()
+})
+
+test('만든 사람이 아닌 참여자의 창에는 지금 접속 중인 얼굴이 나가기 위에 보인다(#420-21)', async () => {
+  const people = [
+    { nickname: '졸린 수달', color: '#2a47b0', isMe: true },
+    { nickname: '포근한 수박', color: '#c2410c', isMe: false },
+  ]
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onChange={vi.fn()} onLeave={vi.fn()} people={people} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  const dialog = screen.getByRole('dialog', { name: '참여자' })
+  const names = within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.people-name')?.textContent)
+  expect(names).toEqual(['졸린 수달(나)', '포근한 수박'])
+  expect(within(dialog).getByRole('region', { name: '지금 접속 2명' })).toBeInTheDocument()
+  expect(within(dialog).getByText('파랑')).toBeInTheDocument()
+  // 참여자 목록(만든 사람 몫)은 여전히 없다
+  expect(within(dialog).queryByText(/^참여자 \d+명$/)).not.toBeInTheDocument()
 })
 
 test('나가기를 주지 않으면(주인) 참여 수는 글자일 뿐이다', () => {

@@ -176,6 +176,9 @@ const TOOLS: { kind: ToolKind; label: string; icon: string }[] = [
  * 막대가 넘쳐 스크롤되면 넘친 쪽을 data-more(start·end, 축은 data-more-axis)로 알린다(#308).
  * CSS가 그쪽 끝을 흐리게 해 단추가 더 있다는 것을 보인다.
  */
+/** 손가락이 이만큼 움직이면 막대를 미는 것으로 본다. 브라우저가 스크롤을 시작하기(터치 slop) 전에 켜야 스냅이 걸린다 */
+const SWIPE_MIN_PX = 4
+
 function markOverflow(el: HTMLElement) {
   const vertical = el.scrollHeight - el.clientHeight > 1
   const horizontal = !vertical && el.scrollWidth - el.clientWidth > 1
@@ -189,6 +192,33 @@ function markOverflow(el: HTMLElement) {
     delete el.dataset.more
     delete el.dataset.moreAxis
   }
+}
+
+/**
+ * 옆으로 스크롤되는 막대는 처음 연 자리(맨 왼쪽)에서 오른쪽 끝 칸이 반쯤 걸쳐 보이지 않게, 남는 폭을 칸 사이 간격에 나눠
+ * 마지막으로 온전히 보이는 칸이 막대 오른쪽 안쪽에 닿게 한다(#420-6). 막대는 화면 폭을 그대로 쓴다. 칸이 모두 들어가면 건드리지 않는다.
+ */
+function fitToColumns(el: HTMLElement) {
+  el.style.columnGap = ''
+  const vertical = el.scrollHeight - el.clientHeight > 1
+  if (vertical || el.scrollWidth - el.clientWidth <= 1) return
+  const cs = getComputedStyle(el)
+  const pad = parseFloat(cs.paddingRight) || 0
+  const gap = parseFloat(cs.columnGap) || 0
+  const avail = el.clientWidth
+  const kids = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement)
+  let fit = -1
+  for (let i = 0; i < kids.length; i++) {
+    if (kids[i].offsetLeft + kids[i].offsetWidth + pad <= avail + 0.5) fit = i
+    else break
+  }
+  // 구분선으로 끝나지 않게 한다
+  while (fit > 0 && kids[fit].classList.contains('tool-sep')) fit--
+  if (fit < 1 || fit === kids.length - 1) return
+  const leftover = avail - (kids[fit].offsetLeft + kids[fit].offsetWidth + pad)
+  // 다음 칸은 막대 안쪽 가장자리(avail) 너머에서 시작해야 한 조각도 비치지 않는다: 간격을 padding 만큼은 벌린다
+  const extra = Math.max(leftover / fit, pad - gap)
+  if (extra > 0.25 && extra <= 10 && extra * fit <= leftover + pad) el.style.columnGap = `${gap + extra}px`
 }
 
 /**
@@ -280,24 +310,39 @@ export function Toolbar(props: Props) {
       root.style.setProperty('--note-toolbar-h', `${el.offsetHeight}px`)
       markOverflow(el)
     }
-    update()
+    const fit = () => {
+      fitToColumns(el)
+      update()
+    }
+    fit()
     const observer = new ResizeObserver(update)
     observer.observe(el)
+    // 막대 너비를 고정해 두므로 바깥 폭이 바뀌는 것(회전·창 크기)은 부모를 보고 다시 맞춘다
+    const parentObserver = el.parentElement ? new ResizeObserver(fit) : null
+    if (el.parentElement) parentObserver?.observe(el.parentElement)
     // 손가락으로 미는 동안(관성 포함)만 data-swipe를 달아 CSS가 칸 경계에 붙게 한다(#415-13). 키보드·코드가 단추를 보이려고
     // 옮기는 스크롤에는 스냅을 걸지 않는다: 끝에 맞춘 그 자리를 칸 시작으로 되돌려 단추가 가려진다(#324).
     let touching = false
+    let start: { x: number; y: number } | null = null
     let settle: number | undefined
     const rest = () => {
       window.clearTimeout(settle)
       settle = window.setTimeout(() => delete el.dataset.swipe, 200)
     }
-    const onTouchStart = () => {
+    // 탭만 할 때는 스냅을 걸지 않는다: 손가락이 정해진 거리 이상 움직였을 때만 켠다(#420-6)
+    const onTouchStart = (e: TouchEvent) => {
       touching = true
+      start = { x: e.touches[0]?.clientX ?? 0, y: e.touches[0]?.clientY ?? 0 }
       window.clearTimeout(settle)
-      el.dataset.swipe = ''
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (!start || !t || el.dataset.swipe !== undefined) return
+      if (Math.hypot(t.clientX - start.x, t.clientY - start.y) >= SWIPE_MIN_PX) el.dataset.swipe = ''
     }
     const onTouchEnd = () => {
       touching = false
+      start = null
       rest()
     }
     const onScroll = () => {
@@ -306,16 +351,19 @@ export function Toolbar(props: Props) {
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     el.addEventListener('touchstart', onTouchStart, { passive: true })
+    el.addEventListener('touchmove', onTouchMove, { passive: true })
     el.addEventListener('touchend', onTouchEnd, { passive: true })
     el.addEventListener('touchcancel', onTouchEnd, { passive: true })
     // 단추가 늘거나 줄어도(사진 단추 등) 막대 크기는 그대로일 수 있다
-    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onScroll)
+    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit)
     children?.observe(el, { childList: true })
     return () => {
       observer.disconnect()
+      parentObserver?.disconnect()
       children?.disconnect()
       el.removeEventListener('scroll', onScroll)
       el.removeEventListener('touchstart', onTouchStart)
+      el.removeEventListener('touchmove', onTouchMove)
       el.removeEventListener('touchend', onTouchEnd)
       el.removeEventListener('touchcancel', onTouchEnd)
       window.clearTimeout(settle)

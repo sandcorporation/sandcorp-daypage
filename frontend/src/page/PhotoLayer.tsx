@@ -1,5 +1,6 @@
 import { focusSpot } from '../components/focusSpot'
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -40,28 +41,57 @@ type ImagesProps = {
   hidden?: ReadonlySet<string>
   /** 사진 패널에서 올려 둔 사진: 테두리로 표시 */
   highlight?: string | null
+  /** 지금 보기 배율(알림 글자를 화면에서 같은 크기로 두려고) */
+  scale?: number
 }
 
 /** 종이 위·채색 아래에 깔리는 사진들(PageView의 underlay). 포인터는 받지 않는다. */
-export function PhotoImages({ doc, base, preview, hidden, highlight }: ImagesProps) {
+export function PhotoImages({ doc, base, preview, hidden, highlight, scale = 1 }: ImagesProps) {
   const photos = usePhotos(doc)
+  // 못 받은 사진 id. 자리에 「사진을 잠시 못 불러와요」를 보인다(#420-13)
+  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set())
+  const mark = (id: string, on: boolean) =>
+    setBroken((prev) => {
+      if (prev.has(id) === on) return prev
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
   return (
     <>
       {photos.filter((p) => !hidden?.has(p.id)).map((p) => {
         const r = preview?.id === p.id ? preview : p
         return (
-          <img
-            key={p.id}
-            data-photo-id={p.id}
-            className={`photo${highlight === p.id ? ' is-highlighted' : ''}`}
-            src={photoUrl(base, p.src)}
-            alt=""
-            draggable={false}
-            // 사진 저장소가 꺼져 있거나 원본이 없어 못 받으면 깨진 그림 대신 숨긴다(자리·손잡이는 그대로)
-            onError={(e) => e.currentTarget.setAttribute('data-broken', '')}
-            onLoad={(e) => e.currentTarget.removeAttribute('data-broken')}
-            style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
-          />
+          <Fragment key={p.id}>
+            {broken.has(p.id) && (
+              <div
+                className="photo-missing"
+                role="img"
+                aria-label="사진을 잠시 못 불러와요"
+                style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
+              >
+                <span style={{ fontSize: 13 / scale }}>사진을 잠시 못 불러와요</span>
+              </div>
+            )}
+            <img
+              data-photo-id={p.id}
+              className={`photo${highlight === p.id ? ' is-highlighted' : ''}`}
+              src={photoUrl(base, p.src)}
+              alt=""
+              draggable={false}
+              // 사진 저장소가 꺼져 있거나 원본이 없어 못 받으면 깨진 그림 대신 숨긴다(자리·손잡이는 그대로)
+              onError={(e) => {
+                e.currentTarget.setAttribute('data-broken', '')
+                mark(p.id, true)
+              }}
+              onLoad={(e) => {
+                e.currentTarget.removeAttribute('data-broken')
+                mark(p.id, false)
+              }}
+              style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
+            />
+          </Fragment>
         )
       })}
     </>

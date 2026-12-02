@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss } from '../components/useDismiss'
 import { MemberLimitPicker } from '../components/MemberLimitPicker'
 import { MemberList } from './MemberList'
+import { PeopleList } from './PeopleList'
+import type { Person } from './people'
 
 type Props = {
   memberCount: number
@@ -14,6 +16,8 @@ type Props = {
   onLeave?: () => void
   /** 있으면 만든 사람에게 참여자 목록(내보내기·다시 허용)을 보인다. onNotice는 그 결과를 알리는 자리 */
   members?: { noteId: string; infoSeq?: number; onNotice: (text: string) => void; online?: readonly string[] }
+  /** 지금 접속 중인 얼굴(「지금 접속」 창과 같은 목록). 만든 사람이 아닌 참여자의 창에 보인다(#420-21) */
+  people?: Person[]
 }
 
 export function memberLabel(count: number, limit: number | null): string {
@@ -22,7 +26,7 @@ export function memberLabel(count: number, limit: number | null): string {
 
 /** 헤더의 정원 표시. 만든 사람은 눌러서 정원을 바꾼다.
  * 키보드 화살표는 한 칸마다 값을 바꾸므로, 고르는 것만으로는 저장하지 않고 저장 단추나 Enter로 바꾼다. */
-export function MemberLimitControl({ memberCount, memberLimit, editable, onChange, onDelete, onLeave, members }: Props) {
+export function MemberLimitControl({ memberCount, memberLimit, editable, onChange, onDelete, onLeave, members, people }: Props) {
   const [open, setOpen] = useState(false)
   // 고르고 아직 저장하지 않은 값. undefined면 지금 정원을 보인다(null은 무제한)
   const [picked, setPicked] = useState<number | null | undefined>(undefined)
@@ -72,6 +76,12 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
         </button>
         {open && (
           <div className="member-popover" role="dialog" aria-label="참여자">
+            {people && people.length > 0 && (
+              <section className="member-faces" aria-label={`지금 접속 ${people.length}명`}>
+                <h2 className="member-faces-title">지금 접속 {people.length}명</h2>
+                <PeopleList people={people} />
+              </section>
+            )}
             <button
               type="button"
               className="member-delete member-leave"

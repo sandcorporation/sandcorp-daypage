@@ -1091,6 +1091,7 @@ export function NotePage({ initial }: Props) {
               />
               <MemberLimitControl
                 members={{ noteId: note.id, infoSeq, onNotice: show, online: presence.peers.map((p) => p.nickname) }}
+                people={[{ nickname: note.me.nickname, color: note.me.color, isMe: true }, ...uniquePeople(presence.peers, note.me.nickname)]}
                 memberCount={note.memberCount}
                 memberLimit={note.memberLimit}
                 editable={note.isOwner}
@@ -1250,6 +1251,7 @@ export function NotePage({ initial }: Props) {
               preview={photoDrag}
               hidden={hiddenPhotos}
               highlight={highlightPhoto}
+              scale={scale}
             />
           }
         >

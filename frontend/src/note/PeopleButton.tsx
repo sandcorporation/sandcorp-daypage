@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { PopoverSideContext, ToolPopover } from '../components/ToolPopover'
-import { colorName, displayName, initials, type Person } from './people'
+import { displayName, initials, type Person } from './people'
+import { PeopleList } from './PeopleList'
 
 type Props = {
   people: Person[]
@@ -64,17 +65,7 @@ export function PeopleButton({ people, faces }: Props) {
             onClose={close}
             className="people-pop"
           >
-            <ul className="people-list">
-              {people.map((p, i) => (
-                <li key={`${p.nickname}-${i}`}>
-                  <span className="avatar" data-two={Array.from(letters[i]).length > 1 || undefined} aria-hidden="true" style={{ background: p.color }}>
-                    {letters[i]}
-                  </span>
-                  <span className="people-name">{displayName(p)}</span>
-                  {colorName(p.color) && <span className="visually-hidden">, {colorName(p.color)}</span>}
-                </li>
-              ))}
-            </ul>
+            <PeopleList people={people} />
           </ToolPopover>
         </PopoverSideContext.Provider>
       )}

@@ -199,6 +199,13 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* 색 동그라미만으로는 색을 못 보는 사람이 구분할 수 없다: 색 이름을 눈에도 보인다(#420-16) */
+.people-color {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
 .me-label {
   font-size: 13px;
   color: var(--muted);
@@ -222,10 +229,11 @@
   --more-fade: 28px;
   --more-dim: rgba(0, 0, 0, 0.2);
 }
-/* 옆으로 스크롤되는 좁은 화면(390px)은 막대가 짧아 28px 흐림으로는 끝이 잘린 줄 모른다: 더 넓게, 거의 지워지도록 흐린다 */
+/* 옆으로 스크롤되는 좁은 화면(390px)은 막대 너비가 칸 경계에 맞아(Toolbar fitToColumns, #420-6) 끝 칸이 걸치지 않는다:
+   끝 칸이 지워지지 않을 만큼만 흐려 더 있다는 것을 보인다 */
 .toolbar[data-more-axis='x'] {
-  --more-fade: 48px;
-  --more-dim: rgba(0, 0, 0, 0.04);
+  --more-fade: 34px;
+  --more-dim: rgba(0, 0, 0, 0.2);
 }
 .toolbar[data-more-axis='y'][data-more='end'] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--more-fade)), var(--more-dim));
@@ -701,6 +709,21 @@
 /* 열린 팝오버가 도구 막대(z 25)·아래 칩 묶음(z 30)에 덮이지 않게 */
 .note-header:has(.member-popover) {
   z-index: 35;
+}
+/* 만든 사람이 아닌 참여자의 참여자 창: 지금 접속 중인 얼굴 위, 나가기 아래(#420-21) */
+.member-faces {
+  padding-bottom: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.member-faces-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.member-faces + .member-leave {
+  margin-top: 8px;
 }
 .member-help {
   margin: 10px 0 0;
@@ -1834,12 +1857,36 @@
     height: 34px;
     min-width: 34px;
     padding: 0 6px;
+    /* 눈에 보이는 단추는 34px 이되 누르는 자리는 44px: 옆 여백 5px 을 단추의 것으로 하고 눈에 안 보이는 5px 으로 늘린다(#420-15) */
+    position: relative;
+    margin-inline: 5px;
+  }
+  .note-header-right .btn::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    transform: translate(-50%, -50%);
   }
   .note-header .member-badge {
     font-size: 12px;
     min-height: 30px;
     padding: 0 5px;
     white-space: nowrap;
+  }
+  /* 360·390 폭에서도 단추 줄이 한 줄에 든다(#420-7): 단추 사이 간격은 단추 자신의 여백이 맡고, 360 에서는 알약도 조금 좁힌다 */
+  @media (max-width: 400px) {
+    .note-header-right {
+      gap: 0;
+    }
+  }
+  @media (max-width: 380px) {
+    .note-header .member-badge {
+      font-size: 11px;
+      padding: 0 3px;
+    }
   }
   /* 머리말 팝오버는 버튼이 아니라 머리말을 기준으로 연다(버튼 기준이면 화면 왼쪽 밖으로 나간다) */
   .note-header .member-control {
@@ -2466,6 +2513,13 @@
   border-top: 1px solid var(--line-soft);
   max-height: 280px;
   overflow-y: auto;
+  /* 목록 끝 여백과, 더 내려갈 데가 있으면 가장자리에 그림자(스크롤 그림자): 아래 줄이 가장자리에 반쯤 잘린 채 끝난 듯 보이지 않게 한다(#420-9) */
+  padding-bottom: 12px;
+  background:
+    linear-gradient(var(--white) 30%, rgba(255, 255, 255, 0)) top / 100% 24px no-repeat local,
+    linear-gradient(rgba(255, 255, 255, 0), var(--white) 70%) bottom / 100% 24px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(31, 33, 40, 0.22), rgba(31, 33, 40, 0)) top / 100% 9px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(31, 33, 40, 0.22), rgba(31, 33, 40, 0)) bottom / 100% 9px no-repeat scroll;
 }
 .member-list ul {
   list-style: none;
@@ -2821,6 +2875,22 @@
   object-fit: fill;
   user-select: none;
   -webkit-user-drag: none;
+}
+.page-layer.photos .photo-missing {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  border: 2px dashed var(--line);
+  border-radius: 4px;
+  background: rgba(238, 240, 244, 0.7);
+  color: var(--muted);
+  text-align: center;
+  word-break: keep-all;
+  overflow: hidden;
+  pointer-events: none;
 }
 .photo-frame {
   position: absolute;

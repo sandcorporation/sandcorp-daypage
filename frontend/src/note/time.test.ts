@@ -3,6 +3,8 @@ import {
   dueAfterOpen,
   formatCountdown,
   formatPageDate,
+  seqName,
+  seqTail,
   formatUpcoming,
   millisUntil,
   formatHourRange,
@@ -40,6 +42,14 @@ describe('페이지 키와 기간 표시', () => {
     expect(formatPageKey('2026-10-21')).toBe('10월 21일 (수)')
     expect(formatPageKey('2026-10-21-2')).toBe('10월 21일 (수) 2번째')
     expect(parsePageKey('2026-10-21-3')).toEqual({ date: '2026-10-21', seq: 3 })
+  })
+
+  test('폰 머리 꼬리는 「n번째 장」, 읽는 이름은 「두 번째 페이지」(#420-14)', () => {
+    expect(seqTail(1)).toBe('')
+    expect(seqTail(2)).toBe(' 2번째 장')
+    expect(seqName(2)).toBe('두 번째 페이지')
+    expect(seqName(3)).toBe('세 번째 페이지')
+    expect(seqName(12)).toBe('12번째 페이지')
   })
 
   test('하루를 다 채우지 않은 페이지만 시간 범위를 보인다', () => {

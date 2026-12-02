@@ -5,7 +5,7 @@ import { useIsPhone, useMediaQuery } from '../components/useIsPhone'
 import { Countdown } from './Countdown'
 import { NoteName } from './NoteName'
 import { PeopleButton } from './PeopleButton'
-import { formatPageDate, formatShortDate, seqSuffix } from './time'
+import { formatPageDate, formatShortDate, seqName, seqSuffix, seqTail } from './time'
 import type { NoteDetail, OpenPage, Peer } from './types'
 
 type Props = {
@@ -26,7 +26,9 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
   const isNarrow = useMediaQuery('(max-width: 1023px)') || isPhone
   // 1280~1439에서 얼굴 여섯이 자리를 넓게 잡으면 닉네임·노트 이름 길이에 따라 머리말이 두 줄로 불어난다(#192): 얼굴은 셋까지
   const isMedium = useMediaQuery('(max-width: 1439px)')
-  const faces = isNarrow ? 2 : isMedium ? 3 : 6
+  // 360·390 폭에서는 얼굴 하나와 「+n」(#420-7): 둘이면 단추 줄이 한 줄에 들지 않는다
+  const isTiny = useMediaQuery('(max-width: 400px)')
+  const faces = isTiny ? 1 : isNarrow ? 2 : isMedium ? 3 : 6
   const me = (
     <span className="me-label">
       나: <b>{note.me.nickname}</b>
@@ -59,9 +61,9 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
           </h1>
           <p className="note-sub">
             {page.seq > 1 && <span className="note-sub-seq">{page.seq}번째 페이지 · </span>}
-            <span className="note-sub-short">
+            <span className="note-sub-short" title={page.seq > 1 ? seqName(page.seq) : undefined}>
               {formatShortDate(page.date)}
-              {seqSuffix(page.seq)} ·{' '}
+              {seqTail(page.seq)} ·{' '}
             </span>
             <span className="note-sub-date">
               {formatPageDate(page.date)}

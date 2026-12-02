@@ -353,7 +353,7 @@ export function SealedPageView({
           zoom={zoom}
           home={home}
           onZoom={onZoom}
-          underlay={<PhotoImages doc={doc} base={photoSrc} />}
+          underlay={<PhotoImages doc={doc} base={photoSrc} scale={scale} />}
         >
           <TextLayer
             doc={doc}
