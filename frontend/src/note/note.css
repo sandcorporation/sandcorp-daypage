@@ -216,6 +216,11 @@
   --more-fade: 28px;
   --more-dim: rgba(0, 0, 0, 0.2);
 }
+/* 옆으로 스크롤되는 좁은 화면(390px)은 막대가 짧아 28px 흐림으로는 끝이 잘린 줄 모른다: 더 넓게, 거의 지워지도록 흐린다 */
+.toolbar[data-more-axis='x'] {
+  --more-fade: 48px;
+  --more-dim: rgba(0, 0, 0, 0.04);
+}
 .toolbar[data-more-axis='y'][data-more='end'] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--more-fade)), var(--more-dim));
 }
