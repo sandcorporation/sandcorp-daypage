@@ -1438,7 +1438,7 @@ describe('떠나기 전 확인', () => {
     renderRoutes()
     await openLeave()
     await userEvent.click(screen.getByRole('button', { name: '나가기' }))
-    expect(screen.getByRole('button', { name: '나가는 중…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '나가는 중…' })).toHaveAttribute('aria-disabled', 'true')
     expect(screen.queryByText('지우는 중…')).not.toBeInTheDocument()
   })
 

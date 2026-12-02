@@ -1,5 +1,5 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
 import './invite.css'
@@ -131,6 +131,11 @@ export function MessageCard({
   role?: 'alert' | 'status'
   children?: ReactNode
 }) {
+  // 화면이 오류로 바뀌면 눌러 둔 단추가 사라져 초점이 body로 빠진다: 새 화면의 제목에 둬 낭독기가 이어 읽게 한다
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (role === 'alert') titleRef.current?.focus()
+  }, [role])
   return (
     <div className="grid-bg invite">
       <header className="invite-header">
@@ -139,7 +144,9 @@ export function MessageCard({
       <main className="invite-main">
         <div className="card invite-card" role={role}>
           <p className="hand invite-kicker">{kicker}</p>
-          <h1>{title}</h1>
+          <h1 ref={titleRef} tabIndex={-1}>
+            {title}
+          </h1>
           <p className="invite-desc">{desc}</p>
           {children}
           <p className="invite-foot">

@@ -62,7 +62,7 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '�
     }
   }, [])
 
-  // 요청하는 동안 disabled가 된 단추는 초점을 잃는다. 실패해 창이 남으면 취소로 되돌린다.
+  // 요청하는 동안 단추는 aria-disabled라 초점이 그대로다. 그래도 초점이 창 밖으로 나갔다면(실패해 창이 남은 경우) 취소로 되돌린다.
   useEffect(() => {
     if (!busy && !dialogRef.current?.contains(document.activeElement)) cancelRef.current?.focus()
   }, [busy])
@@ -83,10 +83,11 @@ export function ConfirmDialog({ title, children, confirmLabel, cancelLabel = '�
         <h2 id="confirm-title">{title}</h2>
         <div className="dialog-body">{children}</div>
         <div className="dialog-actions">
-          <button ref={cancelRef} type="button" className="btn" onClick={onCancel} disabled={busy}>
+          {/* 처리하는 동안 disabled를 쓰면 눌러 둔 단추가 초점을 잃는다: aria-disabled로 두고 누름만 막는다 */}
+          <button ref={cancelRef} type="button" className="btn" onClick={() => !busy && onCancel()} aria-disabled={busy || undefined}>
             {cancelLabel}
           </button>
-          <button type="button" className="btn btn-danger" onClick={onConfirm} disabled={busy}>
+          <button type="button" className="btn btn-danger" onClick={() => !busy && onConfirm()} aria-disabled={busy || undefined}>
             {busy ? busyLabel : confirmLabel}
           </button>
         </div>

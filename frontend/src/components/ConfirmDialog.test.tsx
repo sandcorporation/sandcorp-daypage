@@ -54,11 +54,11 @@ test('Tab과 Shift+Tab이 확인 창 안에서 돈다', async () => {
   expect(button('삭제')).toHaveFocus()
 })
 
-test('누를 수 있는 단추가 없으면 Tab을 눌러도 초점이 창에 머문다', async () => {
+test('처리하는 동안 Tab을 눌러도 초점이 창 안에 머문다', async () => {
   render(<Harness busy />)
   await open()
   await userEvent.tab()
-  expect(screen.getByRole('alertdialog')).toHaveFocus()
+  expect(screen.getByRole('alertdialog')).toContainElement(document.activeElement as HTMLElement)
 })
 
 test('요청이 실패해 창이 남으면 초점이 창 안으로 돌아온다', () => {
@@ -106,11 +106,30 @@ test('처리하는 동안 확인 단추는 busyLabel을 보이고, 없으면 「
       <p>x</p>
     </ConfirmDialog>,
   )
-  expect(button('나가는 중…')).toBeDisabled()
+  expect(button('나가는 중…')).toHaveAttribute('aria-disabled', 'true')
   rerender(
     <ConfirmDialog title="지울까요?" confirmLabel="삭제" busy onConfirm={() => {}} onCancel={() => {}}>
       <p>x</p>
     </ConfirmDialog>,
   )
-  expect(button('지우는 중…')).toBeDisabled()
+  expect(button('지우는 중…')).toHaveAttribute('aria-disabled', 'true')
+})
+
+test('처리하는 동안에도 누른 확인 단추가 초점을 지키고, 다시 눌러도 요청을 또 보내지 않는다(#415-15)', async () => {
+  const onConfirm = vi.fn()
+  const { rerender } = render(
+    <ConfirmDialog title="나갈까요?" confirmLabel="나가기" onConfirm={onConfirm} onCancel={() => {}}>
+      <p>x</p>
+    </ConfirmDialog>,
+  )
+  const confirm = button('나가기')
+  confirm.focus()
+  rerender(
+    <ConfirmDialog title="나갈까요?" confirmLabel="나가기" busy busyLabel="나가는 중…" onConfirm={onConfirm} onCancel={() => {}}>
+      <p>x</p>
+    </ConfirmDialog>,
+  )
+  expect(button('나가는 중…')).toHaveFocus()
+  await userEvent.click(button('나가는 중…'))
+  expect(onConfirm).not.toHaveBeenCalled()
 })
