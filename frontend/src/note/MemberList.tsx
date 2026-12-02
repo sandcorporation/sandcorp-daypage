@@ -91,6 +91,8 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
 
   // 초점이나 누르기가 그 사람 줄 밖으로 가면 확인 상태를 거둔다(#443-24).
   // 누르는 중의 초점 이동은 거르고 click 에서 거둔다: 먼저 거두면 목록이 당겨져 누른 단추를 놓친다.
+  // 누르는 중은 pointerup 이 아니라 click 까지다: 터치는 pointerup 뒤에 초점이 온다(#451).
+  // click 없이 끝난 누르기(끌어서 벗어남)는 다음 키 입력이 거둔다.
   useEffect(() => {
     if (confirming === null || busy) return
     const row = listRef.current?.querySelector(`[data-member="${confirming}"]`)
@@ -114,14 +116,16 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
     }
     document.addEventListener('focusin', onFocus)
     window.addEventListener('pointerdown', press, true)
-    window.addEventListener('pointerup', release, true)
     window.addEventListener('pointercancel', release, true)
+    window.addEventListener('click', release, true)
+    window.addEventListener('keydown', release, true)
     window.addEventListener('click', onClick)
     return () => {
       document.removeEventListener('focusin', onFocus)
       window.removeEventListener('pointerdown', press, true)
-      window.removeEventListener('pointerup', release, true)
       window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('click', release, true)
+      window.removeEventListener('keydown', release, true)
       window.removeEventListener('click', onClick)
     }
   }, [confirming, busy])
