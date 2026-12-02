@@ -46,9 +46,9 @@ export function formatPageDate(isoDate: string): string {
   return `${y}. ${m}. ${d} (${weekday})`
 }
 
-/** 같은 날짜의 둘째 장부터 붙는 꼬리: ` (2)` */
+/** 같은 날짜의 둘째 장부터 붙는 꼬리: ` 2번째`(그날 몇 번째로 열린 장인지) */
 export function seqSuffix(seq: number): string {
-  return seq > 1 ? ` (${seq})` : ''
+  return seq > 1 ? ` ${seq}번째` : ''
 }
 
 /** 페이지 키(`2026-10-21`, `2026-10-21-2`)를 (날짜, 순번)으로 */
@@ -70,7 +70,7 @@ export function formatHourRange(openedAt: string, closedAt: string): string | nu
   return `${formatClock(openedAt)}–${formatClock(closedAt)}`
 }
 
-/** 페이지 키를 `10월 21일 (수) (2)` 형식으로 */
+/** 페이지 키를 `10월 21일 (수) 2번째` 형식으로 */
 export function formatPageKey(key: string): string {
   const { date, seq } = parsePageKey(key)
   return formatShortDate(date) + seqSuffix(seq)

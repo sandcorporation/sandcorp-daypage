@@ -85,7 +85,7 @@ describe('책 엮기', () => {
     const fullDay = { date: '2026-10-21', seq: 1, openedAt: '2026-10-21T00:00:00+09:00', closedAt: '2026-10-22T00:00:00+09:00' }
     expect(pageCaption(fullDay, 0, 12)).toEqual({ left: '10월 21일 (수)', right: '1 / 12' })
     const partial = { date: '2026-10-21', seq: 2, openedAt: '2026-10-21T11:00:00+09:00', closedAt: '2026-10-22T04:00:00+09:00' }
-    expect(pageCaption(partial, 4, 12)).toEqual({ left: '10월 21일 (수) (2) · 11:00–04:00', right: '5 / 12' })
+    expect(pageCaption(partial, 4, 12)).toEqual({ left: '10월 21일 (수) 2번째 · 11:00–04:00', right: '5 / 12' })
   })
 
   test('파일 이름에는 노트 이름과 기간이 들어간다', () => {

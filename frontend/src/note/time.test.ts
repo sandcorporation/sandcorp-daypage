@@ -33,11 +33,11 @@ test('장 날짜는 시안 형식으로 쓴다', () => {
 })
 
 describe('페이지 키와 기간 표시', () => {
-  test('같은 날짜의 둘째 장부터 (2)가 붙는다', () => {
+  test('같은 날짜의 둘째 장부터 「n번째」가 붙는다', () => {
     expect(seqSuffix(1)).toBe('')
-    expect(seqSuffix(2)).toBe(' (2)')
+    expect(seqSuffix(2)).toBe(' 2번째')
     expect(formatPageKey('2026-10-21')).toBe('10월 21일 (수)')
-    expect(formatPageKey('2026-10-21-2')).toBe('10월 21일 (수) (2)')
+    expect(formatPageKey('2026-10-21-2')).toBe('10월 21일 (수) 2번째')
     expect(parsePageKey('2026-10-21-3')).toEqual({ date: '2026-10-21', seq: 3 })
   })
 

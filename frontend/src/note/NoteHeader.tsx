@@ -57,6 +57,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
             <NoteName name={note.name} editable={note.isOwner} onRename={onRename} />
           </h1>
           <p className="note-sub">
+            {page.seq > 1 && <span className="note-sub-seq">{page.seq}번째 페이지 · </span>}
             <span className="note-sub-date">
               {formatPageDate(page.date)}
               {seqSuffix(page.seq)} 페이지 ·{' '}

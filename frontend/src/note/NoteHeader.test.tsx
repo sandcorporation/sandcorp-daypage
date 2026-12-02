@@ -171,3 +171,23 @@ test.each([{ phone: true }, { phone: false }])('자기 닉네임은 글자로 �
   // 폰에서는 좁은 오른쪽 단추 줄이 아니라 남은 시간 줄에 둔다
   expect(mine.closest('.note-sub') !== null).toBe(phone)
 })
+
+describe('같은 날 둘째 장부터 몇 번째인지 보인다', () => {
+  const second = { ...NOTE, page: { ...NOTE.page, key: '2026-10-15-2', seq: 2 } }
+  const head = (note: NoteDetail) =>
+    render(
+      <MemoryRouter>
+        <NoteHeader note={note} page={note.page} clockOffset={0} peers={[]} onRename={async () => {}} onShare={() => {}} />
+      </MemoryRouter>,
+    )
+
+  test('첫 장에는 없고, 둘째 장은 날짜 옆에 「2번째 페이지」(폰은 날짜를 숨겨 이 글이 남는다)', () => {
+    const first = head(NOTE)
+    expect(document.querySelector('.note-sub-seq')).toBeNull()
+    expect(first.container.querySelector('.note-sub-date')).toHaveTextContent('2026. 10. 15 (목) 페이지 ·')
+    first.unmount()
+    const next = head(second)
+    expect(next.container.querySelector('.note-sub-date')).toHaveTextContent('2026. 10. 15 (목) 2번째 페이지 ·')
+    expect(next.container.querySelector('.note-sub-seq')).toHaveTextContent('2번째 페이지')
+  })
+})
