@@ -39,19 +39,12 @@ export function formatUpcoming(atMs: number, nowMs: number): string {
   return `${when} ${formatClock(iso)}`
 }
 
-/** `YYYY-MM-DD`(KST 날짜)를 `2026. 10. 15 (목)` 형식으로. */
-export function formatPageDate(isoDate: string): string {
-  const [y, m, d] = isoDate.split('-').map(Number)
-  const weekday = WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]
-  return `${y}. ${m}. ${d} (${weekday})`
-}
-
 /** 같은 날짜의 둘째 장부터 붙는 꼬리: ` 2번째`(그날 몇 번째로 열린 장인지) */
 export function seqSuffix(seq: number): string {
   return seq > 1 ? ` ${seq}번째` : ''
 }
 
-/** 폰 머리의 꼬리: ` 2번째 장`(「2번째」만으로는 무엇의 순번인지 안 읽힌다, #420-14) */
+/** 머리의 꼬리: ` 2번째 장`(「2번째」만으로는 무엇의 순번인지 안 읽힌다, #420-14) */
 export function seqTail(seq: number): string {
   return seq > 1 ? ` ${seq}번째 장` : ''
 }

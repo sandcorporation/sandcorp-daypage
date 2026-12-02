@@ -189,23 +189,16 @@ describe('같은 날 둘째 장부터 몇 번째인지 보인다', () => {
       </MemoryRouter>,
     )
 
-  test('첫 장에는 없고, 둘째 장은 날짜 옆에 「2번째 페이지」(폰은 날짜를 숨겨 이 글이 남는다)', () => {
+  test('날짜는 폰·데스크톱 모두 「10월 15일 (목)」 꼴이고, 둘째 장은 「2번째 장」이 붙는다(#415-5, #425-15)', () => {
     const first = head(NOTE)
     expect(document.querySelector('.note-sub-seq')).toBeNull()
-    expect(first.container.querySelector('.note-sub-date')).toHaveTextContent('2026. 10. 15 (목) 페이지 ·')
+    expect(first.container.querySelector('.note-sub-date')).toHaveTextContent('10월 15일 (목) ·')
     first.unmount()
     const next = head(second)
-    expect(next.container.querySelector('.note-sub-date')).toHaveTextContent('2026. 10. 15 (목) 2번째 페이지 ·')
+    expect(next.container.querySelector('.note-sub-date')).toHaveTextContent('10월 15일 (목) 2번째 장 ·')
+    expect(next.container.querySelector('.note-sub-date')).toHaveAttribute('title', '두 번째 페이지')
+    // 날짜를 숨기는 좁은 폰에 남는 글
     expect(next.container.querySelector('.note-sub-seq')).toHaveTextContent('2번째 페이지')
-  })
-
-  test('폭이 되는 폰은 날짜를 짧게(둘째 장은 번째까지) 보인다(#415-5)', () => {
-    const first = head(NOTE)
-    expect(first.container.querySelector('.note-sub-short')).toHaveTextContent('10월 15일 (목) ·')
-    first.unmount()
-    const next = head(second)
-    expect(next.container.querySelector('.note-sub-short')).toHaveTextContent('10월 15일 (목) 2번째 장 ·')
-    expect(next.container.querySelector('.note-sub-short')).toHaveAttribute('title', '두 번째 페이지')
   })
 })
 

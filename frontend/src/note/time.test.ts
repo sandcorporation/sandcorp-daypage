@@ -2,7 +2,6 @@
 import {
   dueAfterOpen,
   formatCountdown,
-  formatPageDate,
   seqName,
   seqTail,
   formatUpcoming,
@@ -28,11 +27,6 @@ test('카운트다운은 시·분·초를 두 자리로 쓴다', () => {
 test('자정이 지나면 00:00:00에서 멈춘다', () => {
   const now = new Date('2026-10-16T00:00:03+09:00').getTime()
   expect(formatCountdown(millisUntil('2026-10-16T00:00:00+09:00', now))).toBe('00:00:00')
-})
-
-test('장 날짜는 시안 형식으로 쓴다', () => {
-  expect(formatPageDate('2026-10-15')).toBe('2026. 10. 15 (목)')
-  expect(formatPageDate('2026-10-11')).toBe('2026. 10. 11 (일)')
 })
 
 describe('페이지 키와 기간 표시', () => {

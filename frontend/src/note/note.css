@@ -105,8 +105,7 @@
   width: min(320px, 60vw);
   max-width: calc(100% + 6px);
 }
-.note-sub-seq,
-.note-sub-short {
+.note-sub-seq {
   display: none;
 }
 .note-sub {
@@ -1819,19 +1818,19 @@
     padding: 0;
     font-size: inherit;
   }
+  /* 좁으면 날짜는 빼고, 같은 날 둘째 장부터는 새 장인지 알아보게 몇 번째인지만 남긴다 */
   .note-sub-date {
     display: none;
   }
-  /* 좁으면 날짜는 빼고, 같은 날 둘째 장부터는 새 장인지 알아보게 몇 번째인지만 남긴다 */
   .note-sub-seq {
     display: inline;
   }
-  /* 제목 줄에 폭이 되면 날짜를 짧게(번째 포함) 보이고 몇 번째만 따로 두지 않는다 */
+  /* 제목 줄에 폭이 되면 날짜(번째 포함)를 보이고 몇 번째만 따로 두지 않는다 */
   .note-title {
     container-type: inline-size;
   }
   @container (min-width: 230px) {
-    .note-sub-short {
+    .note-sub-date {
       display: inline;
     }
     .note-sub-seq {
