@@ -129,7 +129,11 @@ const actions = {
   '/redis/up': async () => rd.set(true),
   '/db/down': async () => pg.set(false),
   '/db/up': async () => pg.set(true),
-  '/capacity/one': async () => fs.writeFileSync(cpuMax, '100000 100000\n'),
+  // 앞 칸의 접속이 남긴 정원 몫(30초 남는다)을 비워야 정원 1 에서 이 칸의 첫 접속이 줄에 서지 않는다
+  '/capacity/one': async () => {
+    await flushRedisDb()
+    fs.writeFileSync(cpuMax, '100000 100000\n')
+  },
   '/capacity/free': async () => fs.writeFileSync(cpuMax, 'max 100000\n'),
   // 다시 띄우기: 마이그레이션은 처음에 했으니 건너뛴다
   '/backend/stop': async () => stop(backend),
