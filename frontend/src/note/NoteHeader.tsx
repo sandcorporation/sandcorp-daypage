@@ -24,7 +24,8 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
   const isPhone = useIsPhone()
   // 좁은 폭에서는 얼굴을 줄이고 내 닉네임을 남은 시간 옆에 둔다
   const isNarrow = useMediaQuery('(max-width: 1023px)') || isPhone
-  const isMedium = useMediaQuery('(max-width: 1279px)')
+  // 1280~1439에서 얼굴 여섯이 자리를 넓게 잡으면 닉네임·노트 이름 길이에 따라 머리말이 두 줄로 불어난다(#192): 얼굴은 셋까지
+  const isMedium = useMediaQuery('(max-width: 1439px)')
   const faces = isNarrow ? 2 : isMedium ? 3 : 6
   const me = (
     <span className="me-label">

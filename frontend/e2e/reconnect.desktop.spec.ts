@@ -355,6 +355,7 @@ test('#344 다른 탭에서 로그아웃한 뒤 다시 이으면 노트를 막�
   await page.context().setOffline(true)
   await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
   await page.context().setOffline(false)
-  await expect(page.getByRole('alert')).toContainText('문제가 생겼어요')
+  await expect(page.getByRole('alert')).toContainText('로그인이 풀렸어요')
+  await expect(page.getByRole('link', { name: '카카오 로그인' })).toBeVisible()
   await expect(page.locator('.page-frame')).toHaveCount(0)
 })

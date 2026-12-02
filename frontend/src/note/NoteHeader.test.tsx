@@ -100,7 +100,9 @@ test.each([
   { width: 1023, more: '+6' },
   { width: 1024, more: '+5' },
   { width: 1279, more: '+5' },
-  { width: 1280, more: '+2' },
+  { width: 1280, more: '+5' },
+  { width: 1439, more: '+5' },
+  { width: 1440, more: '+2' },
 ])('#220 폭 $width: 「$more」를 누르면 함께 있는 사람 8명 전부가 목록에 나온다', async ({ width, more }) => {
   setup(7, width)
   const button = screen.getByRole('button', { name: '함께 있는 사람 8명 — 목록 보기' })

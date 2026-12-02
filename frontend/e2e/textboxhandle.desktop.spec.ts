@@ -95,14 +95,30 @@ test('#383 1280 마우스 100%: 쓰지 않는 상자의 위 테두리 가운데�
   const box = page.locator('.textbox', { hasText: 'base' })
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await expect(textOf(box)).not.toBeFocused()
-  const r = (await box.boundingBox())!
-  const press = { x: r.x + r.width / 2, y: r.y + 0.8 }
   // 글 줄(P)의 맞는 영역이 편집기 위로 넘친다. 넘치는 높이는 글꼴·기계마다 달라(리뷰 기계에서는 몇 px) 같은 모양을 여기서 만든다
   await page.addStyleTag({ content: '.textbox-editor p { position: relative } .textbox-editor p::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 4px }' })
-  // 그 자리는 편집기 밖(테두리)인데 P가 맞는다(고치기 전에는 커서가 글 맨 앞에 섰다)
-  const editorTop = (await textOf(box).boundingBox())!.y
-  expect(press.y).toBeLessThan(editorTop)
-  expect(await page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.tagName, press)).toBe('P')
+  // 상자 위 테두리 가운데(상자 위 +0.8px)가 편집기 밖인데 맞는 요소가 P인 때를 기다린다. 상자가 몇 px 옮겨 앉을 수 있어(머리말·보기 맞춤)
+  // 자리와 맞는 요소를 한 번에 잰다
+  const probe = () =>
+    page.evaluate(() => {
+      const frame = document.querySelector('.textbox')!.getBoundingClientRect()
+      const editorTop = document.querySelector('.textbox .textbox-editor')!.getBoundingClientRect().top
+      const x = frame.left + frame.width / 2
+      const y = frame.top + 0.8
+      return { x, y, outside: y < editorTop, tag: document.elementFromPoint(x, y)?.tagName }
+    })
+  // 두 프레임 사이에 자리가 그대로이고 편집기 밖이며 P가 맞는 때
+  const nextFrame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect
+    .poll(async () => {
+      const a = await probe()
+      await nextFrame()
+      const b = await probe()
+      if (a.x !== b.x || a.y !== b.y) return '움직이는 중'
+      return b.outside ? b.tag : '편집기 안'
+    }, { intervals: [20, 50, 100] })
+    .toBe('P')
+  const press = await probe()
   await page.mouse.click(press.x, press.y)
   await expect(textOf(box)).toBeFocused()
   await page.keyboard.insertText('1')
