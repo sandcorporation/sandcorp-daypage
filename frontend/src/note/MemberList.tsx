@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
+import { colorName } from './people'
 
 type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string }
 type Kicked = { id: number; nickname: string; at: string }
@@ -18,13 +19,15 @@ type Props = {
   infoSeq?: number
   /** 성공한 일을 알린다. 목록을 닫아도 읽히게 부르는 쪽의 알림 자리를 쓴다 */
   onNotice: (text: string) => void
+  /** 지금 접속해 있는 사람의 닉네임(나 포함). 있으면 그 줄에 「접속 중」을 보인다 */
+  online?: readonly string[]
 }
 
 /**
  * 만든 사람이 보는 참여자 목록. 참여자를 내보내면 접속해 있어도 바로 나가고, 다시 허용할 때까지 들어오지 못한다.
  * 내보내기는 한 번 더 확인한다. 다시 허용은 확인이 없어, 성공한 뒤 초점을 다른 「다시 허용」 단추에 두지 않는다.
  */
-export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
+export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: Props) {
   const [data, setData] = useState<Members | null>(null)
   const [confirming, setConfirming] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -147,6 +150,14 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
             <span className="member-name">
               {m.nickname}
               {m.isOwner && <span className="member-tag">만든 사람</span>}
+              {/* 색 동그라미는 눈에만 보이니, 낭독기에는 색 이름을 줄 안에서 읽어 준다 */}
+              {colorName(m.color) && <span className="visually-hidden">, {colorName(m.color)}</span>}
+              {online?.includes(m.nickname) && (
+                <span className="member-online" title="접속 중">
+                  <span className="member-online-dot" aria-hidden="true" />
+                  <span className="visually-hidden">, 접속 중</span>
+                </span>
+              )}
             </span>
             {!m.isOwner &&
               (confirming === m.id ? (

@@ -211,3 +211,12 @@ test('확인 단추는 대상을 이름에 담고 설명 문단과 이어진다'
   await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   expect(button('푸른 고래 내보내기 확인')).toHaveAccessibleDescription(/다시 허용할 때까지/)
 })
+
+test('목록의 줄은 색 이름과 접속 중을 낭독기에 읽어 준다(#415-10, #415-11)', async () => {
+  mockServer()
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} online={['푸른 고래']} />)
+  const whale = (await screen.findByText(/푸른 고래/)).closest('li')!
+  expect(whale).toHaveTextContent('푸른 고래, 파랑, 접속 중')
+  expect(screen.getByText(/노란 감자/).closest('li')).toHaveTextContent('노란 감자만든 사람, 파랑')
+  expect(screen.getByText(/노란 감자/).closest('li')).not.toHaveTextContent('접속 중')
+})

@@ -1087,7 +1087,7 @@ export function NotePage({ initial }: Props) {
                 onChange={(c) => void changePaper(c)}
               />
               <MemberLimitControl
-                members={{ noteId: note.id, infoSeq, onNotice: show }}
+                members={{ noteId: note.id, infoSeq, onNotice: show, online: presence.peers.map((p) => p.nickname) }}
                 memberCount={note.memberCount}
                 memberLimit={note.memberLimit}
                 editable={note.isOwner}

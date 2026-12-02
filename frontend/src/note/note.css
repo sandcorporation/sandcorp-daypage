@@ -2494,6 +2494,16 @@
   font-size: 11px;
   color: var(--muted-2);
 }
+.member-online {
+  margin-left: 6px;
+}
+.member-online-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
 .member-confirm {
   display: inline-flex;
   gap: 4px;

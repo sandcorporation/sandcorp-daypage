@@ -13,7 +13,7 @@ type Props = {
   /** 만든 사람이 아닌 참여자가 스스로 나가려 할 때(확인 창은 부르는 쪽에서). 있으면 참여 수가 나가기 창을 여는 단추가 된다 */
   onLeave?: () => void
   /** 있으면 만든 사람에게 참여자 목록(내보내기·다시 허용)을 보인다. onNotice는 그 결과를 알리는 자리 */
-  members?: { noteId: string; infoSeq?: number; onNotice: (text: string) => void }
+  members?: { noteId: string; infoSeq?: number; onNotice: (text: string) => void; online?: readonly string[] }
 }
 
 export function memberLabel(count: number, limit: number | null): string {
