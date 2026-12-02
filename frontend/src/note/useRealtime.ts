@@ -24,6 +24,7 @@ export const CLOSE = {
   closed: 4410,
   /** 노트를 만든 사람이 내보낸 참여자 */
   kicked: 4411,
+  left: 4412,
 } as const
 
 /** 서버 전용 메시지 종류(consumers.py의 MESSAGE_PAGE_ROLLED) */
@@ -59,7 +60,7 @@ export type NoteInfo = { name: string; memberCount: number; memberLimit: number 
 export type NotePageChange = { key: string; dueAt: string; sealHour: number }
 
 /** 다시 연결해도 소용없는 이유. full·away는 사람이 다시 시도할 때까지 접속하지 않는다. */
-export type FatalReason = 'unauthorized' | 'notFound' | 'crowded' | 'full' | 'away' | 'closed' | 'suspended' | 'kicked'
+export type FatalReason = 'unauthorized' | 'notFound' | 'crowded' | 'full' | 'away' | 'closed' | 'suspended' | 'kicked' | 'left'
 
 const FATAL_CODES: Record<number, FatalReason> = {
   [CLOSE.unauthorized]: 'unauthorized',
@@ -70,6 +71,7 @@ const FATAL_CODES: Record<number, FatalReason> = {
   [CLOSE.suspended]: 'suspended',
   [CLOSE.closed]: 'closed',
   [CLOSE.kicked]: 'kicked',
+  [CLOSE.left]: 'left',
 }
 
 type Options = {

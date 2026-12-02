@@ -8,6 +8,7 @@ export const ARRIVE_AT_TITLE = { state: { focusTitle: true } }
 export type ArrivalState = { focusTitle?: boolean; notice?: string } | null
 
 export const noteDeletedNotice = (name: string) => `‘${name}’ 노트를 지웠어요`
+export const noteLeftNotice = (name: string) => `‘${name}’ 노트에서 나갔어요`
 
 /** 그렇게 옮겨 온 화면은 제목(tabIndex=-1)에 초점을 둔다. 링크로 들어온 때는 두지 않는다. */
 export function useFocusOnArrival(title: RefObject<HTMLElement | null>): void {

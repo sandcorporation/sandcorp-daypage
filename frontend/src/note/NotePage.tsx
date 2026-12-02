@@ -46,6 +46,7 @@ import { ConfirmDialog } from "../components/ConfirmDialog";
 import {
   ARRIVE_AT_TITLE,
   noteDeletedNotice,
+  noteLeftNotice,
   useFocusOnArrival,
 } from "../components/useFocusOnArrival";
 import { eulReul } from "../josa";
@@ -124,6 +125,8 @@ export function NotePage({ initial }: Props) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   useFocusOnArrival(titleRef);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
   // 도구 상태. 마지막으로 고른 값을 이 브라우저에 기억해 새로고침·재방문 때 되살린다.
@@ -998,6 +1001,20 @@ export function NotePage({ initial }: Props) {
     }
   }, [note.id, note.name, navigate, show]);
 
+  const leaveNote = useCallback(async () => {
+    setLeaving(true);
+    try {
+      await api<void>(`/api/notes/${note.id}/leave`, { method: "POST" });
+      navigate("/", {
+        state: { ...ARRIVE_AT_TITLE.state, notice: noteLeftNotice(note.name) },
+      });
+    } catch (e) {
+      setLeaving(false);
+      setConfirmLeave(false);
+      show(e instanceof ApiError ? e.message : "노트에서 나가지 못했어요");
+    }
+  }, [note.id, note.name, navigate, show]);
+
   const share = useCallback(async () => {
     try {
       await navigator.clipboard.writeText(note.url);
@@ -1009,6 +1026,8 @@ export function NotePage({ initial }: Props) {
 
   if (fatal === "closed" || fatal === "suspended" || fatal === "kicked")
     return <ErrorScreen kind={fatal} detail={blockedDetail ?? undefined} />;
+  // 같은 사람이 다른 탭에서 노트를 나갔다
+  if (fatal === "left") return <ErrorScreen kind="left" />;
   if (fatal === "crowded") return <ErrorScreen kind="crowded" />;
   // 수용 인원이 가득 찼거나 자리 비움으로 나갔다: 사람이 누를 때만 새로 접속한다.
   if (fatal === "full" || fatal === "away")
@@ -1056,6 +1075,9 @@ export function NotePage({ initial }: Props) {
                 onChange={changeLimit}
                 onDelete={
                   note.isOwner ? () => setConfirmDelete(true) : undefined
+                }
+                onLeave={
+                  note.isOwner ? undefined : () => setConfirmLeave(true)
                 }
               />
               <SealHourControl
@@ -1297,6 +1319,20 @@ export function NotePage({ initial }: Props) {
               함께 쓰던 참여자 {note.memberCount - 1}명도 더는 볼 수 없어요.
             </p>
           )}
+        </ConfirmDialog>
+      )}
+      {confirmLeave && (
+        <ConfirmDialog
+          title={`‘${note.name}’에서 나갈까요?`}
+          confirmLabel="나가기"
+          busy={leaving}
+          onConfirm={leaveNote}
+          onCancel={() => setConfirmLeave(false)}
+        >
+          <p>
+            내가 그린 것은 노트에 그대로 남아요. 받은 링크로 언제든 다시 들어올
+            수 있고, 그때는 새 닉네임을 받아요.
+          </p>
         </ConfirmDialog>
       )}
       {leaveGuard.target !== null && (

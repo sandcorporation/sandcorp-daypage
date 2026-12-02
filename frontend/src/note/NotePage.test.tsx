@@ -192,6 +192,15 @@ test('내보내지거나 정지되면 다시 붙지 않고 그 안내를 보인�
   expect(screen.getByRole('heading', { name: '이 노트에 들어갈 수 없어요' })).toBeInTheDocument()
 })
 
+test('같은 사람이 다른 탭에서 노트를 나가면 다시 붙지 않고 나갔다고 알린다', () => {
+  renderNote()
+  const first = latest()
+  act(() => first.emit('connection-close', [{ code: 4412 }]))
+  expect(first.shouldConnect).toBe(false)
+  expect(screen.getByRole('heading', { name: '노트에서 나갔어요' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '첫 화면으로' })).toBeInTheDocument()
+})
+
 test('끊긴 까닭을 물었는데 이유 없는 403이면 화면의 설명을 그대로 둔다', async () => {
   const request = vi.fn(async () => new Response('<h1>Forbidden</h1>', { status: 403 }))
   vi.stubGlobal('fetch', request)
@@ -664,6 +673,65 @@ describe('성공한 쓰기 알림', () => {
     await userEvent.click(screen.getByRole('button', { name: '이 노트 삭제' }))
     await userEvent.click(screen.getByRole('button', { name: '삭제' }))
     expect(await screen.findByText('‘우리 노트’ 노트를 지웠어요')).toBeInTheDocument()
+  })
+
+  test('참여자가 노트에서 나가면 확인 뒤 홈으로 가고 나간 노트 이름을 넘긴다', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') {
+        calls.push(`${init.method} ${url}`)
+        return new Response(null, { status: 204 })
+      }
+      return respond({})
+    })
+    function Home() {
+      return <p>{(useLocation().state as ArrivalState)?.notice}</p>
+    }
+    render(
+      <MemoryRouter initialEntries={['/note/n1']}>
+        <Routes>
+          <Route path="/note/n1" element={<NotePage initial={NOTE} />} />
+          <Route path="/" element={<Home />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: '이 노트 삭제' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+    // 확인 창: 처음 초점은 「취소」, 아직 보내지 않았다
+    expect(screen.getByRole('button', { name: '취소' })).toHaveFocus()
+    expect(calls).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('‘우리 노트’ 노트에서 나갔어요')).toBeInTheDocument()
+    expect(calls).toEqual(['POST /api/notes/n1/leave'])
+  })
+
+  test('나가기가 거절되면 노트에 남아 까닭을 알린다', async () => {
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) =>
+      init.method === 'POST' ? respond({ code: 'owner_cannot_leave', detail: '노트를 만든 사람은 나갈 수 없어요.' }, 400) : respond({}),
+    )
+    render(
+      <MemoryRouter>
+        <NotePage initial={NOTE} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('노트를 만든 사람은 나갈 수 없어요.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '나가기' })).not.toBeInTheDocument()
+  })
+
+  test('주인에게는 나가기가 없고 삭제만 있다', async () => {
+    vi.stubGlobal('fetch', async () => respond({ members: [], kicked: [] }))
+    render(
+      <MemoryRouter>
+        <NotePage initial={{ ...NOTE, isOwner: true }} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    expect(screen.queryByRole('button', { name: '노트에서 나가기' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '이 노트 삭제' })).toBeInTheDocument()
   })
 
   test.each([

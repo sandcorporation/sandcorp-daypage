@@ -10,6 +10,8 @@ type Props = {
   onChange: (limit: number | null) => Promise<void>
   /** 만든 사람이 노트를 지우려 할 때(확인 창은 부르는 쪽에서) */
   onDelete?: () => void
+  /** 만든 사람이 아닌 참여자가 스스로 나가려 할 때(확인 창은 부르는 쪽에서). 있으면 참여 수가 나가기 창을 여는 단추가 된다 */
+  onLeave?: () => void
   /** 있으면 만든 사람에게 참여자 목록(내보내기·다시 허용)을 보인다. onNotice는 그 결과를 알리는 자리 */
   members?: { noteId: string; infoSeq?: number; onNotice: (text: string) => void }
 }
@@ -20,7 +22,7 @@ export function memberLabel(count: number, limit: number | null): string {
 
 /** 헤더의 정원 표시. 만든 사람은 눌러서 정원을 바꾼다.
  * 키보드 화살표는 한 칸마다 값을 바꾸므로, 고르는 것만으로는 저장하지 않고 저장 단추나 Enter로 바꾼다. */
-export function MemberLimitControl({ memberCount, memberLimit, editable, onChange, onDelete, members }: Props) {
+export function MemberLimitControl({ memberCount, memberLimit, editable, onChange, onDelete, onLeave, members }: Props) {
   const [open, setOpen] = useState(false)
   // 고르고 아직 저장하지 않은 값. undefined면 지금 정원을 보인다(null은 무제한)
   const [picked, setPicked] = useState<number | null | undefined>(undefined)
@@ -40,11 +42,43 @@ export function MemberLimitControl({ memberCount, memberLimit, editable, onChang
   const label = memberLabel(memberCount, memberLimit)
   // 자릿수가 늘어도(9→10명) 배지 폭이 그대로이게, 두 자리일 때의 폭을 잡아 둔다. 폭이 바뀌면 머리글 줄이 바뀔 수 있다
   const widest = label.replace(/\d+/g, (n) => '0'.repeat(Math.max(2, n.length)))
-  if (!editable)
+  if (!editable && !onLeave)
     return (
       <span className="member-badge" data-widest={widest}>
         {label}
       </span>
+    )
+  if (!editable && onLeave)
+    return (
+      <div className="member-control" ref={ref}>
+        <button
+          ref={badgeRef}
+          type="button"
+          className="member-badge member-badge-btn"
+          data-widest={widest}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          onClick={() => setOpen(!open)}
+        >
+          {label}
+        </button>
+        {open && (
+          <div className="member-popover" role="dialog" aria-label="참여자">
+            <button
+              type="button"
+              className="member-delete member-leave"
+              onClick={() => {
+                // 이 단추는 사라지므로, 확인 창이 닫힐 때 돌려줄 자리로 먼저 옮긴다
+                badgeRef.current?.focus()
+                setOpen(false)
+                onLeave()
+              }}
+            >
+              노트에서 나가기
+            </button>
+          </div>
+        )}
+      </div>
     )
 
   // 고른 사이에 참여자가 늘어 고를 수 없게 된 값은 버린다

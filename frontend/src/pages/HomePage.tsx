@@ -12,6 +12,8 @@ import { eulReul } from '../josa'
 import { ErrorScreen, LoadingScreen } from './ErrorScreen'
 import './home.css'
 
+const SEAL_HOURS = Array.from({ length: 24 }, (_, h) => h)
+
 export function HomePage() {
   const { me, error, reload } = useMe()
   if (error instanceof ApiError && error.status === 401) return <Landing />
@@ -127,6 +129,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [memberLimit, setMemberLimit] = useState<number | null>(null)
+  const [sealHour, setSealHour] = useState(0)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<MyNote | null>(null)
@@ -179,7 +182,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
     try {
       const note = await api<{ id: string }>('/api/notes', {
         method: 'POST',
-        body: JSON.stringify({ name, memberLimit }),
+        body: JSON.stringify({ name, memberLimit, sealHour }),
       })
       navigate(`/note/${note.id}`, ARRIVE_AT_TITLE)
     } catch (err) {
@@ -232,6 +235,16 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
             />
           </label>
           <MemberLimitPicker value={memberLimit} onChange={setMemberLimit} />
+          <label className="field">
+            <span>새 페이지 시각</span>
+            <select value={sealHour} onChange={(e) => setSealHour(Number(e.target.value))}>
+              {SEAL_HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, '0')}:00
+                </option>
+              ))}
+            </select>
+          </label>
           <button type="submit" className="btn btn-primary btn-lg" aria-disabled={creating || undefined}>
             {creating ? '만드는 중…' : '노트 만들기'}
           </button>

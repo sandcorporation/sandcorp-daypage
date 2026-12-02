@@ -96,7 +96,20 @@ test('새 노트를 만들면 그 노트로 이동한다', async () => {
   await userEvent.click(screen.getByRole('button', { name: '노트 만들기' }))
   expect(await screen.findByText('노트 화면')).toBeInTheDocument()
   const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/notes')!
-  expect(JSON.parse(String(init?.body))).toEqual({ name: '캠핑 준비', memberLimit: 4 })
+  expect(JSON.parse(String(init?.body))).toEqual({ name: '캠핑 준비', memberLimit: 4, sealHour: 0 })
+})
+
+test('노트를 만들 때 새 페이지 시각을 고른다(기본은 00:00)', async () => {
+  const fetchMock = mockApi((url) => (url === '/api/notes' ? { id: 'new123', url: 'x' } : { authenticated: true, notes: [] }))
+  renderHome()
+  const select = await screen.findByLabelText('새 페이지 시각')
+  expect(select).toHaveValue('0')
+  expect(screen.getAllByRole('option', { name: /^\d\d:00$/ })).toHaveLength(24)
+  await userEvent.selectOptions(select, '4')
+  await userEvent.click(screen.getByRole('button', { name: '노트 만들기' }))
+  await screen.findByText('노트 화면')
+  const [, init] = fetchMock.mock.calls.find(([url]) => url === '/api/notes')!
+  expect(JSON.parse(String(init?.body))).toMatchObject({ sealHour: 4 })
 })
 
 test('다른 화면에서 동작을 마치고 오면 제목에 초점을 둔다', async () => {

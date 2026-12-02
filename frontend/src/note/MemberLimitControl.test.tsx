@@ -83,3 +83,19 @@ test('참여자에게는 정원이 글자로만 보인다', () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
   expect(screen.getByText('참여 2 / 4명')).toBeInTheDocument()
 })
+
+test('만든 사람이 아닌 참여자는 참여 수 단추에서 나가기를 부른다. 정원 선택은 없다', async () => {
+  const onLeave = vi.fn()
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onChange={vi.fn()} onLeave={onLeave} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+  expect(onLeave).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '참여 3 / 4명' })).toHaveFocus()
+})
+
+test('나가기를 주지 않으면(주인) 참여 수는 글자일 뿐이다', () => {
+  render(<MemberLimitControl memberCount={1} memberLimit={null} editable={false} onChange={vi.fn()} />)
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+})
