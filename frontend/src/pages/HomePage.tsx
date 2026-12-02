@@ -1,5 +1,5 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { logout, useMe, type MyNote, type Suspension } from '../auth/me'
@@ -130,6 +130,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
   const [name, setName] = useState('')
   const [memberLimit, setMemberLimit] = useState<number | null>(null)
   const [sealHour, setSealHour] = useState(0)
+  const sealHourId = useId()
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<MyNote | null>(null)
@@ -235,16 +236,16 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
             />
           </label>
           <MemberLimitPicker value={memberLimit} onChange={setMemberLimit} />
-          <label className="field">
-            <span>새 페이지 시각</span>
-            <select value={sealHour} onChange={(e) => setSealHour(Number(e.target.value))}>
+          <div className="field">
+            <label htmlFor={sealHourId}>새 페이지 시각</label>
+            <select id={sealHourId} value={sealHour} onChange={(e) => setSealHour(Number(e.target.value))}>
               {SEAL_HOURS.map((h) => (
                 <option key={h} value={h}>
                   {String(h).padStart(2, '0')}:00
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <button type="submit" className="btn btn-primary btn-lg" aria-disabled={creating || undefined}>
             {creating ? '만드는 중…' : '노트 만들기'}
           </button>
