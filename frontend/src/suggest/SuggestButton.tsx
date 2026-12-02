@@ -68,8 +68,8 @@ export function SuggestButton({ noteId, context }: Props) {
         ref={ref}
         type="button"
         className="news-btn"
-        aria-label="기능 건의"
-        title="기능 건의"
+        aria-label="건의"
+        title="건의"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}

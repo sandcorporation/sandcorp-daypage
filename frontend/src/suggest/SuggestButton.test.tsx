@@ -13,7 +13,7 @@ afterEach(() => vi.unstubAllGlobals())
 test('건의를 적어 보내면 노트 id와 함께 보내고 고맙다고 알린다', async () => {
   const fetchMock = stubFetch(201, { id: 1 })
   render(<SuggestButton noteId="note-1" />)
-  await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+  await userEvent.click(screen.getByRole('button', { name: '건의' }))
   const dialog = screen.getByRole('dialog', { name: '기능 건의' })
   expect(dialog).toBeInTheDocument()
   const send = screen.getByRole('button', { name: '보내기' })
@@ -32,7 +32,7 @@ test('보낼 때의 화면 상태와 기기 정보를 함께 보내고, 그렇�
   // 보내는 순간의 상태를 읽는다(창을 연 때가 아니라)
   let tool = 'pen'
   render(<SuggestButton noteId="note-1" context={() => ({ tool, fingerMoves: true })} />)
-  await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+  await userEvent.click(screen.getByRole('button', { name: '건의' }))
   expect(screen.getByRole('dialog', { name: '기능 건의' })).toHaveTextContent('화면 설정')
   await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), '입력창이 안 떠요')
   tool = 'text'
@@ -47,7 +47,7 @@ test('보낼 때의 화면 상태와 기기 정보를 함께 보내고, 그렇�
 test('서버가 거절하면 이유를 보여 주고 쓴 글은 남겨 둔다', async () => {
   stubFetch(429, { code: 'too_many', detail: '오늘은 건의를 많이 남기셨어요. 내일 다시 보내 주세요.' })
   render(<SuggestButton noteId="note-1" />)
-  await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+  await userEvent.click(screen.getByRole('button', { name: '건의' }))
   await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), '하나 더')
   await userEvent.click(screen.getByRole('button', { name: '보내기' }))
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('내일 다시'))
@@ -59,7 +59,7 @@ test('보내는 동안에도, 보낸 뒤와 닫은 뒤에도 초점이 body로 �
   const fetchMock = vi.fn(() => new Promise<Response>((resolve) => (respond = resolve)))
   vi.stubGlobal('fetch', fetchMock)
   render(<SuggestButton />)
-  const opener = screen.getByRole('button', { name: '기능 건의' })
+  const opener = screen.getByRole('button', { name: '건의' })
   await userEvent.click(opener)
   await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), '하나')
   await userEvent.click(screen.getByRole('button', { name: '보내기' }))

@@ -140,7 +140,7 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
             aria-describedby={warningId}
             onClick={() => void save()}
           >
-            저장
+            시각 저장
           </button>
         </div>
       )}

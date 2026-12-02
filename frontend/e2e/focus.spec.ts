@@ -80,7 +80,7 @@ test('#173 「이 장 모두 지우기」 확인 창이 닫히면 지우개 창�
 test('#183 건의를 보내고 닫는 동안 초점이 body로 빠지지 않는다', async ({ page }) => {
   await openNote(page)
   await page.route('**/api/suggestions', (route) => route.fulfill({ status: 201, json: { id: 1 } }))
-  const opener = page.getByRole('button', { name: '기능 건의' })
+  const opener = page.getByRole('button', { name: '건의' })
   await opener.click()
   await page.getByRole('textbox', { name: '건의 내용' }).fill('하나')
   await page.getByRole('button', { name: '보내기' }).press('Enter')

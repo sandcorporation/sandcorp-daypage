@@ -54,7 +54,7 @@ test('선택을 옮기는 동안에는 저장하지 않고, 저장을 눌러야 
   for (const h of [1, 2, 12, 18]) pick(h)
   expect(onChange).not.toHaveBeenCalled()
   expect(select()).toHaveValue('18')
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).toHaveBeenCalledTimes(1)
   expect(onChange).toHaveBeenCalledWith(18)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -88,7 +88,7 @@ test('Escape는 저장하지 않고 닫으며 초점이 단추로 돌아오고, 
 test('그대로 저장하면 요청 없이 닫는다', async () => {
   const onChange = renderControl()
   await userEvent.click(trigger())
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
@@ -157,10 +157,10 @@ test('경고가 뜨기 전에 시각이 지나 버렸으면 첫 저장은 보내
   await userEvent.click(trigger())
   pick(16)
   vi.setSystemTime(new Date('2026-10-15T16:00:00+09:00')) // 다음 틱 전
-  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  fireEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.getByText(WARNING)).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).toHaveBeenCalledWith(16)
 })
 

@@ -39,7 +39,7 @@ test('#172 아래 단추들이 모두 화면 안에 있고 서로 덮지 않는�
   const blocked = await blockedAll(buttons)
   expect(blocked.length).toBeGreaterThan(0)
   expect(blocked.filter((b) => b.reason)).toEqual([])
-  await page.getByRole('button', { name: '기능 건의' }).tap()
+  await page.getByRole('button', { name: '건의' }).tap()
   await expect(page.getByRole('dialog', { name: '기능 건의' })).toBeVisible()
   expect(await noSideScroll(page)).toBe(true)
 })

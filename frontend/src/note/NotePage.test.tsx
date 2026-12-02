@@ -274,7 +274,7 @@ describe('작은 화면 아래 알약(#395)', () => {
     expect(order.filter((n) => n !== '단축키').map((n) => n?.replace(/ \(.*\)$/, ''))).toEqual([
       '연결하는 중…',
       '새 소식',
-      '기능 건의',
+      '건의',
       '손가락으로 화면 옮기기',
       '화면 고정',
       '돌리기',
@@ -520,7 +520,7 @@ test('건의를 보내면 지금 도구·펜 전용 모드 같은 화면 상태�
   act(() => latest().emit('sync', [true]))
   await userEvent.click(screen.getByRole('button', { name: '글씨' }))
   await userEvent.click(screen.getByRole('button', { name: '손가락으로 화면 옮기기' }))
-  await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+  await userEvent.click(screen.getByRole('button', { name: '건의' }))
   await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), '입력창이 안 떠요')
   await userEvent.click(screen.getByRole('button', { name: '보내기' }))
   await waitFor(() => expect(screen.getByText(/고마워요/)).toBeInTheDocument())
@@ -574,7 +574,7 @@ test.each([
   await userEvent.click(screen.getByRole('button', { name: '새 페이지 00:00' }))
   await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }), '12')
   expect(patch).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(await screen.findByText(message)).toHaveAttribute('role', 'status')
   // 기록에 남은 장을 바로 보관했을 때만 주인에게도 그 장으로 가는 단추가 있다(#425)
   expect(screen.queryAllByRole('button', { name: '지난 페이지 보기' })).toHaveLength(history ? 1 : 0)
@@ -623,7 +623,7 @@ describe('단축키', () => {
     await userEvent.keyboard('p')
     expect(screen.getByRole('button', { name: /^펜/ })).toHaveAttribute('aria-pressed', 'true')
 
-    await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+    await userEvent.click(screen.getByRole('button', { name: '건의' }))
     await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), 'e')
     expect(screen.getByRole('button', { name: /^펜/ })).toHaveAttribute('aria-pressed', 'true')
   })
@@ -1271,7 +1271,7 @@ describe('새 페이지 알림', () => {
     connect()
     await userEvent.click(screen.getByRole('button', { name: /^새 페이지 \d/ }))
     await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }), '2')
-    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
     const before = latest()
     roll() // 서버는 저장 요청을 처리하는 동안 보낸다
     for (const answer of readFirst ? [() => answerRead(), () => answerPatch()] : [() => answerPatch(), () => answerRead()]) {
