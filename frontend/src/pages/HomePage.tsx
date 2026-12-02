@@ -308,7 +308,8 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
                   <Link to={`/note/${n.id}`} className="note-card">
                     <span className="note-card-thumb" aria-hidden="true" />
                     <span className="note-card-body">
-                      <span className="note-card-name">{n.name}</span>
+                      {/* 좁은 카드에서 줄인 이름은 툴팁으로 끝까지 본다(#439) */}
+                      <span className="note-card-name" title={n.name}>{n.name}</span>
                       <span className="note-card-meta">
                         참여 {n.memberCount}
                         {n.memberLimit ? ` / ${n.memberLimit}` : ''}명{n.isOwner ? ' · 내가 만듦' : ''}
@@ -327,8 +328,8 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
                       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                         <path d="M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      {/* 단추 이름(aria-label)이 어느 노트인지까지 말한다. 폰은 아이콘만 */}
-                      <span className="note-delete-label" aria-hidden="true">지우기</span>
+                      {/* 보이는 낱말은 단추 이름(「노트 삭제: …」)에 든 「삭제」다(#439). 좁은 카드는 아이콘만 */}
+                      <span className="note-delete-label" aria-hidden="true">삭제</span>
                     </button>
                   )}
                 </li>

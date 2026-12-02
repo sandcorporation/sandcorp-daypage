@@ -32,11 +32,11 @@ test('#171 390 닫힌 노트를 지우려 하면 운영 사유가 확인 창 안
 
   await page.goto('/')
   const trash = page.getByRole('button', { name: '노트 삭제: e2e 닫힌 노트', exact: true })
-  // #434 넓은 화면은 아이콘 옆에 「지우기」를 두고 폰은 아이콘만이다
-  await expect(trash.getByText('지우기')).toBeHidden()
-  await page.setViewportSize({ width: 1024, height: 768 })
-  await expect(trash.getByText('지우기')).toBeVisible()
+  // #439 카드 폭 300px 이상이면 아이콘 옆에 「삭제」를 두고, 좁은 카드는 아이콘만이다
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect(trash.getByText('삭제')).toBeHidden()
   await page.setViewportSize({ width: 390, height: 844 })
+  await expect(trash.getByText('삭제')).toBeVisible()
   await trash.tap()
   const dialog = page.getByRole('alertdialog', { name: '노트 지우기 — ‘e2e 닫힌 노트’' })
   await expect(dialog).toBeVisible()
@@ -114,5 +114,24 @@ test('390 홈·노트·기록·없는 노트에 이름 없는 단추·링크가 
     await ready.first().waitFor()
     expect(await unnamed(), url).toEqual([])
     expect(await noSideScroll(page), url).toBe(true)
+  }
+})
+
+test('#439 1280 3열의 좁은 카드도 노트 이름 칸이 넓고, 1024·768 의 「삭제」 글은 단추 이름 안에 있다', async ({ page }) => {
+  const owner = await apiAs(page.context(), freshKakaoId())
+  const long = '우리 가족 여름 여행 낙서장 2026'
+  for (const name of [long, `${long} 둘`, `${long} 셋`]) await owner('POST', '/api/notes', { name, memberLimit: 2 })
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  const name = page.getByText(long, { exact: true })
+  await expect(name).toHaveAttribute('title', long)
+  await expect(page.locator('.note-item')).toHaveCount(3)
+  const width = await name.evaluate((el) => el.getBoundingClientRect().width)
+  expect(width).toBeGreaterThanOrEqual(120)
+  for (const w of [1024, 768]) {
+    await page.setViewportSize({ width: w, height: 800 })
+    const trash = page.getByRole('button', { name: `노트 삭제: ${long}`, exact: true })
+    await expect(trash.getByText('삭제')).toBeVisible()
+    await expect(trash).toHaveAccessibleName(new RegExp((await trash.innerText()).trim()))
   }
 })
