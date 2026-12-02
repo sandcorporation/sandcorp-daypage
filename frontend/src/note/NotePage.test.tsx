@@ -572,7 +572,7 @@ test.each([
   act(() => latest().emit('sync', [true]))
   act(() => draw(latest().awareness.doc))
   await userEvent.click(screen.getByRole('button', { name: '새 페이지 00:00' }))
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각' }), '12')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }), '12')
   expect(patch).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: '저장' }))
   expect(await screen.findByText(message)).toHaveAttribute('role', 'status')
@@ -1270,7 +1270,7 @@ describe('새 페이지 알림', () => {
     watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
     connect()
     await userEvent.click(screen.getByRole('button', { name: /^새 페이지 \d/ }))
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각' }), '2')
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }), '2')
     await userEvent.click(screen.getByRole('button', { name: '저장' }))
     const before = latest()
     roll() // 서버는 저장 요청을 처리하는 동안 보낸다

@@ -284,7 +284,7 @@ function MyNotes({ notes, onChanged, suspension }: { notes: MyNote[]; onChanged:
           </label>
           <MemberLimitPicker value={memberLimit} onChange={setMemberLimit} />
           <div className="field">
-            <label htmlFor={sealHourId}>새 페이지 시각</label>
+            <label htmlFor={sealHourId}>새 페이지 시각(정각)</label>
             <select id={sealHourId} value={sealHour} onChange={(e) => setSealHour(Number(e.target.value))}>
               {SEAL_HOURS.map((h) => (
                 <option key={h} value={h}>

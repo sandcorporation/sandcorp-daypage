@@ -108,9 +108,9 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
             {outcome}
           </p>
           <label className="member-limit-row">
-            새 페이지가 열리는 시각
+            새 페이지 시각(정각)
             <select
-              aria-label="새 페이지 시각"
+              aria-label="새 페이지 시각(정각)"
               value={draft}
               onChange={(e) => setDraft(Number(e.target.value))}
               onKeyDown={(e) => {

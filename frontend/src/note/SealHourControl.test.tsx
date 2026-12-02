@@ -23,7 +23,7 @@ function renderControl(sealHour = 0, clockOffset = 0) {
 }
 
 const trigger = () => screen.getByRole('button', { name: /^새 페이지 \d/ })
-const select = () => screen.getByRole('combobox', { name: '새 페이지 시각' }) as HTMLSelectElement
+const select = () => screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }) as HTMLSelectElement
 const pick = (hour: number) => fireEvent.change(select(), { target: { value: String(hour) } })
 
 test('봉인 시각 표시 문구', () => {

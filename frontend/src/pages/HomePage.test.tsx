@@ -137,10 +137,10 @@ test('새 노트를 만들면 그 노트로 이동한다', async () => {
 test('노트를 만들 때 새 페이지 시각을 고른다(기본은 00:00)', async () => {
   const fetchMock = mockApi((url) => (url === '/api/notes' ? { id: 'new123', url: 'x' } : { authenticated: true, notes: [] }))
   renderHome()
-  const select = await screen.findByLabelText('새 페이지 시각')
+  const select = await screen.findByLabelText('새 페이지 시각(정각)')
   expect(select).toHaveValue('0')
   // 라벨과 고른 시각이 붙어 「시각00:00」으로 읽히지 않게 라벨은 따로 이름을 준다(#410)
-  expect(screen.getByRole('combobox', { name: '새 페이지 시각' })).toBe(select)
+  expect(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' })).toBe(select)
   expect(screen.getAllByRole('option', { name: /^\d\d:00$/ })).toHaveLength(24)
   await userEvent.selectOptions(select, '4')
   await userEvent.click(screen.getByRole('button', { name: '노트 만들기' }))
