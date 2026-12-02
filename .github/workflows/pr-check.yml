@@ -165,7 +165,7 @@ jobs:
       POSTGRES_PASSWORD: daypage
       UV_LINK_MODE: copy
       UV_PYTHON_DOWNLOADS: never
-      E2E_WORKERS: "4"
+      E2E_WORKERS: "3"
     defaults:
       run:
         working-directory: frontend
@@ -204,7 +204,13 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
-      - run: pnpm e2e
+      - run: |
+          vmstat 5 > "$RUNNER_TEMP/vmstat.txt" &
+          (while true; do top -b -n 1 -o %CPU | sed -n '7,12p' >> "$RUNNER_TEMP/top.txt"; echo --- >> "$RUNNER_TEMP/top.txt"; sleep 20; done) &
+          pnpm e2e
+      - if: always()
+        run: |
+          nproc; cat "$RUNNER_TEMP/vmstat.txt" | tail -50; cat "$RUNNER_TEMP/top.txt" | tail -60
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
