@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { fakePeers, openNote } from './helpers'
 
-// #420-7 #420-15 폰 머리: 360·390 에서 단추 줄이 한 줄이고, 아이콘 단추는 눈에 보이는 34px 이되 누르는 자리는 44px 이다.
+// #420-7 #420-15 폰 머리: 360·390 에서 단추 줄이 한 줄이고, 아이콘 단추는 눈에 보이는 40px(#443-23) 이고 누르는 자리는 그보다 넓다(위아래 44px).
 for (const width of [360, 390]) {
   test.describe(`${width}`, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true })
