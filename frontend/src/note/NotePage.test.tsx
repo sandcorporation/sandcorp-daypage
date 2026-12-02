@@ -1439,6 +1439,23 @@ describe('떠나기 전 확인', () => {
     })
   })
 
+  // #443-6 새로고침·브라우저 확인으로 떠나도 개수를 적어 돌아오면 알린다
+  test('문서를 떠날 때(pagehide) 확인하지 못한 개수를 적고, bfcache로 되살아나면 거둔다', () => {
+    sessionStorage.clear()
+    renderNote()
+    live()
+    const mark = () => sessionStorage.getItem('daypage:leftUnsent:n1')
+    const hide = () => act(() => void window.dispatchEvent(new Event('pagehide')))
+    hide()
+    expect(mark()).toBeNull()
+    offline()
+    draw()
+    hide()
+    expect(JSON.parse(mark()!)).toEqual({ pageKey: NOTE.page.key, count: 1 })
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })))
+    expect(mark()).toBeNull()
+  })
+
   // #252 앱 안 링크(「기록」)로 노트를 떠날 때도 묻는다
   function renderRoutes() {
     render(

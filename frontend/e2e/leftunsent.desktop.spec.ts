@@ -54,7 +54,8 @@ test('#443-5 offline 사건만 나고 소켓이 살아 있으면 서버가 확�
   await expect(page.locator('.history-meta').first()).toContainText('획 4개')
 })
 
-test('#443-5 소켓이 닫힌 진짜 끊김에서 두고 떠나면 묻고, 돌아오면 알린다', async ({ page }) => {
+/** 서버 쪽 소켓을 닫고 다시 붙지 못하게 하는 진짜 끊김. `restore`를 부르면 다음 연결부터 붙는다 */
+async function cuttableSocket(page: Page) {
   let down = false
   const sockets: { close: () => Promise<void> }[] = []
   await page.routeWebSocket(/\/ws\/notes\//, (socket) => {
@@ -62,10 +63,33 @@ test('#443-5 소켓이 닫힌 진짜 끊김에서 두고 떠나면 묻고, 돌�
     socket.connectToServer()
     sockets.push(socket)
   })
+  return {
+    async cut() {
+      down = true
+      await Promise.all(sockets.map((s) => s.close()))
+      await expect(page.locator('.connection-pill')).toContainText('다시 연결하는 중')
+    },
+    restore: () => void (down = false),
+  }
+}
+
+test('#443-6 끊긴 채 새로고침해 떠나도 돌아온 화면이 알린다', async ({ page }) => {
+  const socket = await cuttableSocket(page)
   const { drawBoth, saved } = await openAndDraw(page)
-  down = true
-  await Promise.all(sockets.map((s) => s.close()))
-  await expect(page.locator('.connection-pill')).toContainText('다시 연결하는 중')
+  await socket.cut()
+  await drawBoth()
+  socket.restore()
+  page.once('dialog', (d) => void d.accept())
+  await page.reload()
+  await expect(leftNotice(page)).toContainText('변경 2개')
+  await connected(page)
+  expect(await saved()).toBe(2)
+})
+
+test('#443-5 소켓이 닫힌 진짜 끊김에서 두고 떠나면 묻고, 돌아오면 알린다', async ({ page }) => {
+  const socket = await cuttableSocket(page)
+  const { drawBoth, saved } = await openAndDraw(page)
+  await socket.cut()
   await drawBoth()
   expect(await asksOnUnload(page)).toBe(true)
   await page.goBack()
@@ -73,7 +97,7 @@ test('#443-5 소켓이 닫힌 진짜 끊김에서 두고 떠나면 묻고, 돌�
   await dialogOf(page).getByRole('button', { name: '떠나기' }).click()
   await expect(page).toHaveURL(/\/$/)
 
-  down = false
+  socket.restore()
   await page.goForward()
   await expect(leftNotice(page)).toContainText('변경 2개')
   await connected(page)

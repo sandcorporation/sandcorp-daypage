@@ -685,6 +685,19 @@ export function NotePage({ initial }: Props) {
   useLeaveWarning(unsent > 0);
   const online = useOnline();
   const leaveGuard = useInAppLeaveGuard(unsent > 0);
+  // 새로고침·브라우저 확인으로 떠나도 돌아오면 알리게 개수만 적는다(#443-6). 화면이 되살아나면(bfcache) 변경도 남아 있어 거둔다
+  useEffect(() => {
+    const onPageHide = () => rememberLeftUnsent(note.id, note.page.key, unsent);
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) takeLeftUnsent(note.id, note.page.key);
+    };
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, [note.id, note.page.key, unsent]);
   // 지난번에 확인하지 못한 변경을 두고 이 장을 떠났으면 한 번 알린다(#432)
   useEffect(() => {
     const left = takeLeftUnsent(note.id, note.page.key);
