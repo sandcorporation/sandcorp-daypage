@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import { useAnnouncer } from '../components/useAnnouncer'
 import { usePhotos } from './PhotoLayer'
 import { deletePhoto, movePhoto, PHOTO_LIMIT, photoNames, photoUrl, type Photo } from './photos'
+import type { UndoStep } from './undo'
 
 const EYE = 'M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z'
 const EYE_OFF = 'M2 10s3-6 8-6c2 0 3.6.8 4.9 1.8M18 10s-3 6-8 6c-2 0-3.6-.8-4.9-1.8M3 17L17 3'
@@ -34,13 +35,17 @@ type Props = {
   onAdd: () => void
   /** 붙일 수 없을 때의 까닭(한도·올리는 중) */
   addBlocked: string | null
+  /** 목록에서 사진을 뺀 뒤(알림 자리). step: 그 빼기만 담은 되돌리기 단계 */
+  onRemoved: (step: UndoStep) => void
+  /** 되돌리기 한 단계로 묶는다(useUndo) */
+  inStep: (prev: UndoStep, change: () => void) => UndoStep
 }
 
 /**
  * 사진 패널: 이 페이지에 붙은 사진을 레이어 패널처럼 한눈에 보고 붙이기·빼기·겹치는 순서·숨기기를 한다.
  * 줄을 누르면 그 사진이 있는 자리로 지면을 옮긴다.
  */
-export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighlight, onAdd, addBlocked }: Props) {
+export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighlight, onAdd, addBlocked, onRemoved, inStep }: Props) {
   // 패널이 닫히면 강조를 푼다
   const highlightRef = useRef(onHighlight)
   useEffect(() => {
@@ -126,8 +131,8 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                   title="모두에게서 빼기"
                   onClick={() => {
                     onHighlight?.(null)
-                    deletePhoto(doc, p.id, origin)
-                    announce(`사진을 뺐어요: ${name}`)
+                    // 지면에서 뺄 때와 같은 알림(되돌리기)을 띄운다(#443-12)
+                    onRemoved(inStep(null, () => deletePhoto(doc, p.id, origin)))
                   }}
                 >
                   <Icon d={TRASH} />

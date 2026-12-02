@@ -41,6 +41,7 @@ import {
 } from "../page/tools";
 import type { ShapeFill, ShapeKind } from "../page/shapes";
 import { hasSelection, useEditTools } from "../page/useEditTools";
+import type { UndoStep } from "../page/undo";
 import { keyTargetOf, useUndo } from "../page/useUndo";
 import { useNavigate } from "react-router";
 import { kakaoLoginHref } from "../components/Brand";
@@ -129,7 +130,7 @@ export function NotePage({ initial }: Props) {
         setBlockedDetail(e.message);
     });
   }, [fatal, note.id]);
-  const { toast, show, kept } = useToast();
+  const { toast, show, kept, drop } = useToast();
   // 작은 화면(아래 도구가 한 알약에 모인다, #395)
   const phone = useIsPhone();
   const navigate = useNavigate();
@@ -393,6 +394,15 @@ export function NotePage({ initial }: Props) {
     onPlaced: () => setTool("select"),
     show,
   });
+  // 알림의 「되돌리기」는 그 빼기가 되돌리기 맨 위일 때만 둔다(#443-12)
+  const photoRemoved = useCallback(
+    (step: UndoStep) => {
+      const action = { label: "되돌리기", onClick: history.undo };
+      show("사진을 뺐어요", action);
+      history.whenBuried(step, () => drop(action));
+    },
+    [history, show, drop],
+  );
   // 도형 곡선을 찍는 중이면 되돌리기는 획 대신 마지막으로 찍은 점을 지운다.
   const curveControl = useRef<{ undoPoint: () => void } | null>(null);
   const [curvePoints, setCurvePoints] = useState(0);
@@ -1235,6 +1245,8 @@ export function NotePage({ initial }: Props) {
                 onToggleHidden={toggleHiddenPhoto}
                 onHighlight={setHighlightPhoto}
                 onAdd={photoPicker.open}
+                onRemoved={photoRemoved}
+                inStep={history.inStep}
                 addBlocked={photoPicker.blocked}
               />
             ) : undefined
@@ -1332,7 +1344,7 @@ export function NotePage({ initial }: Props) {
               origin={origin}
               onPreview={setPhotoDrag}
               hidden={hiddenPhotos}
-              onRemoved={() => show("사진을 뺐어요", { label: "되돌리기", onClick: undo })}
+              onRemoved={photoRemoved}
               inStep={history.inStep}
             />
           )}

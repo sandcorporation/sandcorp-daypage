@@ -49,6 +49,10 @@ export function useToast(duration = 2200) {
     [duration, hideBrief],
   )
   const kept = useCallback(() => keptNow.current, [])
+  /** 그 단추를 단 짧은 알림이 아직 떠 있으면 거둔다(단추가 할 일이 없어졌을 때) */
+  const drop = useCallback((action: ToastAction) => {
+    setMessages((m) => (m.brief?.action === action ? { ...m, brief: null } : m))
+  }, [])
 
   useEffect(() => {
     if (!keptMessage) return
@@ -176,5 +180,5 @@ export function useToast(duration = 2200) {
     </div>
   )
 
-  return { toast, show, kept }
+  return { toast, show, kept, drop }
 }

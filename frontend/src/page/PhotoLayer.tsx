@@ -110,8 +110,8 @@ type ControlsProps = {
   onPreview: (drag: PhotoDrag | null) => void
   /** 내 화면에서만 숨긴 사진(손잡이도 숨긴다) */
   hidden?: ReadonlySet<string>
-  /** 지면에서 사진을 뺀 뒤(알림 자리) */
-  onRemoved?: () => void
+  /** 지면에서 사진을 뺀 뒤(알림 자리). step: 그 빼기만 담은 되돌리기 단계 */
+  onRemoved?: (step: UndoStep) => void
   /** 이어 누른 화살표를 되돌리기 한 단계로 묶는다(useUndo) */
   inStep: (prev: UndoStep, change: () => void) => UndoStep
 }
@@ -353,8 +353,8 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
           // 단추는 사진과 함께 사라진다
           focusSpot(e.currentTarget.closest<HTMLElement>('.page-viewport'))
           // 알림의 「되돌리기」가 이 빼기만 되살리게 따로 한 단계로 둔다(#434-14)
-          inStep(null, () => deletePhoto(doc, photo.id, origin))
-          onRemoved?.()
+          const step = inStep(null, () => deletePhoto(doc, photo.id, origin))
+          onRemoved?.(step)
         }}
       >
         ×

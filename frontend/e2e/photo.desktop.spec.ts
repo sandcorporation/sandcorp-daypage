@@ -99,3 +99,28 @@ test('#434-14 작은 사진의 바깥 손잡이는 사진 테두리를 조금도
   await toast(page, '사진을 뺐어요').getByRole('button', { name: '되돌리기' }).click()
   await expect(photosOnPage(page)).toHaveCount(1)
 })
+
+test('#443-12 「사진을 뺐어요 · 되돌리기」는 목록에서 빼도 뜨고, 다음 내 편집 때 거둔다', async ({ page }) => {
+  await openNote(page)
+  await pick(page, png())
+  await expect(photosOnPage(page)).toHaveCount(1)
+  const remove = page.getByRole('button', { name: '사진 1 모두에게서 빼기' })
+  const openPanel = () => page.locator('nav.toolbar').getByRole('button', { name: '사진', exact: true }).click()
+  if (!(await remove.isVisible())) await openPanel()
+  await remove.click()
+  await expect(photosOnPage(page)).toHaveCount(0)
+  await toast(page, '사진을 뺐어요').getByRole('button', { name: '되돌리기' }).click()
+  await expect(photosOnPage(page)).toHaveCount(1)
+
+  if (!(await remove.isVisible())) await openPanel()
+  await remove.click()
+  await expect(toast(page, '사진을 뺐어요')).toBeVisible()
+  // 다음 내 편집(획 하나): 되돌리기 맨 위가 바뀌니 알림을 거둔다
+  await page.locator('nav.toolbar').getByRole('button', { name: /^펜/ }).first().click()
+  const frame = (await page.locator('.page-frame').boundingBox())!
+  await page.mouse.move(frame.x + frame.width / 3, frame.y + frame.height / 4)
+  await page.mouse.down()
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 4, { steps: 4 })
+  await page.mouse.up()
+  await expect(toast(page, '사진을 뺐어요')).toHaveCount(0)
+})

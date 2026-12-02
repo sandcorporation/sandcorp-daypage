@@ -18,6 +18,11 @@ function setup(over: Partial<Parameters<typeof PhotoPanel>[0]> = {}) {
     onHighlight: vi.fn(),
     onAdd: vi.fn(),
     addBlocked: null,
+    onRemoved: vi.fn(),
+    inStep: vi.fn((_prev, change: () => void) => {
+      change()
+      return null
+    }),
     ...over,
   }
   return { doc, props, rerender: () => render(<PhotoPanel {...props} />) }
@@ -109,8 +114,8 @@ test('아이패드: 손잡이를 손가락으로 끌어 맨 앞으로 놓는다'
   expect(readPhotos(doc).map((p) => p.id)).toEqual([...before].reverse())
 })
 
-test('순서를 바꾸고 빼면 한 일을 알린다', async () => {
-  const { doc, rerender } = setup()
+test('순서를 바꾸면 알리고, 빼면 노트의 알림에 맡긴다(#443-12)', async () => {
+  const { doc, props, rerender } = setup()
   addPhoto(doc, photo('a', 1))
   addPhoto(doc, photo('b', 2))
   rerender()
@@ -119,5 +124,6 @@ test('순서를 바꾸고 빼면 한 일을 알린다', async () => {
   await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
   expect(said).toHaveTextContent('사진 2 순서를 바꿨어요')
   await userEvent.click(screen.getByRole('button', { name: '사진 1 모두에게서 빼기' }))
-  expect(said).toHaveTextContent('사진을 뺐어요: 사진 1')
+  expect(props.inStep).toHaveBeenCalledOnce()
+  expect(props.onRemoved).toHaveBeenCalledOnce()
 })
