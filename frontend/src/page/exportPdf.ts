@@ -1,6 +1,6 @@
 import type * as Y from 'yjs'
 import { formatHourRange, formatShortDate, seqSuffix } from '../note/time'
-import { exportFileName, renderPageCanvas, wrapLine } from './exportPng'
+import { exportFileName, renderPageCanvas, SANS, wrapLine } from './exportPng'
 import { LINE_GAP, MARGIN_X, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { DEFAULT_PAPER, paperPalette, type Paper } from './paper'
 
@@ -43,7 +43,6 @@ const INK = '#1f2128'
 const MUTED = '#5e6270'
 const ACCENT = '#2a47b0'
 const LINE = '#d5d8e0'
-const SANS = "'Gothic A1', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
 const HAND = "'Nanum Pen Script', cursive"
 
 /** 날짜·순번 순서(옛 장이 앞). 기록 목록은 최신이 위라 그대로 엮으면 책이 거꾸로 된다. */

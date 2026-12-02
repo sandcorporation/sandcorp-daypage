@@ -1,5 +1,5 @@
 import * as Y from 'yjs'
-import { formatHourRange } from '../note/time'
+import { formatHourRange, formatShortDate, parsePageKey, seqTail } from '../note/time'
 import { readStrokes, readTextBoxes, textBoxContent, type TextBox } from './doc'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { layerOf, layerPlan, readLayers } from './layers'
@@ -7,6 +7,8 @@ import { paintColorStrokes, paintLayers, paintPaper } from './render'
 import type { Paper } from './paper'
 import { decodePhoto, readPhotos } from './photos'
 import { textStyle } from './textStyle'
+
+export const SANS = "'Gothic A1', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif"
 
 export type Marks = Record<string, Record<string, unknown> | undefined>
 export type Run = { text: string; marks: Marks }
@@ -169,9 +171,62 @@ export async function renderPageCanvas(
   return canvas
 }
 
-/** 장 전체를 한 장의 PNG로 그린다(종이 + 획 + 글 상자). */
-export async function renderPagePng(doc: Y.Doc, pixelScale = 1, paper?: Paper, photos?: string): Promise<Blob> {
-  const canvas = await renderPageCanvas(doc, pixelScale, paper, photos)
+/** 저장한 그림 아래 띠의 글: 왼쪽 노트 이름, 오른쪽 장의 날짜와 열려 있던 시간. */
+export type PngCaption = { noteName: string; period: string }
+
+/** 아래 띠 높이(장 좌표) */
+export const CAPTION_HEIGHT = 96
+const CAPTION_MARGIN = 48
+const CAPTION_NAME_FONT = `700 34px ${SANS}`
+const CAPTION_PERIOD_FONT = `400 30px ${SANS}`
+
+export function pngCaption(noteName: string, pageKey: string, span?: { openedAt: string; closedAt: string }): PngCaption {
+  const { date, seq } = parsePageKey(pageKey)
+  const range = span ? formatHourRange(span.openedAt, span.closedAt) : null
+  return { noteName: noteName.trim() || '이름 없는 노트', period: `${formatShortDate(date)}${seqTail(seq)}${range ? ` · ${range}` : ''}` }
+}
+
+/** 폭에 맞지 않는 글은 끝을 「…」로 줄인다. */
+export function ellipsize(text: string, maxWidth: number, measure: (s: string) => number): string {
+  if (measure(text) <= maxWidth) return text
+  const chars = [...text]
+  while (chars.length > 0 && measure(`${chars.join('')}…`) > maxWidth) chars.pop()
+  return `${chars.join('').trimEnd()}…`
+}
+
+/** 그린 장 아래에 띠를 덧붙인다. 띠 색은 종이 색과 상관없이 같고 선으로 갈라, 종이에 쓴 글로 보이지 않는다(#430-10). */
+async function withCaption(page: HTMLCanvasElement, caption: PngCaption, pixelScale: number): Promise<HTMLCanvasElement> {
+  // 화면에서 아직 쓰지 않은 글자 조각 글꼴도 받아 둔다
+  const text = caption.noteName + caption.period
+  await Promise.all([CAPTION_NAME_FONT, CAPTION_PERIOD_FONT].map((font) => document.fonts?.load?.(font, text))).catch(() => {})
+  const canvas = document.createElement('canvas')
+  canvas.width = page.width
+  canvas.height = page.height + CAPTION_HEIGHT * pixelScale
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('canvas를 쓸 수 없어요')
+  ctx.drawImage(page, 0, 0)
+  ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0)
+  ctx.fillStyle = '#eceae4'
+  ctx.fillRect(0, PAGE_HEIGHT, PAGE_WIDTH, CAPTION_HEIGHT)
+  ctx.fillStyle = '#9a9eab'
+  ctx.fillRect(0, PAGE_HEIGHT, PAGE_WIDTH, 2)
+  ctx.textBaseline = 'middle'
+  const y = PAGE_HEIGHT + CAPTION_HEIGHT / 2
+  ctx.fillStyle = '#5e6270'
+  ctx.font = CAPTION_PERIOD_FONT
+  ctx.textAlign = 'right'
+  ctx.fillText(caption.period, PAGE_WIDTH - CAPTION_MARGIN, y)
+  const room = PAGE_WIDTH - CAPTION_MARGIN * 3 - ctx.measureText(caption.period).width
+  ctx.font = CAPTION_NAME_FONT
+  ctx.textAlign = 'left'
+  ctx.fillText(ellipsize(caption.noteName, room, (s) => ctx.measureText(s).width), CAPTION_MARGIN, y)
+  return canvas
+}
+
+/** 장 전체를 한 장의 PNG로 그린다(종이 + 획 + 글 상자). caption이 있으면 아래에 띠를 덧붙인다. */
+export async function renderPagePng(doc: Y.Doc, pixelScale = 1, paper?: Paper, photos?: string, caption?: PngCaption): Promise<Blob> {
+  const page = await renderPageCanvas(doc, pixelScale, paper, photos)
+  const canvas = caption ? await withCaption(page, caption, pixelScale) : page
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('이미지를 만들지 못했어요'))), 'image/png'),
   )

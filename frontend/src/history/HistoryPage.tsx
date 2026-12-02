@@ -9,7 +9,7 @@ import { ZoomControl, type Zoom } from '../note/ZoomControl'
 import type { NoteDetail } from '../note/types'
 import { isPageEmpty } from '../page/doc'
 import { bookFileName, bookOrder, comparePages, isBookCancelled, renderNoteBook, type BookSource } from '../page/exportPdf'
-import { downloadBlob, exportFileName, pageFileTail, renderPagePng } from '../page/exportPng'
+import { downloadBlob, exportFileName, pageFileTail, pngCaption, renderPagePng } from '../page/exportPng'
 import { normalizePaper, type Paper } from '../page/paper'
 import { PageView } from '../page/PageView'
 import { TextLayer } from '../page/TextLayer'
@@ -306,7 +306,8 @@ export function SealedPageView({
     setSaving(true)
     try {
       const saved = span && { openedAt: span.openedAt, closedAt: span.closedAt ?? new Date().toISOString() }
-      downloadBlob(await renderPagePng(doc, 1, paper, photoSrc), exportFileName(noteName, pageFileTail(pageKey, saved)))
+      const png = await renderPagePng(doc, 1, paper, photoSrc, pngCaption(noteName, pageKey, saved))
+      downloadBlob(png, exportFileName(noteName, pageFileTail(pageKey, saved)))
       show('이미지를 내려받았어요')
     } catch {
       show('이미지를 만들지 못했어요')
