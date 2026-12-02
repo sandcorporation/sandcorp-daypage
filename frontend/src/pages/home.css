@@ -160,6 +160,8 @@
   gap: 16px;
 }
 .how-card {
+  /* 낱말 중간(「긴 링/크가」)에서 줄이 바뀌지 않게 한다(#415-14) */
+  word-break: keep-all;
   background: var(--white);
   border: 1.5px solid var(--line);
   border-radius: 14px;
