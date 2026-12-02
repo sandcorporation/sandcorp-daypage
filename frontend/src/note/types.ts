@@ -7,6 +7,8 @@ export type OpenPage = {
   seq: number
   openedAt: string
   dueAt: string
+  /** 장이 실제로 열린 때. 앞 장을 바로 보관했으면 openedAt(지난 경계)보다 늦다 */
+  startedAt?: string
 }
 
 export type NoteDetail = {

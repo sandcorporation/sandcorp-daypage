@@ -50,6 +50,9 @@ function setup(others: number, size: boolean | number) {
 let setPeers: (others: number) => void
 
 beforeEach(() => {
+  // 부제는 장이 자정을 넘겼는지 지금 시각으로 본다: 시험 장(10월 15일)의 낮에 둔다
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(NOTE.serverNow))
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -219,4 +222,15 @@ test('#410 좁은 화면에서 글자 없이 아이콘만 남는 머리글 단�
   setup(1, 390)
   expect(screen.getByRole('link', { name: '기록' })).toHaveAttribute('title', '기록')
   expect(screen.getByRole('button', { name: '링크 공유' })).toHaveAttribute('title', '링크 공유')
+})
+
+test('자정을 넘긴 장의 부제는 실제 시작 때를 「…부터」로 보인다(#443-33)', () => {
+  vi.setSystemTime(new Date('2026-10-16T05:00:00+09:00'))
+  const page = { ...NOTE.page, startedAt: '2026-10-15T21:00:00+09:00', dueAt: '2026-10-16T21:00:00+09:00' }
+  const { container } = render(
+    <MemoryRouter>
+      <NoteHeader note={NOTE} page={page} clockOffset={0} peers={[]} onRename={async () => {}} onShare={() => {}} />
+    </MemoryRouter>,
+  )
+  expect(container.querySelector('.note-sub-date')).toHaveTextContent('10월 15일 21:00부터 ·')
 })

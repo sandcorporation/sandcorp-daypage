@@ -73,6 +73,11 @@ def page_info(page: Page) -> dict:
     }
 
 
+def open_page_info(note: Note, page: Page) -> dict:
+    """지금 쓰는 장: page_info에 실제로 열린 때를 더한다. 앞 장을 바로 보관했으면 openedAt(지난 경계)보다 늦다(#443-33)."""
+    return {**page_info(page), "startedAt": pages.current_opened_at(note).astimezone(clock.KST).isoformat()}
+
+
 @api.get("/health", auth=None)
 def health(request, scope: Literal["ready"] | None = None):
     """외부 감시(전체)와 compose healthcheck·배포 스모크(scope=ready: db·redis만)가 본다.
@@ -262,7 +267,7 @@ def note_detail(request, note_id: str, join: bool = True):
         "name": note.name,
         "url": share_url(note.id),
         "isOwner": note.owner_id == request.user.id,
-        "page": page_info(page),
+        "page": open_page_info(note, page),
         "sealHour": note.seal_hour,
         # 옛 번들(봉인 시각 배포 전)을 띄워 둔 탭이 페이지 교체 때 다시 읽어도 죽지 않게 당분간 같이 준다(GlitchTip #102).
         # 2026-11 이후 지워도 된다.
@@ -356,7 +361,7 @@ def update_note(request, note_id: str, body: UpdateNoteIn):
         "name": note.name,
         "memberLimit": note.member_limit,
         "sealHour": note.seal_hour,
-        "page": page_info(pages.open_page(note)),
+        "page": open_page_info(note, pages.open_page(note)),
     }
 
 

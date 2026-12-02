@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { Link } from 'react-router'
 import { Logo } from '../components/Brand'
 import { useIsPhone, useMediaQuery } from '../components/useIsPhone'
 import { Countdown } from './Countdown'
 import { NoteName } from './NoteName'
 import { PeopleButton } from './PeopleButton'
-import { formatShortDate, seqName, seqTail } from './time'
+import { formatShortDate, formatSince, seqName, seqTail } from './time'
 import type { NoteDetail, OpenPage, Peer } from './types'
 
 type Props = {
@@ -36,6 +36,15 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
       나: <b>{note.me.nickname}</b>
     </span>
   )
+  // 자정을 넘겼는지는 서버 시각으로 본다. 켜 둔 화면에서도 자정이 지나면 바뀐다
+  const [now, setNow] = useState(() => Date.now() + clockOffset)
+  useEffect(() => {
+    const tick = () => setNow(Date.now() + clockOffset)
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [clockOffset])
+  const since = formatSince(page.startedAt ?? page.openedAt, now)
   const ref = useRef<HTMLElement>(null)
   // 머리글 높이를 --note-header-h로 알린다. 툴바가 이 아래에 붙는다(휴대폰에서는 머리글이 두 줄로 높아진다).
   useLayoutEffect(() => {
@@ -64,7 +73,7 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
           <p className="note-sub">
             {page.seq > 1 && <span className="note-sub-seq">{page.seq}번째 페이지 · </span>}
             <span className="note-sub-date" title={page.seq > 1 ? seqName(page.seq) : undefined}>
-              {formatShortDate(page.date)}
+              {since ?? formatShortDate(page.date)}
               {seqTail(page.seq)} ·{' '}
             </span>
             <Countdown until={page.dueAt} clockOffset={clockOffset} />

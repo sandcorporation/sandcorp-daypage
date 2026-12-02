@@ -69,6 +69,15 @@ export function formatClock(iso: string): string {
 
 export const kstDay = (iso: string) => new Date(new Date(iso).getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10)
 
+/** `2026-12-02` → `12월 2일` */
+const monthDay = (day: string) => `${Number(day.slice(5, 7))}월 ${Number(day.slice(8, 10))}일`
+
+/** 지금 쓰는 장이 자정(KST)을 넘겼으면 `12월 2일 21:00부터`: 날짜만 보이면 오늘과 달라 보인다(#443-33). 아니면 null */
+export function formatSince(startedAt: string, nowMs: number): string | null {
+  const day = kstDay(startedAt)
+  return day === kstDay(new Date(nowMs).toISOString()) ? null : `${monthDay(day)} ${formatClock(startedAt)}부터`
+}
+
 /**
  * 하루를 다 채우지 않은 페이지의 시간 범위 `00:00–11:00`. 자정(KST 00:00)부터 자정까지 꼬박 하루면 null.
  * 새 페이지 시각이 04:00 인 노트의 꼬박 하루(04:00–다음 날 04:00)는 날짜를 넘으므로 기간을 보인다(#419).
@@ -78,7 +87,7 @@ export function formatHourRange(openedAt: string, closedAt: string): string | nu
   const ms = new Date(closedAt).getTime() - new Date(openedAt).getTime()
   if (ms === 24 * 3600 * 1000 && formatClock(openedAt) === '00:00') return null
   const endDay = kstDay(closedAt)
-  const endDate = endDay === kstDay(openedAt) ? '' : `${Number(endDay.slice(5, 7))}월 ${Number(endDay.slice(8, 10))}일 `
+  const endDate = endDay === kstDay(openedAt) ? '' : `${monthDay(endDay)} `
   return `${formatClock(openedAt)}–${endDate}${formatClock(closedAt)}`
 }
 
