@@ -203,12 +203,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - if: steps.playwright-cache.outputs.cache-hit == 'true'
         run: pnpm exec playwright install-deps chromium
-      - run: |
-          python3 ../scripts/ci/cpu_sample.py > "$RUNNER_TEMP/cpu.txt" &
-          SAMPLER=$!
-          pnpm e2e && rc=0 || rc=$?
-          kill $SAMPLER; sleep 2; cat "$RUNNER_TEMP/cpu.txt"
-          exit $rc
+      - run: pnpm e2e
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

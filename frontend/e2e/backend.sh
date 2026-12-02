@@ -39,5 +39,5 @@ import os, uvicorn
 from config.asgi import application
 from daypage import photos
 photos.set_store(photos.MemoryStore())
-uvicorn.run(application, port=int(os.environ.get("E2E_BACKEND_PORT", "8010")))
+uvicorn.run(application, port=int(os.environ.get("E2E_BACKEND_PORT", "8010")), log_level="warning", access_log=False)
 '
