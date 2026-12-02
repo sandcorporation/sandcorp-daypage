@@ -45,6 +45,8 @@
   align-items: center;
   gap: 14px;
   min-width: 0;
+  /* 이름이 길어도 단추 묶음이 둘째 줄로 밀리지 않게, 이름 자리를 줄여(말줄임) 한 줄에 둔다 */
+  flex: 1 1 200px;
 }
 .icon-link {
   display: inline-flex;
