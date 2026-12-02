@@ -22,6 +22,7 @@ export function Logs() {
   }, [])
   if (error) return <p role="alert">불러오지 못했어요: {error}</p>
   if (!rows) return <p className="muted">불러오는 중…</p>
+  if (rows.length === 0) return <p className="muted">기록이 없어요.</p>
   return (
     <div className="table-wrap">
       <table className="table">

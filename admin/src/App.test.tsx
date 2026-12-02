@@ -57,6 +57,14 @@ test('좁은 화면에서 지금 탭이 막대 밖이면 보이는 곳으로 민
   expect(scroll.mock.contexts[0]).toBe(screen.getByRole('link', { name: '운영 기록' }))
 })
 
+test('운영 기록이 없으면 빈 표 대신 없다고 말한다(#425-10)', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/logs': [] })
+  window.location.hash = '#logs'
+  render(<App />)
+  expect(await screen.findByText('기록이 없어요.')).toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+})
+
 test('운영자는 현황을 본다: 숫자와 그래프', async () => {
   stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/stats': STATS })
   render(<App />)
