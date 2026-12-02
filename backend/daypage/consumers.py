@@ -4,7 +4,7 @@
 연결(PageConsumer)은 인증·입장 판정과 주고받기만 한다.
 
 닫는 코드
-- 4401: 로그인하지 않았거나 노트 참여자가 아님
+- 4401: 로그인하지 않음(로그인이 있는데 참여자가 아니면 4412·4411 — member_state.connection_code)
 - 4404: 없는 노트이거나 잘못된 날짜
 - 4409: 오늘 장이 아님(지난 장, 자정이 지남, 봉인됨). 클라이언트는 오늘 장으로 다시 접속한다.
 - 4429: 노트의 동시 접속 상한을 넘음
@@ -124,16 +124,24 @@ def _block_code(note: Note, user) -> int | None:
     return None
 
 
-_blocked_code = database_sync_to_async(_block_code)
-
-
 @database_sync_to_async
-def _lookup(note_id: str, user) -> tuple[Note | None, NoteMember | None]:
+def _lookup(note_id: str, user) -> tuple[Note | None, int | None, NoteMember | None]:
+    """새 연결의 첫 판정: (노트, 닫는 코드, 멤버십). 노트가 없으면 노트가 None."""
     note = Note.objects.filter(pk=note_id).first()
     if not note:
-        return None, None
-    member = NoteMember.objects.filter(note=note, user=user).first() if user.is_authenticated else None
-    return note, member
+        return None, None, None
+    code, member = _gate_sync(note, user)
+    return note, code, member
+
+
+def _gate_sync(note: Note, user) -> tuple[int | None, NoteMember | None]:
+    """연결이 들어가도 되는지: 새 연결·줄 대기 뒤·열린 연결 재확인이 모두 지나는 한 판정. (닫는 코드, 지금 멤버십).
+    운영 조치(닫힘·정지·내보냄)가 먼저고, 그다음 행·차단 기록으로 member_state 가 코드를 정한다(#412)."""
+    if (code := _block_code(note, user)) is not None:
+        return code, None
+    member = NoteMember.objects.filter(note=note, user=user).first()
+    code = member_state.connection_code(authenticated=True, is_member=member is not None, is_banned=False)
+    return (code, None) if code is not None else (None, member)
 
 
 def _recheck_sync(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]:
@@ -143,14 +151,7 @@ def _recheck_sync(note_id: str, user_id: int) -> tuple[int | None, NoteMember | 
     user = User.objects.filter(pk=user_id).first()
     if note is None or user is None:
         return CLOSE_NOT_FOUND, None
-    if (code := _block_code(note, user)) is not None:
-        return code, None
-    member = NoteMember.objects.filter(note=note, user=user).first()
-    # 이 연결은 참여자로 들어왔다. 그 행이 사라졌고 차단 기록(위 _block_code 가 잡는다)도 없으면 스스로 나간 것이다:
-    # 로그인이 풀렸다(4401)가 아니라 나감(4412)으로 닫는다(#405).
-    state = member_state.state_of(is_member=member is not None, is_banned=False, was_member=True)
-    code = member_state.close_code(state)
-    return (code, None) if code is not None else (None, member)
+    return _gate_sync(note, user)
 
 
 _recheck = database_sync_to_async(_recheck_sync)
@@ -208,14 +209,11 @@ class PageConsumer(AsyncWebsocketConsumer):
         except ValueError:
             return await self.close(code=CLOSE_NOT_FOUND)
 
-        note, member = await _lookup(self.note_id, user)
+        note, blocked, member = await _lookup(self.note_id, user)
         if note is None:
             return await self.close(code=CLOSE_NOT_FOUND)
-        blocked = await _blocked_code(note, user)
         if blocked is not None:
             return await self.close(code=blocked)
-        if member is None:
-            return await self.close(code=CLOSE_UNAUTHORIZED)
         # 지금 쓰는 장만 받는다(지난 장·아직 안 열린 장은 거절)
         if key != await db(pages.current_key)(note):
             return await self.close(code=CLOSE_NOT_TODAY)

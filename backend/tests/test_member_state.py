@@ -36,7 +36,7 @@ def test_state_is_read_from_row_ban_and_what_the_caller_knows(is_member, is_bann
 
 
 def test_close_codes_and_read_refusals_per_state():
-    assert [member_state.close_code(s) for s in (State.MEMBER, State.KICKED, State.LEFT, State.NONE)] == [None, 4411, 4412, 4401]
+    assert [member_state.close_code(s) for s in (State.MEMBER, State.KICKED, State.LEFT, State.NONE)] == [None, 4411, 4412, 4412]
     assert [member_state.read_refusal(s) for s in (State.MEMBER, State.KICKED, State.LEFT, State.NONE)] == [
         None,
         "kicked",
@@ -44,6 +44,20 @@ def test_close_codes_and_read_refusals_per_state():
         "not_member",
     ]
     assert (consumers.CLOSE_UNAUTHORIZED, consumers.CLOSE_KICKED, consumers.CLOSE_LEFT) == (4401, 4411, 4412)
+
+
+@pytest.mark.parametrize(
+    ("authenticated", "is_member", "is_banned", "want"),
+    [
+        (False, False, False, 4401),
+        (False, True, False, 4401),
+        (True, True, False, None),
+        (True, False, False, 4412),
+        (True, False, True, 4411),
+    ],
+)
+def test_connection_code_is_unauthorized_only_without_a_login(authenticated, is_member, is_banned, want):
+    assert member_state.connection_code(authenticated=authenticated, is_member=is_member, is_banned=is_banned) == want
 
 
 # ── 표 = 실제 동작 ─────────────────────────────────────────────
@@ -157,3 +171,23 @@ def test_recheck_of_a_connection_that_missed_the_notice_closes_with_left_or_kick
         NoteBan.objects.create(note=note, user=user, nickname=member.nickname)
     NoteMember.objects.filter(note=note, user=user).delete()
     assert consumers._recheck_sync(note_id, user.id) == (code, None)
+
+
+# ── 새 연결 열(#412): 연결이 닫히는 세 길이 같은 판정을 지난다 ──────────────────
+
+
+@pytest.mark.parametrize("state", list(State))
+def test_new_connection_gate_gives_the_code_the_table_says(state):
+    """새 연결·줄 대기 뒤(_recheck_sync)·열린 연결 재확인은 모두 _gate_sync 를 지난다. 상태마다 표의 닫힘 코드와 같다."""
+    owner = login_as(1)
+    note_id = create_note(owner)
+    guest = login_as(2)
+    start(owner, guest, note_id, state)
+    note = Note.objects.get(pk=note_id)
+    user = User.objects.get(kakao_id=2)
+    want = {State.MEMBER: None, State.KICKED: 4411, State.LEFT: 4412, State.NONE: 4412}[state]
+    assert member_state.close_code(state) == want
+    code, member = consumers._gate_sync(note, user)
+    assert code == want
+    assert (member is not None) is (state is State.MEMBER)
+    assert consumers._recheck_sync(note_id, user.id)[0] == want

@@ -115,7 +115,8 @@ export function NotePage({ initial }: Props) {
   useEffect(() => {
     if (fatal !== "closed" && fatal !== "suspended" && fatal !== "kicked")
       return;
-    api(`/api/notes/${note.id}`).catch((e) => {
+    // 사유만 읽는다: 참여는 하지 않는다(join=false). 나간 사람이 따라 들어와 다시 참여자가 되면 안 된다(#412)
+    api(`/api/notes/${note.id}?join=false`).catch((e) => {
       // code가 없는 403은 서버가 까닭을 주지 않은 것이라 화면의 설명을 그대로 둔다
       if (e instanceof ApiError && e.status === 403 && e.code)
         setBlockedDetail(e.message);

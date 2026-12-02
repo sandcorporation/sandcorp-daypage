@@ -5,7 +5,8 @@
 
 - 행(is_member)과 차단 기록(is_banned)으로 상태를 읽는다(state_of). 나감은 기록이 없으므로 「이 사람이 한 번은
   참여자였다」는 것을 아는 쪽(열려 있던 연결·열어 둔 화면)이 was_member 로 알려 준다.
-- 상태마다 연결이 받는 닫힘 코드(close_code)와 조회가 받는 거절(read_refusal)을 정한다.
+- 상태마다 연결이 받는 닫힘 코드(close_code·connection_code)와 조회가 받는 거절(read_refusal)을 정한다. 새 연결·줄 대기 뒤·
+  열린 연결 재확인은 같은 판정을 지난다(#412).
 - 참여·나감·내보냄·다시 허용이 상태를 어떻게 바꾸는지는 TRANSITIONS 표다. 시험이 실제 동작(membership·moderation)이
   이 표와 같은 상태로 가는지 대조한다.
 """
@@ -75,14 +76,22 @@ CLOSE_LEFT = 4412
 def close_code(state: State) -> int | None:
     """상태가 연결에 주는 닫힘 코드. 들어와도 되면 None.
 
-    NONE 은 참여자인 적이 없는 사람의 접속이라 4401(참여자가 아님). 한 번이라도 참여자였던 연결이 행을 잃은 것은
-    LEFT 로 읽히므로(state_of) 로그인이 풀렸다는 화면이 아니라 나감 화면을 받는다."""
+    새 연결(처음 접속)·줄에서 기다리다 들어가는 연결·열려 있던 연결의 재확인이 모두 이 표를 지난다(#412). 로그인이
+    살아 있는 연결은 노트 화면을 연 적이 있어(열면 참여된다) 행이 없으면 스스로 나간 것이다: 로그인이 풀렸다(4401)가
+    아니라 나감(4412) 화면을 받는다. NONE 도 같다 — 참여한 적 없는 사람의 연결은 화면을 거치지 않은 직접 접속뿐이다."""
     return {
         State.MEMBER: None,
         State.KICKED: CLOSE_KICKED,
         State.LEFT: CLOSE_LEFT,
-        State.NONE: CLOSE_UNAUTHORIZED,
+        State.NONE: CLOSE_LEFT,
     }[state]
+
+
+def connection_code(*, authenticated: bool, is_member: bool, is_banned: bool) -> int | None:
+    """연결이 닫히는 모든 길이 같이 쓰는 판정. 4401 은 로그인이 없을 때만 나온다."""
+    if not authenticated:
+        return CLOSE_UNAUTHORIZED
+    return close_code(state_of(is_member=is_member, is_banned=is_banned, was_member=True))
 
 
 def read_refusal(state: State) -> str | None:
