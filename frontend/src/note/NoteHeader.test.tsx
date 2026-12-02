@@ -192,6 +192,14 @@ describe('같은 날 둘째 장부터 몇 번째인지 보인다', () => {
     expect(next.container.querySelector('.note-sub-date')).toHaveTextContent('2026. 10. 15 (목) 2번째 페이지 ·')
     expect(next.container.querySelector('.note-sub-seq')).toHaveTextContent('2번째 페이지')
   })
+
+  test('폭이 되는 폰은 날짜를 짧게(둘째 장은 번째까지) 보인다(#415-5)', () => {
+    const first = head(NOTE)
+    expect(first.container.querySelector('.note-sub-short')).toHaveTextContent('10월 15일 (목) ·')
+    first.unmount()
+    const next = head(second)
+    expect(next.container.querySelector('.note-sub-short')).toHaveTextContent('10월 15일 (목) 2번째 ·')
+  })
 })
 
 test('#410 좁은 화면에서 글자 없이 아이콘만 남는 머리글 단추는 이름을 툴팁(title)으로 가진다', () => {

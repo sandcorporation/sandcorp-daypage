@@ -5,7 +5,7 @@ import { useIsPhone, useMediaQuery } from '../components/useIsPhone'
 import { Countdown } from './Countdown'
 import { NoteName } from './NoteName'
 import { PeopleButton } from './PeopleButton'
-import { formatPageDate, seqSuffix } from './time'
+import { formatPageDate, formatShortDate, seqSuffix } from './time'
 import type { NoteDetail, OpenPage, Peer } from './types'
 
 type Props = {
@@ -59,6 +59,10 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
           </h1>
           <p className="note-sub">
             {page.seq > 1 && <span className="note-sub-seq">{page.seq}번째 페이지 · </span>}
+            <span className="note-sub-short">
+              {formatShortDate(page.date)}
+              {seqSuffix(page.seq)} ·{' '}
+            </span>
             <span className="note-sub-date">
               {formatPageDate(page.date)}
               {seqSuffix(page.seq)} 페이지 ·{' '}
