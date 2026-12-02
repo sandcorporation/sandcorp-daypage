@@ -1390,7 +1390,7 @@ describe('떠나기 전 확인', () => {
     draw()
     await userEvent.click(history())
     const dialog = screen.getByRole('alertdialog', { name: '아직 보내지 못한 변경이 있어요' })
-    expect(dialog).toHaveTextContent('연결이 끊긴 동안 쓴 1개는 아직 못 보내서 떠나면 사라져요')
+    expect(dialog).toHaveTextContent('연결이 끊긴 동안의 변경 1개는 아직 못 보내서 떠나면 사라져요')
     expect(screen.getByRole('button', { name: '머무르기' })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(dialog).not.toBeInTheDocument()

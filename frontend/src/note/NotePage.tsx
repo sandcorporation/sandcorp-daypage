@@ -1380,7 +1380,7 @@ export function NotePage({ initial }: Props) {
         >
           <p>보낸 것은 노트에 그대로 남아요.</p>
           {unsent > 0 ? (
-            <p className="dialog-warn">연결이 끊긴 동안 쓴 {unsent}개는 아직 못 보내서 떠나면 사라져요</p>
+            <p className="dialog-warn">연결이 끊긴 동안의 변경 {unsent}개는 아직 못 보내서 떠나면 사라져요</p>
           ) : (
             <p>그사이 모두 보냈어요.</p>
           )}
