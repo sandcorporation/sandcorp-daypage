@@ -89,6 +89,8 @@ test('/api/me가 401이면 공개 첫 화면을 보여준다', async () => {
   mockMeStatus(401)
   renderHome()
   expect(await screen.findByRole('link', { name: /카카오로 시작하기/ })).toBeInTheDocument()
+  // 첫 문장은 접속사로 읽히지 않고 사진을 알린다(#443-28)
+  expect(screen.getByText(/^그리기·쓰기·지우기, 사진 붙이기\./)).toBeInTheDocument()
 })
 
 test('/api/me를 기다리는 동안 불러오는 중을 알린다', () => {
