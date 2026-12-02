@@ -31,6 +31,17 @@ type Pt = { x: number; y: number }
 type Rect = { left: number; top: number; right: number; bottom: number }
 
 /**
+ * 누른 요소가 편집기 안이어도 누른 점이 편집기 사각형(화면 px) 밖이면 테두리·여백(`frame`)으로 본다(#383).
+ * 글꼴 위·아래 높이가 줄 높이보다 커 글 줄(P)의 맞는 영역이 편집기 위·아래로 몇 px 넘친다. 그 띠(상자 위 테두리 등)를 누르면
+ * 브라우저는 P를 돌려주고, 기본 동작은 커서를 줄 맨 앞에 둔다. 아래 테두리처럼 누른 자리에서 가장 가까운 글자 자리로 가게 한다.
+ * 편집기 사각형 경계는 안으로 친다(반열린 구간이 아니다: 편집기 끝 1px 누름은 편집기 몫).
+ */
+export function pressPlace(hit: BoxPressPlace, p: Pt, editor: Rect | null): BoxPressPlace {
+  if (hit !== 'editor' || !editor) return hit
+  return p.x >= editor.left && p.x <= editor.right && p.y >= editor.top && p.y <= editor.bottom ? 'editor' : 'frame'
+}
+
+/**
  * 테두리·여백을 누른 자리(화면 px)를 편집기 글 자리 안으로 끌어들인 점: 이 점에서 가장 가까운 글자 자리에 커서를 둔다.
  * `rect`는 편집기의 화면 사각형(보기를 90° 단위로 돌려도 축에 맞는 사각형), `inset`은 안쪽으로 들일 거리(화면 px, 글 여백).
  */

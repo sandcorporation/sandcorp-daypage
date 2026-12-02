@@ -9,7 +9,7 @@ import { hiddenGripSides, type GripSide } from './formatBarPlacement'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
 import { boxHandleLayout, boxHandles, neighborRects, TEXT_INSET, type HitArea } from './boxHandles'
-import { caretPoint, focusOnPress, handlePress, handleZone, passToPaper, type BoxPressInput, type BoxPressPlace, type HandlePressInput } from './boxPress'
+import { caretPoint, focusOnPress, handlePress, pressPlace, handleZone, passToPaper, type BoxPressInput, type BoxPressPlace, type HandlePressInput } from './boxPress'
 import { useMediaQuery } from '../components/useIsPhone'
 import { clientToPage, pageDeltaOf } from './viewTransform'
 import { floatingCovers, visibleBounds } from './visibleArea'
@@ -283,11 +283,13 @@ function TextBoxView({
   }
 
   /** 이 상자 안을 누른 곳(#377). 서식 막대는 막대가 맡는다(null) */
-  function placeOf(target: Element): BoxPressPlace | null {
+  function placeOf(target: Element, clientX: number, clientY: number): BoxPressPlace | null {
     if (inFormatBar(target)) return null
     if (target.closest('.textbox-grip')) return 'grip'
     if (target.closest('.textbox-handle')) return 'width-handle'
-    if (rootRef.current?.querySelector('.textbox-editor')?.contains(target)) return 'editor'
+    const content = rootRef.current?.querySelector('.textbox-editor')
+    // 글 줄의 맞는 영역은 편집기 위·아래로 넘친다: 편집기 밖을 누른 것이면 테두리다(#383)
+    if (content?.contains(target)) return pressPlace('editor', { x: clientX, y: clientY }, content.getBoundingClientRect())
     return 'frame'
   }
 
@@ -311,7 +313,7 @@ function TextBoxView({
   function pressFrame(e: ReactPointerEvent<HTMLDivElement>) {
     frameTap.current = null
     if (!ownsPointer || !(e.target instanceof Element) || e.button > 0) return
-    const place = placeOf(e.target)
+    const place = placeOf(e.target, e.clientX, e.clientY)
     if (!place) return
     const input = inputOf(e.pointerType)
     if (focusOnPress(place, input, fingerScrolls) !== 'nearest') return

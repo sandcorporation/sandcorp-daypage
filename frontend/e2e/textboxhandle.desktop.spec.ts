@@ -82,3 +82,29 @@ test('#383 1280 마우스 100%: 쓰지 않는 상자의 오른쪽 테두리 -1·
   await expect(page.locator('.format-bar')).toHaveCount(0)
   expect(saved.boxes()).toHaveLength(1)
 })
+
+test('#383 1280 마우스 100%: 쓰지 않는 상자의 위 테두리 가운데를 누르고 친 글은 가장 가까운 글자 자리(글 끝)에 들어간다', async ({ page }) => {
+  const saved = await at100(page)
+  const vp = page.viewportSize()!
+  await page.mouse.click(vp.width * 0.3, vp.height * 0.4)
+  await newBoxFocused(page)
+  await page.keyboard.insertText('base')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  // 커서를 글 맨 앞에 두고 편집을 마친다: 누른 뒤 커서가 글 끝이면 누름이 옮긴 것이다
+  await page.keyboard.press('Home')
+  const box = page.locator('.textbox', { hasText: 'base' })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await expect(textOf(box)).not.toBeFocused()
+  const r = (await box.boundingBox())!
+  const press = { x: r.x + r.width / 2, y: r.y + 0.8 }
+  // 글 줄(P)의 맞는 영역이 편집기 위로 넘친다. 넘치는 높이는 글꼴·기계마다 달라(리뷰 기계에서는 몇 px) 같은 모양을 여기서 만든다
+  await page.addStyleTag({ content: '.textbox-editor p { position: relative } .textbox-editor p::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 4px }' })
+  // 그 자리는 편집기 밖(테두리)인데 P가 맞는다(고치기 전에는 커서가 글 맨 앞에 섰다)
+  const editorTop = (await textOf(box).boundingBox())!.y
+  expect(press.y).toBeLessThan(editorTop)
+  expect(await page.evaluate((p) => document.elementFromPoint(p.x, p.y)?.tagName, press)).toBe('P')
+  await page.mouse.click(press.x, press.y)
+  await expect(textOf(box)).toBeFocused()
+  await page.keyboard.insertText('1')
+  await expect(textOf(box)).toHaveText('base1')
+})

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { caretPoint, focusOnPress, handlePress, handleZone, type BoxPressFocus, type BoxPressInput, type BoxPressPlace, type HandlePress, type HandleZone } from './boxPress'
+import { caretPoint, focusOnPress, handlePress, handleZone, pressPlace, type BoxPressFocus, type BoxPressInput, type BoxPressPlace, type HandlePress, type HandleZone } from './boxPress'
 import { TEXT_INSET } from './boxHandles'
 import { displayToPage, pageToDisplay, type Rotation } from './viewTransform'
 
@@ -180,4 +180,31 @@ describe('handleZone (#383): 상자 사각형 안이면 border, 보이는 손잡
   ]
   for (const [name, p, want] of cases) it(`${name} → ${want}`, () => expect(handleZone(p, body, box)).toBe(want))
   it('상자를 견주지 않으면(상자 안 ⠿) 상자 안도 몸이다', () => expect(handleZone({ x: 199, y: 65 }, body)).toBe('body'))
+})
+
+// #383 누른 요소 × 누른 점이 편집기 사각형 안인가 → 누른 곳. 글 줄(P)의 맞는 영역은 글꼴 높이만큼 편집기 위·아래로 넘친다:
+// 그 띠(상자 위·아래 테두리)에서 맞은 요소가 P여도 테두리(frame)로 보아 focusOnPress가 가장 가까운 글자 자리(nearest)로 보낸다
+describe('pressPlace (#383)', () => {
+  // 화면 px. 상자 바깥 테두리 위 433.9, 편집기 위 435.2(리뷰에서 잰 값)
+  const editor = { left: 100, top: 435.2, right: 340, bottom: 467.2 }
+  const cases: [string, BoxPressPlace, { x: number; y: number }, BoxPressPlace][] = [
+    ['P · 편집기 안', 'editor', { x: 220, y: 450 }, 'editor'],
+    ['P · 편집기 위 끝', 'editor', { x: 220, y: 435.2 }, 'editor'],
+    ['P · 위 테두리(상자 위 +0.8)', 'editor', { x: 220, y: 434.7 }, 'frame'],
+    ['P · 아래 테두리', 'editor', { x: 220, y: 468 }, 'frame'],
+    ['P · 왼쪽 테두리', 'editor', { x: 99, y: 450 }, 'frame'],
+    ['P · 오른쪽 테두리', 'editor', { x: 341, y: 450 }, 'frame'],
+    ['테두리', 'frame', { x: 220, y: 434.7 }, 'frame'],
+    ['⠿', 'grip', { x: 99, y: 450 }, 'grip'],
+    ['폭 손잡이', 'width-handle', { x: 341, y: 450 }, 'width-handle'],
+  ]
+  for (const [name, hit, p, want] of cases)
+    it(`${name} → ${want}`, () => {
+      expect(pressPlace(hit, p, editor)).toBe(want)
+    })
+
+  it('편집기 밖으로 넘친 글 줄 누름은 어느 입력에서도 가장 가까운 글자 자리로 간다(펜 뒤 손가락은 화면 옮기기)', () => {
+    const place = pressPlace('editor', { x: 220, y: 434.7 }, editor)
+    for (const input of INPUTS) expect(focusOnPress(place, input, false)).toBe('nearest')
+  })
 })
