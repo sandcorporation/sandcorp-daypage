@@ -165,7 +165,6 @@ jobs:
       POSTGRES_PASSWORD: daypage
       UV_LINK_MODE: copy
       UV_PYTHON_DOWNLOADS: never
-      E2E_WORKERS: "4"
     defaults:
       run:
         working-directory: frontend
