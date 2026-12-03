@@ -24,6 +24,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    # 문서만 바뀐 PR 인가(#479, 정의는 scripts/ci/docs_only.py). PR 이 아니면 늘 false(전체).
+    # 무거운 잡의 if 는 `!cancelled()` 를 붙인다 — 이 잡이 실패해도 skipped(=필수 검사 통과)가 되지 않고 전체가 돈다.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      docs_only: ${{ steps.plan.outputs.docs_only }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - id: plan
+        if: github.event_name == 'pull_request'
+        shell: bash # pipefail — git diff 가 실패하면 잡이 실패한다
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git diff --name-only --no-renames -z "origin/$BASE_REF...HEAD" | python3 scripts/ci/docs_only.py | tee -a "$GITHUB_OUTPUT"
+
   migrate-guard:
     # 파괴적 migrate 검사: PR 기준 대비 새 migration. scripts/ci/migrate-guard.{sh,py}는 jenkins-shared 복사본.
     if: github.event_name == 'pull_request'
@@ -52,6 +71,7 @@ jobs:
       - run: bash scripts/ci/promote_test.sh
       - run: bash scripts/ci/pinned-images.sh
       - run: bash scripts/ci/pinned-images_test.sh
+      - run: python3 scripts/ci/docs_only_test.py
       # 시험 쪼개기(matrix 샤드·xdist·--shard·병렬 일꾼)를 막는다(#446). 검사기는 저장소 안에 고정해 둔다.
       - run: python3 scripts/ci/split-lint.py .
       # 밤 e2e 가 잡 한도 전에 실패로 끝나고 알림 단계가 failure() 인지(#458). 시험은 값을 틀리게 바꿔 빨강을 본다.
@@ -59,6 +79,8 @@ jobs:
       - run: bash scripts/ci/nightly-timeout_test.sh
 
   backend:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     services:
       db:
@@ -106,6 +128,8 @@ jobs:
       - run: uv run pytest -q
 
   frontend:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -127,6 +151,8 @@ jobs:
       - run: pnpm test
 
   admin:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -148,7 +174,9 @@ jobs:
 
   e2e:
     # staging push 에서는 건너뛴다. workflow_call 은 event_name 이 부른 쪽의 push 라 이름이 아니라 ref 로 가른다(PR 은 refs/pull/…, main push 는 refs/heads/main).
-    if: github.ref != 'refs/heads/staging'
+    # 문서만 바뀐 PR 도 건너뛴다(#479).
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' && github.ref != 'refs/heads/staging' }}
     # 예외: 항목 123 대표 허락 — PR e2e 가 4분 안에 두 번 연속 들면 4로(#437)
     timeout-minutes: 6
     # Playwright e2e(#344, PR 폭 360·768·1280·iPad 만 — 나머지 폭·기기 칸은 e2e-nightly.yml, #437): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
