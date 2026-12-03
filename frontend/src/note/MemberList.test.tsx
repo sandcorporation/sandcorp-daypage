@@ -8,7 +8,7 @@ function member(id: number, nickname: string, isOwner = false) {
   return { id, nickname, color: '#2a47b0', isOwner, lastVisitedAt: '2026-10-20T02:00:00Z', memo: '' }
 }
 
-function mockServer({ others = [] as string[], failKick = false, failMemo = false, memoLost = false } = {}) {
+function mockServer({ others = [] as string[], failKick = false, failMemo = false } = {}) {
   const calls: Call[] = []
   const memoBodies: string[] = []
   let members = [
@@ -41,7 +41,7 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
       return json({ ok: true })
     }
     kicked = kicked.filter((k) => k.id !== Number(url.split('/').at(-1)))
-    return memoLost ? json({ memoLost: true }) : new Response(null, { status: 204 })
+    return new Response(null, { status: 204 })
   })
   /** 다른 사람이 들어오거나 나간 것처럼 서버의 목록만 바꾼다 */
   const change = (next: (now: typeof members) => typeof members) => {
@@ -364,19 +364,6 @@ test('#443-9 이모지 40개는 그대로 저장된다', async () => {
   fireEvent.change(box, { target: { value: '😀'.repeat(40) } })
   fireEvent.keyDown(box, { key: 'Enter' })
   await waitFor(() => expect(calls.memoBodies).toHaveLength(1))
-})
-
-test.each([
-  [false, '푸른 고래님을 다시 허용했어요'],
-  [true, '푸른 고래님을 다시 허용했어요 · 메모는 지워졌어요'],
-])('#443-10 다시 허용의 알림은 메모가 지워졌는지(%s) 말한다', async (memoLost, notice) => {
-  mockServer({ memoLost })
-  const onNotice = vi.fn()
-  render(<MemberList noteId="n1" memberCount={2} onNotice={onNotice} />)
-  await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
-  await userEvent.click(screen.getByRole('button', { name: '푸른 고래 내보내기 확인' }))
-  await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 다시 허용' }))
-  await waitFor(() => expect(onNotice).toHaveBeenLastCalledWith(notice))
 })
 
 test('확인 단계의 경고는 그 사람 줄에서 확인 단추 바로 밑에 있고, 단추 글이 「내보내기 확인」이다(#443-24)', async () => {

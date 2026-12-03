@@ -152,15 +152,15 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
   }, [load, memberCount, infoSeq])
 
   /** done은 성공했다고 알릴 글, next는 성공한 뒤 초점을 둘 자리. 실패하면 누른 단추에 남긴다. */
-  async function act<T>(run: () => Promise<T>, done: string | ((result: T) => string), next: FocusKey) {
+  async function act(run: () => Promise<unknown>, done: string, next: FocusKey) {
     const from = document.activeElement
     const own = from?.getAttribute('data-focus-key') as FocusKey | null | undefined
     acting.current = true
     setBusy(true)
     setError(null)
     try {
-      const result = await run()
-      onNotice(typeof done === 'function' ? done(result) : done)
+      await run()
+      onNotice(done)
       await load()
       setConfirming(null)
       pendingFocus.current = { key: next, from }
@@ -278,9 +278,8 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
                 disabled={busy}
                 onClick={() =>
                   void act(
-                    // 참여자로 되돌리지 못해 메모가 지워졌을 때만 본문이 온다(그 밖에는 204)
-                    () => api<{ memoLost?: boolean } | undefined>(`/api/notes/${noteId}/kicked/${k.id}`, { method: 'DELETE' }),
-                    (res) => `${k.nickname}님을 다시 허용했어요${res?.memoLost ? ' · 메모는 지워졌어요' : ''}`,
+                    () => api(`/api/notes/${noteId}/kicked/${k.id}`, { method: 'DELETE' }),
+                    `${k.nickname}님을 다시 허용했어요`,
                     'kicked-title',
                   )
                 }
