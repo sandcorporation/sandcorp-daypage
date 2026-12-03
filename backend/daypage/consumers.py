@@ -157,6 +157,17 @@ def _recheck_sync(note_id: str, user_id: int) -> tuple[int | None, NoteMember | 
 _recheck = database_sync_to_async(_recheck_sync)
 
 
+def _page_info_sync(page_id) -> dict:
+    """지금 장의 봉인 예정 시각 알림(note_page)과 같은 모양. 끊긴 사이 주인이 바꾼 시각을 연결 때 따라잡는다(#464)."""
+    page = Page.objects.select_related("note").get(pk=page_id)
+    return {
+        "type": "note_page",
+        "key": pages.page_key(page.date, page.seq),
+        "dueAt": page.due_at.astimezone(clock.KST).isoformat(),
+        "sealHour": page.note.seal_hour,
+    }
+
+
 class PageConsumer(AsyncWebsocketConsumer):
     async def connect(self) -> None:
         self.page_id: int | None = None
@@ -303,6 +314,8 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 그룹에 든 뒤 지금 머리말을 보낸다. 그룹에 들기 전에 바뀐 것도 여기서 따라잡는다.
         if (info := await database_sync_to_async(membership.current_info)(self.note_id)) is not None:
             await self.send(bytes_data=note_info_message(info))
+        # 장의 봉인 예정 시각도 같은 바뀜 방송(note_page)이라 함께 따라잡는다(#464)
+        await self.send(bytes_data=daypage_message(MESSAGE_NOTE_PAGE, await database_sync_to_async(_page_info_sync)(page.id)))
         self.sender = asyncio.create_task(self._send_loop())
         self.room = await hub.hub().join(page.id, self, lambda: db(pages.load_updates)(page.id))
         # 들어오는 사이 클라이언트가 떠났어도 send는 조용히 끝난다. 방에서 나가는 건 disconnect가 한다.

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './fixtures'
 import { createNote, freshKakaoId, Hands, sealedPage, sealNow, todayPage } from './helpers'
+import { cuttableSocket } from './cut'
 import { asksOnUnload, connected, dialogOf } from './leavehistory'
 
 /** 노트를 열고 같은 자리에 겹치지 않는 두 획을 긋는 손을 준비한다 */
@@ -62,25 +63,6 @@ test('#443-7 봉인한 장의 기록 「획 n개」와 장 보기가 그린 획 
   await item.click()
   await expect(page.locator('canvas[data-strokes]')).toHaveAttribute('data-strokes', '4')
 })
-
-/** 서버 쪽 소켓을 닫고 다시 붙지 못하게 하는 진짜 끊김. `restore`를 부르면 다음 연결부터 붙는다 */
-async function cuttableSocket(page: Page) {
-  let down = false
-  const sockets: { close: () => Promise<void> }[] = []
-  await page.routeWebSocket(/\/ws\/notes\//, (socket) => {
-    if (down) return void socket.close()
-    socket.connectToServer()
-    sockets.push(socket)
-  })
-  return {
-    async cut() {
-      down = true
-      await Promise.all(sockets.map((s) => s.close()))
-      await expect(page.locator('.connection-pill')).toContainText('다시 연결하는 중')
-    },
-    restore: () => void (down = false),
-  }
-}
 
 test('#443-6 끊긴 채 새로고침해 떠나도 돌아온 화면이 알린다', async ({ page }) => {
   const socket = await cuttableSocket(page)

@@ -1,9 +1,11 @@
 """노트마다 다른 봉인 시각(#42·#43): 4시 봉인 노트의 경계, 봉인 시각 바꾸기."""
 
 import datetime as dt
+import json
 
 import pytest
 from asgiref.sync import sync_to_async
+from pycrdt import Doc, create_sync_message, read_message
 
 from daypage import clock, pages
 from daypage.consumers import MESSAGE_NOTE_PAGE, MESSAGE_PAGE_ROLLED
@@ -136,3 +138,27 @@ async def test_only_the_owner_can_change_the_seal_hour_and_only_to_a_valid_hour(
     assert res.status_code == 400
     assert await sync_to_async(lambda: Note.objects.get(pk=note_id).seal_hour)() == 0
     assert pages  # noqa: B018  (모듈을 썼다는 표시)
+
+
+async def test_connecting_catches_up_the_changed_seal_time(moment):
+    """끊긴 사이 주인이 새 페이지 시각을 바꿨다: 다시 붙는 연결의 첫 메시지들에 바뀐 note_page 가 든다(#464)."""
+    moment["now"] = kst(2026, 10, 16, 9, 0, 0)
+    owner, note_id = await note_sealing_at(4)
+    first = await join(owner, note_id, "2026-10-16")  # 연결 하나가 열려 있어야 PATCH 가 장을 바꾸지 않고 시각만 옮긴다
+    await first.close()
+    res = await sync_to_async(owner.patch)(f"/api/notes/{note_id}", {"sealHour": 11}, content_type="application/json")
+    assert res.status_code == 200
+
+    ws = await open_ws(owner, note_id, "2026-10-16")
+    await ws.send_to(bytes_data=create_sync_message(Doc()))
+    heard = []
+    while True:
+        msg = await ws.receive_output(timeout=3)
+        assert msg["type"] == "websocket.send", msg
+        data = msg["bytes"]
+        heard.append(data)
+        if data[0] == 0 and data[1] == 1:  # y sync step2: 그 앞이 머리말 따라잡기
+            break
+    page = [json.loads(read_message(d[1:])) for d in heard if d[0] == MESSAGE_NOTE_PAGE]
+    assert page == [{"type": "note_page", "key": "2026-10-16", "dueAt": "2026-10-16T11:00:00+09:00", "sealHour": 11}]
+    await ws.disconnect(timeout=5)

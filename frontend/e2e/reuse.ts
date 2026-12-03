@@ -9,6 +9,9 @@ export const FRESH_SPECS = [
   'backguard',
   'backguard.desktop',
   'leftunsent.desktop',
+  // 끊긴 소켓(routeWebSocket)을 쥔 채 끝나는 칸(#464·#462)
+  'catchup.desktop',
+  'carryover.desktop',
   // 떠남 확인(beforeunload)·가짜 시계·끊긴 소켓을 쥔 채 끝나는 칸이 많아, 다음 칸의 about:blank 이동이 막히면 앞 칸 주소가 다음 칸에 남는다(#312 1번째가 잡았다)
   'reconnect.desktop',
   // 렌더러에 남는 웹 글꼴 캐시: 문맥을 이어 쓰면 글꼴이 바로 있어 줄바꿈 위치가 새 문맥과 달라진다(#423 390 이 [1,2,1] 대신 [1,1,1,1])
