@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './fixtures'
 import { addStroke } from '../src/page/doc'
 import { createNote, Hands, nextFrames, openNote, penEraserStroke, savedStrokes, watchNote, zoomIn, type Pt } from './helpers'
+import { loginAs } from './auth'
 
 // #95 범위·올가미 지우개, 펜 지우개 버튼
 
@@ -60,7 +61,7 @@ test('#95 펜 지우개 버튼(button 5, buttons 32): 펜 도구 그대로 지�
 // tdraw S39: 모두 지우기는 지금 그리는 레이어의 남의 획까지 지우고, 되돌리면 다른 사람 화면에도 돌아온다.
 // 레이어·거르기 규칙(한 사람)은 eraserModes.test.ts가 본다. 다른 사람(A)은 화면 없이 Node Yjs 연결로 둔다(#344).
 test('#344 이 장 모두 지우기는 남의 획까지 지우고, 되돌리면 다른 사람 화면에도 돌아온다', async ({ page, request, baseURL }) => {
-  const [noteId] = await Promise.all([createNote(request), page.context().request.get('/auth/dev-login?kakao_id=9002&next=/api/me')])
+  const [noteId] = await Promise.all([createNote(request), loginAs(page.context(), 9002)])
   const [seen] = await Promise.all([watchNote(request, noteId, baseURL!), page.goto(`/note/${noteId}`)])
   try {
     // A가 그은 획 하나

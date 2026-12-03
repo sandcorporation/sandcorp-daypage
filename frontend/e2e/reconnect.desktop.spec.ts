@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext, type Page } from './fixtures'
 import { createNote, freshKakaoId, newBoxFocused, openNote, watchNote, type Watcher } from './helpers'
+import { loginAs } from './auth'
 
 /** 짧은 간격으로 폴링한다(기본 간격 100·250·500ms는 한 번에 수백 ms를 먹는다) */
 const FAST = { intervals: [20, 50, 100] }
@@ -28,7 +29,7 @@ async function withDroppable(page: Page, request: APIRequestContext, baseURL: st
   // A의 노트·연결과 B의 로그인을 함께 준비한다(시험 시간 한도)
   const [{ noteId, seen }] = await Promise.all([
     createNote(request).then(async (noteId) => ({ noteId, seen: await watchNote(request, noteId, baseURL!) })),
-    page.context().request.get('/auth/dev-login?kakao_id=9002&next=/api/me'),
+    loginAs(page.context(), 9002),
   ])
   await page.goto(`/note/${noteId}`)
   await page.locator('.page-frame').waitFor()

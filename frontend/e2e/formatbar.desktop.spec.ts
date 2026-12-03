@@ -1,6 +1,7 @@
 import { expect, test, type Page } from './fixtures'
 import { nightlyFor } from './nightly'
 import { caretAtEnd, editorFocusSettled, openNote, rotateButton, zoomIn, type Saved, newBoxFocused } from './helpers'
+import { loginAs } from './auth'
 
 // #291 글자 서식 막대: 바닥에 떠 있는 칩·보기 칸에 가리지 않고, 키보드로 닿고, 편집 중 Shift+화살표는 글을 고른다.
 
@@ -190,7 +191,7 @@ test.describe('#301 폰 터치 390', () => {
 
     const context = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
     const other = await context.newPage()
-    await context.request.get('/auth/dev-login?kakao_id=9002&next=/api/me')
+    await loginAs(context, 9002)
     await other.goto(`/note/${noteId}`)
     await expect(other.locator('.textbox-editor strong')).toHaveText('hello')
     await other.screenshot({ path: 'test-results/shots-301/390-other.png' })
@@ -629,7 +630,7 @@ test('#322 1280 두 사람: A가 「world」를 고르고 손잡이로 → B가 
   const opening = (async () => {
     const context = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } })
     const other = await context.newPage()
-    await context.request.get('/auth/dev-login?kakao_id=9002&next=/api/me')
+    await loginAs(context, 9002)
     await other.goto(page.url())
     await other.locator('.page-frame').waitFor()
     await other.keyboard.press('t')
