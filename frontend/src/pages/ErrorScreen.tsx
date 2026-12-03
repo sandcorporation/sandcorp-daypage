@@ -1,5 +1,5 @@
 import { PRIVACY_LABEL, PRIVACY_URL } from '../privacyLink'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, failureKind } from '../api/client'
 import { Brand } from '../components/Brand'
@@ -103,7 +103,8 @@ export function ErrorScreen({ kind, onAction, href, detail, retrying, failed }: 
   const copy: { kicker: string; title: string; desc: string; next?: string; action?: string } = COPY[kind]
   // 못 불러온 채 연결이 돌아오면 저절로 다시 불러온다(#420-4)
   const retry = kind === 'server' || kind === 'offline' ? onAction : undefined
-  useEffect(() => {
+  // 화면이 그려진 뒤 passive effect 가 돌기 전에 온 'online' 을 놓치지 않게 커밋 안에서 단다(#477)
+  useLayoutEffect(() => {
     if (!retry) return
     window.addEventListener('online', retry)
     return () => window.removeEventListener('online', retry)
