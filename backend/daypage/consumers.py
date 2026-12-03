@@ -191,6 +191,8 @@ class PageConsumer(AsyncWebsocketConsumer):
         self.waiter: admission.Waiter | None = None
         self.waiting: asyncio.Task | None = None
         self.entering = False
+        # 지난 장 키로 다시 붙은 연결(#462): 그 장(봉인됐거나 봉인 예정이 지났다). 받는 편집은 모두 boundary 행선을 지난다.
+        self.past_page: Page | None = None
         self.held: list[bytes] = []
         self.online = False
         # 자리 비움: 마지막 입력(편집·커서 변경) 시각과 저장소에 마지막으로 올린 시각
@@ -226,9 +228,13 @@ class PageConsumer(AsyncWebsocketConsumer):
             return await self.close(code=CLOSE_NOT_FOUND)
         if blocked is not None:
             return await self.close(code=blocked)
-        # 지금 쓰는 장만 받는다(지난 장·아직 안 열린 장은 거절)
+        # 지금 쓰는 장을 받는다. 끊긴 사이 넘어간 지난 장 키로 다시 붙은 연결도 맞추기 전에 거절하지 않는다: 끊긴 동안의
+        # 편집을 받아 boundary가 정한 행선(새 항목은 지금 장 같은 자리, 옛 항목 고침은 106 셈)으로 보내야 한다(#462).
+        # 없는 장·아직 안 열린 장은 거절한다.
         if key != await db(pages.current_key)(note):
-            return await self.close(code=CLOSE_NOT_TODAY)
+            self.past_page = await db(pages.past_page)(note, key)
+            if self.past_page is None:
+                return await self.close(code=CLOSE_NOT_TODAY)
 
         # 상한은 사람 수로 센다. 먼저 등록한 뒤 입장 순서로 판정해야 동시에 와도 상한을 넘지 않는다.
         # 이미 들어와 있는 사람의 새 탭·재연결은 그 사람의 첫 입장 순서를 따른다.
@@ -299,8 +305,8 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 그룹에 든 뒤 다시 읽어야 그 사이 조치가 이 재검사나 알림 둘 중 하나로 반드시 잡힌다(#224).
         code, member = await _recheck(self.note_id, self.member.user_id)
         if code is None:
-            page = await db(pages.open_page)(self.note)
-            if pages.page_key(page.date, page.seq) != self.key:  # 기다리는 사이 장이 바뀌었다
+            page = self.past_page or await db(pages.open_page)(self.note)
+            if self.past_page is None and pages.page_key(page.date, page.seq) != self.key:  # 기다리는 사이 장이 바뀌었다
                 code = CLOSE_NOT_TODAY
         if code is not None:
             await self.channel_layer.group_discard(note_group(self.note_id), self.channel_name)
@@ -314,8 +320,9 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 그룹에 든 뒤 지금 머리말을 보낸다. 그룹에 들기 전에 바뀐 것도 여기서 따라잡는다.
         if (info := await database_sync_to_async(membership.current_info)(self.note_id)) is not None:
             await self.send(bytes_data=note_info_message(info))
-        # 장의 봉인 예정 시각도 같은 바뀜 방송(note_page)이라 함께 따라잡는다(#464)
-        await self.send(bytes_data=daypage_message(MESSAGE_NOTE_PAGE, await database_sync_to_async(_page_info_sync)(page.id)))
+        # 장의 봉인 예정 시각도 같은 바뀜 방송(note_page)이라 함께 따라잡는다(#464). 지난 장에는 지금 시각이 아니다.
+        if self.past_page is None:
+            await self.send(bytes_data=daypage_message(MESSAGE_NOTE_PAGE, await database_sync_to_async(_page_info_sync)(page.id)))
         self.sender = asyncio.create_task(self._send_loop())
         self.room = await hub.hub().join(page.id, self, lambda: db(pages.load_updates)(page.id))
         # 들어오는 사이 클라이언트가 떠났어도 send는 조용히 끝난다. 방에서 나가는 건 disconnect가 한다.
@@ -587,11 +594,17 @@ class PageConsumer(AsyncWebsocketConsumer):
             self.answering = asyncio.create_task(self._answer(self.answering, self.room, self.room.received, data))
             return
         update = read_message(data[2:])
+        # 지난 장에 다시 붙은 연결은 서버 step1에 답한 step2(끊긴 동안의 편집, 없으면 빈 갱신)를 받은 뒤 지금 장으로 보낸다(#462)
+        settled = self.past_page is not None and sync_type == YSyncMessageType.SYNC_STEP2
         if not update or update == EMPTY_UPDATE:
+            if settled:
+                await self._tell_current_page()
             return
         # 봉인 경계는 받은 시각(프레임이 올라온 때)으로 바로 판정한다(DB를 기다리지 않는다).
-        if self.room.sealed or boundary.past_due(received_at, self.due_at):
+        if self.past_page is not None or self.room.sealed or boundary.past_due(received_at, self.due_at):
             await self._carry_late(update, received_at)
+            if settled:
+                await self._tell_current_page()
             return
         await self.room.local_update(self, update, received_at)
         await self._note_input()
@@ -611,6 +624,14 @@ class PageConsumer(AsyncWebsocketConsumer):
             return
         await self._tell_lost(carried.lost)
         await self._tell_rolled(pages.page_key(carried.page.date, carried.page.seq))
+
+    async def _tell_current_page(self) -> None:
+        """지난 장에 다시 붙은 연결(#462): 끊긴 동안의 편집을 건넨 뒤 지금 장을 알려 화면을 옮긴다(이미 알렸으면 그대로)."""
+        if self.rolled:
+            return
+        page = await db(pages.open_page)(self.note)
+        if page.id != self.page_id:
+            await self._tell_rolled(pages.page_key(page.date, page.seq))
 
     async def _tell_lost(self, count: int) -> None:
         if count > 0:

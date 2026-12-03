@@ -129,12 +129,15 @@ const PATHS: Record<string, Record<string, CarryEvent[][]>> = {
     '100': [[RETIRE, ROLLED, RETIRED, REFUSED], [RETIRE, REFUSED, ROLLED, RETIRED]],
     '4409': [[RETIRE, REFUSED, RETIRED], [RETIRE, RETIRED, REFUSED]],
     정상: [[RETIRE, SYNCED, RETIRED]],
+    // #462 지난 장 키로 다시 붙은 연결을 서버가 맞추기 전에 거절하지 않고 받는다: 맞춘 뒤 100이 온다(서버가 행선·106으로 센다)
+    '맞춘 뒤 100': [[RETIRE, SYNCED, RETIRED, ROLLED], [RETIRE, SYNCED, ROLLED, RETIRED]],
   },
   // 옛 provider가 스스로 다시 붙는다(소켓이 닫혔다)
   'y-websocket 먼저': {
     '100': [[ROLLED]],
     '4409': [[REFUSED]],
     정상: [[SYNCED]],
+    '맞춘 뒤 100': [[SYNCED, ROLLED], [SYNCED, ROLLED, ROLLED]],
   },
   // 옛 provider가 스스로 다시 붙은 데다 online으로 새 provider가 또 붙는다(같은 장 연결이 둘)
   둘다: {
@@ -143,6 +146,7 @@ const PATHS: Record<string, Record<string, CarryEvent[][]>> = {
     // 둘 다 거절된다: 한 번만 센다
     '4409': [[REFUSED, REFUSED], [RETIRE, REFUSED, REFUSED, RETIRED]],
     정상: [[SYNCED, RETIRE, SYNCED, RETIRED]],
+    '맞춘 뒤 100': [[SYNCED, RETIRE, SYNCED, RETIRED, ROLLED]],
   },
 }
 
@@ -150,7 +154,8 @@ const PATHS: Record<string, Record<string, CarryEvent[][]>> = {
 const ACTION_COUNT = 3
 
 // 잃은 셈: 봉인 전에 끊겨 서버가 받지 못한 채 거절되면 클라이언트가 동작마다 하나, 그 밖에는 서버가 센다(100·106) 또는 들어갔다
-const WANT: Record<string, number> = { '100': 0, '4409': ACTION_COUNT, 정상: 0 }
+// 지난 장 키로 맞춘 뒤 100(#462)이면 끊긴 동안의 편집이 sync로 서버에 갔다: 서버가 센다(여기서는 0). 이제 「잃음」 셈이 세는 것은 맞추기 전에 4409로 거절되는 연결뿐이다
+const WANT: Record<string, number> = { '100': 0, '4409': ACTION_COUNT, 정상: 0, '맞춘 뒤 100': 0 }
 
 describe('다시 연결 때 서버가 받지 못한 내 편집의 셈(#312) — 끊김 시점 × 다시 연결 경로 × 받은 닫힘', () => {
   const cases = Object.entries(PATHS).flatMap(([path, byClose]) =>

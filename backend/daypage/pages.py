@@ -110,6 +110,16 @@ def current_key(note: Note, now: dt.datetime | None = None) -> str:
     return page_key(date, seq)
 
 
+def past_page(note: Note, key: str, now: dt.datetime | None = None) -> Page | None:
+    """지난 장: 이 노트의 장 중 봉인됐거나 봉인 예정이 지난 것. 없거나(또는 아직 열려 있으면) None.
+    끊긴 사이 장이 넘어간 뒤 옛 장 키로 다시 붙는 연결이 이 장으로 들어와 끊긴 동안의 편집을 건넨다(#462)."""
+    date, seq = parse_key(key)
+    page = Page.objects.filter(note=note, date=date, seq=seq).defer("state").first()
+    if page is None or (page.sealed_at is None and (now or clock.now()) < page.due_at):
+        return None
+    return page
+
+
 def _closed_at(page: Page) -> dt.datetime:
     """봉인된 장이 실제로 닫힌 순간(boundary.closed_at)."""
     return boundary.closed_at(page.opened_at, page.due_at, page.sealed_at)
