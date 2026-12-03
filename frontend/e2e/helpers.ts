@@ -5,6 +5,7 @@ import * as awarenessProtocol from 'y-protocols/awareness'
 import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 import { decodePoints } from '../src/page/pointCodec'
+import { loginAs } from './auth'
 
 export type Pt = { x: number; y: number }
 export type SavedStroke = { id: string; tool: string; width: number; points: number[] }
@@ -32,9 +33,9 @@ export async function openNote(page: Page, { kakaoId = 9001 }: { kakaoId?: numbe
       syncProtocol.readSyncMessage(decoder, encoding.createEncoder(), doc, 'e2e')
     })
   })
-  // 로그인·노트 만들기는 화면을 거치지 않고 API로(시험 시간 한도)
+  // 로그인·노트 만들기는 화면을 거치지 않고 API로(시험 시간 한도). 로그인은 전역 준비가 적어 둔 쿠키를 얹는다(e2e/auth.ts)
   const api = page.context().request
-  await api.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
+  await loginAs(page.context(), kakaoId)
   const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   const res = await api.post('/api/notes', { data: { name: 'e2e', memberLimit: 2 }, headers: { 'X-CSRFToken': csrf } })
   const { id } = (await res.json()) as { id: string }
@@ -219,10 +220,11 @@ export function frameScale(page: Page) {
 }
 
 /** 화면 맞춤에서 확대 단추를 n번 눌러 종이가 스크롤되게 한다. 작은 화면은 배율 줄이 없어 단축키(=)로 한다(#395). */
-export async function zoomIn(page: Page, times = 2) {
+export async function zoomIn(page: Page, times = 2, via: 'button' | 'key' = 'button') {
   const button = page.getByRole('button', { name: '확대', exact: true })
   for (let i = 0; i < times; i++) {
-    if (await button.count()) await button.click()
+    // 단추를 누르면 칸마다 단추가 보이고 안 움직이길 기다리는 왕복이 든다. 배율만 올리면 되는 칸은 단축키로 한다(#437)
+    if (via === 'button' && (await button.count())) await button.click()
     else await page.keyboard.press('Equal')
   }
 }
@@ -355,7 +357,7 @@ export const freshKakaoId = () => 100_000 + Math.floor(Math.random() * 1_000_000
 
 /** 이 컨텍스트로 개발 로그인하고, CSRF 머리를 실어 API를 부르는 함수를 돌려준다. */
 export async function apiAs(context: BrowserContext, kakaoId: number) {
-  await context.request.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
+  await loginAs(context, kakaoId)
   const csrf = (await context.cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   return async (method: 'GET' | 'POST', url: string, data?: object) => {
     const res = await context.request.fetch(url, { method, data, headers: { 'X-CSRFToken': csrf } })
@@ -518,11 +520,13 @@ export async function todayPage(request: APIRequestContext, noteId: string): Pro
 /**
  * 이 노트에서 마지막으로 봉인한 장. 화면은 교체 알림으로 먼저 바뀌어 그때 봉인한 장이 아직 기록에 없을 수 있다: 기록에 오를 때까지 기다린다.
  * 봉인 직후에는 늦게 받은 편집이 더 합쳐질 수 있어 부를 때마다 새로 읽는다.
+ * 기다리는 사건은 「장이 기록에 오른다」이다: 서버가 모아 두던 편집이 저장되며(0.3초마다) 합쳐지는 데 걸리는 시간은 붐비는 실행기에서 1초를 넘기도 해서(#437)
+ * 따로 한도를 두지 않고 시험 한도(3초)까지 사건을 기다린다.
  */
 export async function sealedPage(request: APIRequestContext, noteId: string): Promise<PageDoc> {
   let list: { key: string }[] = []
   await expect
-    .poll(async () => (list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]).length, { timeout: 1_000, intervals: [20, 50, 100] })
+    .poll(async () => (list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]).length, { intervals: [20, 50, 100] })
     .toBeGreaterThan(0)
   const res = await request.get(`/api/notes/${noteId}/pages/${list[list.length - 1].key}`)
   expect(res.ok(), `GET sealed page → ${res.status()}`).toBe(true)

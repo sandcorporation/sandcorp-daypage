@@ -120,6 +120,10 @@ async function backendReady() {
   throw new Error('e2e 서버 멈춤 스택: 백엔드가 60초 안에 뜨지 않았다')
 }
 await backendReady()
+// 한 번에 띄우는 쪽(e2e/up.mjs)에서 왔으면 프런트 빌드(dist-e2e)가 끝나길 기다린다. 백엔드는 빌드와 겹쳐 뜬다(#437).
+if (process.env.E2E_DIST_READY_FILE) {
+  while (!fs.existsSync(process.env.E2E_DIST_READY_FILE)) await new Promise((r) => setTimeout(r, 50))
+}
 run('pnpm', ['exec', 'vite', 'preview', '--outDir', 'dist-e2e', '--host', '127.0.0.1', '--port', String(frontPort), '--strictPort'], {
   BACKEND_URL: `http://127.0.0.1:${backendPort}`,
 })

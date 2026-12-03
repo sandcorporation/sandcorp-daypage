@@ -3,6 +3,7 @@ import * as encoding from 'lib0/encoding'
 import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 import { nextFrames, openNote, savedStrokes } from './helpers'
+import { loginAs } from './auth'
 
 // #170 새 페이지 시각: 키보드로 고르는 동안은 저장하지 않고, Enter로만 바꾼다
 
@@ -68,7 +69,7 @@ test('#208 바로 보관: 함께 있던 사람과 주인이 새 페이지 알림
   test.skip(hour === 0, 'KST 0시대에는 지난 봉인 시각을 고를 수 없다')
   await openNote(page)
   const guestContext = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 } })
-  await guestContext.request.get('/auth/dev-login?kakao_id=9002&next=/api/me')
+  await loginAs(guestContext, 9002)
   const guest = await guestContext.newPage()
   await guest.goto(page.url())
   await expect(guest.getByText(/^참여 2 /)).toBeVisible()

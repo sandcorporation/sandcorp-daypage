@@ -36,6 +36,8 @@ export async function askingBack(page: Page, before: Before) {
     { x: v.x + 100, y: v.y + 100 },
     { x: v.x + 200, y: v.y + 150 },
   ])
+  // 획이 「못 보낸 변경」으로 잡혀 떠나기 경고(beforeunload)가 걸릴 때까지 기다린다. 긋자마자 뒤로를 누르면 그 전에 가드가 걸리지 않은 채 앞 문서로 떠나 창이 뜨지 않는다(#437).
+  await expect.poll(() => asksOnUnload(page)).toBe(true)
   await page.goBack()
   await expect(dialogOf(page)).toBeVisible()
   return { noteUrl }
