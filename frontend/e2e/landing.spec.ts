@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 
 // #415-14 랜딩 3단계 카드의 한글은 낱말 중간(「긴 링/크가」)에서 줄이 바뀌지 않는다.
 test.use({ viewport: { width: 390, height: 844 } })

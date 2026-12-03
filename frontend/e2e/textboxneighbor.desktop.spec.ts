@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { openNote } from './helpers'
 import { zoomPercent } from './helpers'
 import {

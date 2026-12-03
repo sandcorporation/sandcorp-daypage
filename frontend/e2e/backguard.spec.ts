@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test } from './fixtures'
 import { backGuardFlow, backGuardLeave } from './backguard'
 
 // #413 폰(390): 홈 링크가 숨겨져 있어 뒤로가 사실상 유일한 길이다. 보내지 못한 변경이 있으면 뒤로도 묻는다.

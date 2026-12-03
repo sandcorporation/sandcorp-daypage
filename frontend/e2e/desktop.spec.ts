@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote, newBoxFocused } from './helpers'
 
 // #82 더해 고르기는 터치 기기에서만 보인다(마우스 기기에서는 shift+누르기를 쓴다)

@@ -1,4 +1,4 @@
-import { expect, type Locator, test } from '@playwright/test'
+import { expect, type Locator, test } from './fixtures'
 
 // #423 랜딩 견본 종이는 어느 폭에서나 종이 줄·글·형광펜·동그라미가 한 좌표계로 맞는다. 한 폭만 보면 회귀를 놓친다.
 const box = async (l: Locator) => (await l.boundingBox())!

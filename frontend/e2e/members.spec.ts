@@ -1,4 +1,4 @@
-import { expect, request, test } from '@playwright/test'
+import { expect, request, test } from './fixtures'
 import { fakePeers, openNote } from './helpers'
 
 // #182 정원은 저장으로만 바뀌고, 참여자 내보내기는 초점을 잃지 않는다.

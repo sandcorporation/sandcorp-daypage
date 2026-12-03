@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { chunks, eachSize, fakePeers, nextFrames, openNote, zoomIn } from './helpers'
 
 const PHOTOS = async (page: Page) =>

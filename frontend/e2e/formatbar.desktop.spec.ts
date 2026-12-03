@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { caretAtEnd, editorFocusSettled, openNote, rotateButton, zoomIn, type Saved, newBoxFocused } from './helpers'
 
 // #291 글자 서식 막대: 바닥에 떠 있는 칩·보기 칸에 가리지 않고, 키보드로 닿고, 편집 중 Shift+화살표는 글을 고른다.

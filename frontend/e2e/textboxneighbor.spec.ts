@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test } from './fixtures'
 import { Hands, lockView, openNote, rotateButton } from './helpers'
 import { expectNeighborWins, expectRotatedHandleResizes } from './neighborBoxes'
 

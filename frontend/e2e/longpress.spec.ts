@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote } from './helpers'
 
 // #415-12 폰(390)의 아이콘 단추는 길게 누르면 이름이 뜬다. 마우스 없는 화면에서는 title 툴팁이 뜨지 않는다.

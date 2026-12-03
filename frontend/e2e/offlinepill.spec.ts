@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote } from './helpers'
 
 // #414 폰(390): 연결이 끊기면 빨간 점만이 아니라 짧은 말도 보인다. 연결됨은 점만.

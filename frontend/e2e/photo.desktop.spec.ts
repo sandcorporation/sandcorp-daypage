@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { openNote } from './helpers'
 
 // #244 사진 붙이기 실패 문구가 원인에 맞고, 원인이 풀리면 다시 붙인다. #248 서버가 이유를 준 실패는 서버 문구 그대로다.

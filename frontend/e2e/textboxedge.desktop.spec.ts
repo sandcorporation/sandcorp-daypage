@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote, zoomPercent } from './helpers'
 
 // #377 마우스: 글 상자 테두리 안쪽 1~2px(장 px, 편집기 밖)를 누르고 치면 친 글이 그 상자에 들어간다(초점이 body로 가 사라지지 않는다).

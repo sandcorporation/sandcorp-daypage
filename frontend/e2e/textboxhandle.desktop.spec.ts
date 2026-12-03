@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { newBoxFocused, openNote, zoomPercent } from './helpers'
 
 // #383 마우스 1280·100%: 폭 손잡이의 넓힌 누르는 영역(손가락용, #337)은 마우스 누름을 가져가지 않는다.

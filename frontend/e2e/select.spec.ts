@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { Hands, frameScale, nextFrames, openNote, scrollTopOf, serverDoc, zoomIn, type Saved } from './helpers'
 
 // #82 더해 고르기, #84 고른 것 손가락 끌기

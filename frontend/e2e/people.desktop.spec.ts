@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import { fakePeers, nextFrames, openNote } from './helpers'

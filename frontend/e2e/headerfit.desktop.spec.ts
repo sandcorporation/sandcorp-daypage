@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote } from './helpers'
 
 // 서버가 주는 닉네임 중 가장 긴 꼴(가장 긴 형용사 + 가장 긴 이름씨 + 번호, backend/daypage/nicknames.py)

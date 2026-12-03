@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { Hands, openNote } from './helpers'
 
 // #377 390 터치: 새로 연 화면에서 글씨 도구로 첫 톡을 하고 바로 친 글이 새 상자에 들어간다.

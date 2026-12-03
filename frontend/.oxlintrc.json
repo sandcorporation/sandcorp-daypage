@@ -81,6 +81,27 @@
           }
         ]
       }
+    },
+    {
+      "files": [
+        "e2e/**/*.spec.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@playwright/test",
+                "importNames": [
+                  "test"
+                ],
+                "message": "test 는 './fixtures' 에서 가져온다 — 문맥 재사용 때 칸 사이 격리를 지키는 자동 장치가 거기 있다(#437, e2e/fixtures.ts)."
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

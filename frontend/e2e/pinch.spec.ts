@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, nextFrames, openNote, scrollTopOf, serverDoc, zoomIn, zoomPercent } from './helpers'
 
 // #34 핀치 확대·두 손가락 스크롤

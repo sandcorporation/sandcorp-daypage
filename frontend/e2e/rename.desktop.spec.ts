@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, openNote, savedStrokes } from './helpers'
 
 // #185 이름 칸 밖 종이를 눌러 이름 편집을 끝낼 때 그 누름이 종이에 점을 찍지 않는다. 이름은 저장된다.

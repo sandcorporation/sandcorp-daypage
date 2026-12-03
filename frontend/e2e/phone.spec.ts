@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { openNote } from './helpers'
 
 // #172 폰 너비(390px) 터치: 아래 단추들이 겹치지 않고, 이름 입력칸과 참여 팝오버가 화면 안에 보인다

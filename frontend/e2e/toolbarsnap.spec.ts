@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, openNote } from './helpers'
 
 // #415-13 390 도구 막대는 옆으로 밀다 멈추면 단추가 반쯤 잘린 채 서지 않고 칸 경계에 선다.

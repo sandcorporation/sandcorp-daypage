@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, openNote } from './helpers'
 
 // #66 손잡이로 레이어 순서 바꾸기(터치)

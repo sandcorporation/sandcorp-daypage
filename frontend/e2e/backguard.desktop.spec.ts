@@ -1,4 +1,4 @@
-import { test } from '@playwright/test'
+import { test } from './fixtures'
 import { backGuardFirstEntry, backGuardFlow, backGuardForwardAfterLeave, backGuardLeave, backGuardStayAfterSent, backGuardTwice } from './backguard'
 
 // #413 데스크톱: 브라우저 뒤로도 앱 안 링크처럼 보내지 못한 변경을 묻는다.

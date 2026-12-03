@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 
 // #430-6·7 운영자 화면의 좁은 폭 배치. e2e 는 운영자 앱을 띄우지 않아, App·Lists 와 같은 마크업에 admin.css 를 입혀 잰다.
 // 아래 마크업의 구조는 admin/src/App.test.tsx 의 #434-12 단언이 묶는다.

@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from './fixtures'
 import { apiAs, freshKakaoId, STAFF_KAKAO_ID } from './helpers'
 
 // #171 운영 조치로 막힌 삭제 글이 확인 창 안·화면 안에 뜬다, 정지된 사람의 홈 알림(390). 키보드로 노트 만들기, 이름 없는 단추.

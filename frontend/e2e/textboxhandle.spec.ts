@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { Hands, newBoxFocused, openNote } from './helpers'
 
 // #383 펜·손가락: 폭 손잡이의 넓힌 누르는 영역(#337)으로 끄는 길은 그대로, 끌지 않고 뗀 톡이 보이는 손잡이 밖이면 그 자리에 새 상자가 생긴다.

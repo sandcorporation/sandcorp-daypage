@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { Hands, newBoxFocused, nextFrames, openNote, zoomPercent } from './helpers'
 
 // #326 태블릿 터치: ⠿ 손잡이는 누른 상자에만 뜨고, 그 손잡이로 건 서식은 그 상자에만 들어간다.

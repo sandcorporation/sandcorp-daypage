@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused, rotateButton, lockView } from './helpers'
 
 // #325 글 상자를 쓰다가 보기 단추(돌리기·확대·잉크 색)를 누르면 단추 동작만 하고 그 상자에 계속 쓴다.

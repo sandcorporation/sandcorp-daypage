@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { addStroke } from '../src/page/doc'
 import { createNote, Hands, nextFrames, openNote, penEraserStroke, savedStrokes, watchNote, zoomIn, type Pt } from './helpers'
 

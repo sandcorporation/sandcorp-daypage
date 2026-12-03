@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote } from './helpers'
 
 // #203 폰 터치 화면에서도 자기 닉네임이 보인다. 얼굴 묶음을 누르면 여는 목록에도 닉네임이 있다(#246)

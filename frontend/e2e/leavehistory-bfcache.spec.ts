@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { askingBack, asksOnUnload, type Before, dialogOf, leaveWhileOffline, WIDTHS } from './leavehistory'
 
 /**

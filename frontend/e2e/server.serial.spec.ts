@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { openNote, serverDoc } from './helpers'
 import { restoreServerAfterEach, server } from './server'
 

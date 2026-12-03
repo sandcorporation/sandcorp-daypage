@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test, type Locator } from './fixtures'
 import { frameScale, newBoxFocused, openNote } from './helpers'
 
 // #443-11 폰에서는 맞춤 배율이 작아 새 글 상자의 32px 글이 화면에서 약 7px 이다. 고치는 동안만 읽히게 확대한다.
