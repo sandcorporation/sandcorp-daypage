@@ -4,7 +4,7 @@ import { MemberMemo } from './MemberMemo'
 import { colorName } from './people'
 
 type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string; memo: string }
-type Kicked = { id: number; nickname: string; color: string | null; at: string; memo: string }
+type Kicked = { id: number; nickname: string; color: string | null; at: string }
 type Members = { members: Member[]; kicked: Kicked[] }
 
 const LOAD_FAILED = '참여자를 불러오지 못했어요'
@@ -274,7 +274,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
               <button
                 type="button"
                 className="member-kick"
-                aria-label={`${k.nickname}${k.memo && `(${k.memo})`} 다시 허용`}
+                aria-label={`${k.nickname} 다시 허용`}
                 data-focus-key={`allow:${k.id}`}
                 disabled={busy}
                 onClick={() =>
@@ -287,8 +287,6 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
               >
                 다시 허용
               </button>
-              {/* 누구를 다시 들일지 고르는 자리라 만든 사람의 메모를 그대로 보인다(#440) */}
-              {k.memo && <span className="member-memo member-memo-text">{k.memo}</span>}
             </li>
           ))}
         </ul>

@@ -2827,13 +2827,6 @@
   font-family: inherit;
   font-size: 16px;
 }
-/* 내보낸 사람 줄의 읽기 전용 메모(#440): 입력 칸과 같은 자리·모양, 바탕만 달리한다. 길면 줄을 바꾼다 */
-.member-memo-text {
-  padding-block: 6px;
-  background: var(--paper-dark);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
 .member-dot {
   flex: 0 0 10px;
   height: 10px;

@@ -1,5 +1,4 @@
-"""주인만 보는 참여자 메모(#435): 만든 사람만 쓰고 읽으며, 다른 응답에는 실리지 않고, 내보냈다 다시 허용해도 남는다.
-내보낸 사람 줄에도 만든 사람에게만 보인다(#440)."""
+"""주인만 보는 참여자 메모(#435): 만든 사람만 쓰고 읽으며, 다른 응답에는 실리지 않고, 내보냈다 다시 허용해도 남는다."""
 
 import pytest
 from django.test import Client
@@ -85,32 +84,11 @@ def test_memo_is_not_in_any_response_but_the_owners_member_list():
         assert '"memo"' not in res.content.decode()
 
 
-def test_kicked_list_shows_the_memo_to_the_owner_only():
-    owner, guest, note_id, member_id = setup()
-    assert put(owner, note_id, member_id, SECRET).status_code == 200
-    other = login_as(3)
-    assert other.get(f"/api/notes/{note_id}").status_code == 200
-    assert owner.post(f"/api/notes/{note_id}/members/{member_id}/kick").status_code == 200
-    assert [k["memo"] for k in owner.get(f"/api/notes/{note_id}/members").json()["kicked"]] == [SECRET]
-    # 참여자·내보낸 사람·다른 노트의 주인·로그인 안 한 사람의 어떤 응답에도 없다
-    other_owner = login_as(4)
-    create_note(other_owner)
-    for res in (
-        other.get(f"/api/notes/{note_id}/members"),
-        other.get(f"/api/notes/{note_id}"),
-        guest.get(f"/api/notes/{note_id}/members"),
-        guest.get(f"/api/notes/{note_id}"),
-        guest.get("/api/me"),
-        other_owner.get(f"/api/notes/{note_id}/members"),
-        Client().get(f"/api/notes/{note_id}/members"),
-    ):
-        assert SECRET not in res.content.decode()
-
-
 def test_memo_survives_kick_and_allow_again():
     owner, _, note_id, member_id = setup()
     assert put(owner, note_id, member_id, SECRET).status_code == 200
     assert owner.post(f"/api/notes/{note_id}/members/{member_id}/kick").status_code == 200
-    kicked = owner.get(f"/api/notes/{note_id}/members").json()["kicked"]
-    assert owner.delete(f"/api/notes/{note_id}/kicked/{kicked[0]['id']}").status_code == 204
+    listed = owner.get(f"/api/notes/{note_id}/members").json()
+    assert SECRET not in str(listed)
+    assert owner.delete(f"/api/notes/{note_id}/kicked/{listed['kicked'][0]['id']}").status_code == 204
     assert memos(owner, note_id) == ["", SECRET]

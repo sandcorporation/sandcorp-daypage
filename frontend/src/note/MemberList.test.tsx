@@ -16,7 +16,7 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
     member(2, '푸른 고래'),
     ...others.map((name, i) => member(3 + i, name)),
   ]
-  let kicked: { id: number; nickname: string; color: string; at: string; memo: string }[] = []
+  let kicked: { id: number; nickname: string; color: string; at: string }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     calls.push({ url, method })
@@ -37,7 +37,7 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
       const m = members.find((x) => x.id === id)!
       members = members.filter((x) => x.id !== id)
       // 첫 번째로 내보낸 사람의 번호는 9
-      kicked = [...kicked, { id: 9 + kicked.length, nickname: m.nickname, color: m.color, at: '2026-10-20T03:00:00Z', memo: m.memo }]
+      kicked = [...kicked, { id: 9 + kicked.length, nickname: m.nickname, color: m.color, at: '2026-10-20T03:00:00Z' }]
       return json({ ok: true })
     }
     kicked = kicked.filter((k) => k.id !== Number(url.split('/').at(-1)))
@@ -51,17 +51,6 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
 }
 
 afterEach(() => vi.unstubAllGlobals())
-
-test('내보낸 사람 줄에 메모가 읽기 전용으로 보이고, 다시 허용 이름에도 실린다', async () => {
-  const calls = mockServer()
-  calls.change((now) => now.map((m) => (m.id === 2 ? { ...m, memo: '아침 단골' } : m)))
-  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
-  await userEvent.click(screen.getByRole('button', { name: '푸른 고래 내보내기 확인' }))
-  expect(await screen.findByRole('button', { name: '푸른 고래(아침 단골) 다시 허용' })).toBeInTheDocument()
-  expect(screen.getByText('아침 단골')).toBeInTheDocument()
-  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
-})
 
 test('참여자를 내보내기 전에 한 번 더 묻고, 내보낸 사람은 아래 목록에서 다시 허용한다', async () => {
   const calls = mockServer()
