@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from './fixtures'
 import { Hands, newBoxFocused, openNote } from './helpers'
+import { nightlyFor } from './nightly'
 
 // #465 리뷰어가 밟은 길: 글 상자를 편집하지 않고 상자로 고른 채 서식 막대 「글자 크기 크게」 → 「고른 것 지우기」 → 되돌리기.
 // 지운 모습(크기 마크) 그대로 돌아오고, 한 번 더 되돌리면 크기 바꾸기 전이다(상자 단위 서식도 따로 되돌릴 단계).
@@ -13,7 +14,7 @@ const SIZES = [
 for (const { width, use } of SIZES) {
   test.describe(`${width}`, () => {
     test.use(use)
-    test(`#465 ${width} 상자로 고른 채 크기를 바꾼 글 상자를 지웠다 되돌리면 바꾼 크기, 한 번 더면 처음 크기`, async ({ page }) => {
+    test(`#465 ${width} 상자로 고른 채 크기를 바꾼 글 상자를 지웠다 되돌리면 바꾼 크기, 한 번 더면 처음 크기`, nightlyFor(width), async ({ page }) => {
       await openNote(page)
       const touch = width === 390
       const hands = await Hands.on(page)
