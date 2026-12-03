@@ -90,11 +90,19 @@ def reschedule_open_page(note: Note) -> Page | None:
 
     10:49에 11시로 바꾸면 11:00, 새벽 1시에 4시로 바꾸면 04:00. 그 순간이 이미 지났으면(23:30에 23시) due가
     과거가 되어 바로 봉인 대상이 된다. 열린 장이 없으면 None.
+
+    살아 있던 장(옛 due가 아직 안 지남)을 이미 지난 시각으로 당기면 due를 지금으로 잡는다(#482). 바로 봉인은 주인이
+    누른 순간까지 열려 있었다. 정각이 방금 지났을 뿐이라고 due를 정각에 두면 boundary.closed_at의 늦은 봉인 보정
+    (SEAL_DELAY_GRACE)이 예약 봉인이 늦게 돈 것으로 보고 정각에 닫아, 정각과 누른 순간 사이 편집이 새 장으로 샌다.
     """
     page = _latest(note)
     if page is None or page.sealed_at is not None:
         return None
-    page.due_at = clock.boundary_after(page.opened_at, note.seal_hour)
+    now = clock.now()
+    due = clock.boundary_after(page.opened_at, note.seal_hour)
+    if due <= now < page.due_at:
+        due = now
+    page.due_at = due
     page.save(update_fields=["due_at"])
     return page
 
