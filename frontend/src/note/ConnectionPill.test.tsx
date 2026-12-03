@@ -51,3 +51,9 @@ test('집중 모드에서 연결돼 있으면 새 버전 알림도 숨긴다', (
   render(<ConnectionPill status="connected" synced newVersion quiet />)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
 })
+
+// #452 남은 변경이 있으면 다시 붙는 중에도 오프라인과 같은 약속을 말한다
+test('남은 변경이 있으면 「다시 연결하는 중」 이름에 맞춰진다는 말이 붙는다', () => {
+  render(<ConnectionPill status="reconnecting" synced={false} pending />)
+  expect(screen.getByRole('button', { name: '연결이 끊겼어요 · 다시 연결하는 중… · 다시 연결되면 맞춰져요' })).toBeInTheDocument()
+})

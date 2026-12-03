@@ -1378,6 +1378,21 @@ describe('떠나기 전 확인', () => {
     expect(leaving()).toBe(false)
   })
 
+  // #452 끊긴 동안 쓴 것이 있었을 때만, 다시 맞춰지면 한 번 알린다
+  test('끊긴 동안 쓴 것이 다시 맞춰지면 저장했다고 알린다', () => {
+    const saved = () => screen.queryAllByText('끊긴 동안 쓴 것을 저장했어요')
+    renderNote()
+    live()
+    offline()
+    live()
+    expect(saved()).toHaveLength(0)
+    offline()
+    draw()
+    expect(saved()).toHaveLength(0)
+    live()
+    expect(saved().length).toBeGreaterThan(0)
+  })
+
   // #258 소켓이 말없이 죽으면(오프라인 사건 없이) 곧 새로 붙고, 그동안 그린 것은 남는다
   test('맞춘 연결에서 한동안 아무것도 받지 못하면 새로 붙고, 그 사이 그린 것을 묻는다', () => {
     vi.useFakeTimers()

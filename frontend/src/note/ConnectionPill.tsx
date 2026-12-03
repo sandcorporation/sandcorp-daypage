@@ -30,6 +30,8 @@ type Props = {
   onShow?: (text: string) => void
   /** 집중 모드: 끊긴 동안만 알약을 남긴다(상태를 읽어 주는 자리는 늘 있다, #442) */
   quiet?: boolean
+  /** 서버에 닿았다고 확인되지 않은 내 변경이 있다 */
+  pending?: boolean
 }
 
 /** 긴 말과 짧은 말을 함께 두고 화면에 따라 하나만 보인다(이름은 버튼의 aria-label). */
@@ -46,7 +48,7 @@ function Label({ long, short }: { long: React.ReactNode; short: React.ReactNode 
   )
 }
 
-export function ConnectionPill({ status, synced, newVersion = false, onShow, quiet = false }: Props) {
+export function ConnectionPill({ status, synced, newVersion = false, onShow, quiet = false, pending = false }: Props) {
   const [slow, setSlow] = useState(false)
   useEffect(() => {
     if (status !== 'connecting') return
@@ -78,7 +80,8 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow, qui
   const tone = ready ? '' : status === 'offline' ? ' offline' : ' connecting'
   // 끊김(offline·reconnecting)은 작은 화면에서도 짧은 말을 점 옆에 보인다(#414). 연결됨·연결 중은 점만.
   const alert = status === 'offline' || status === 'reconnecting'
-  const label = syncing ? SYNCING : LABEL[status]
+  // 남은 변경이 있으면 다시 붙는 중에도 오프라인과 같은 약속을 말한다(#452)
+  const label = syncing ? SYNCING : status === 'reconnecting' && pending ? `${LABEL.reconnecting} · 다시 연결되면 맞춰져요` : LABEL[status]
   return (
     <span className={`connection-status${hidden ? ' is-quiet' : ''}`}>
       {!hidden && (

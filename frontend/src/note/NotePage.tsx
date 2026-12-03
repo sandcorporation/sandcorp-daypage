@@ -101,6 +101,8 @@ import {
   useInAppLeaveGuard,
   useLeaveWarning,
   useUnsentChanges,
+  SAVED_AFTER_DROP,
+  useSavedAfterDrop,
 } from "./unsent";
 import {
   leftUnsentText,
@@ -705,6 +707,14 @@ export function NotePage({ initial }: Props) {
     confirmedAll,
   );
   useLeaveWarning(unsent > 0);
+  const notifySaved = useCallback(() => show(SAVED_AFTER_DROP), [show]);
+  useSavedAfterDrop(
+    doc,
+    !switching && status === "connected" && synced,
+    status === "offline" || status === "reconnecting",
+    unsent,
+    notifySaved,
+  );
   const online = useOnline();
   const leaveGuard = useInAppLeaveGuard(unsent > 0);
   // 새로고침·브라우저 확인으로 떠나도 돌아오면 알리게 표시만 적는다(#443-6). 화면이 되살아나면(bfcache) 변경도 남아 있어 거둔다
@@ -1373,6 +1383,7 @@ export function NotePage({ initial }: Props) {
             newVersion={newVersion}
             onShow={show}
             quiet={focus}
+            pending={unsent > 0}
           />
           {!focus && (
             <>

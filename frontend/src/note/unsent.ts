@@ -386,3 +386,18 @@ export function useInAppLeaveGuard(on: boolean) {
   const leaveApp = useCallback(() => dispatch({ type: 'appLeave' }), [dispatch])
   return { target: guardTarget(state), stay, leave, leaveApp }
 }
+
+export const SAVED_AFTER_DROP = '끊긴 동안 쓴 것을 저장했어요'
+
+/** 끊긴 동안 남은 변경이 있었던 장이 다시 맞춰져 다 닿으면 한 번 알린다(#452). 그새 장이 바뀌면 잊는다 */
+export function useSavedAfterDrop(doc: Y.Doc, live: boolean, down: boolean, unsent: number, notify: () => void) {
+  const dropped = useRef<Y.Doc | null>(null)
+  useEffect(() => {
+    if (down && unsent > 0) dropped.current = doc
+    else if (live && unsent === 0 && dropped.current) {
+      const same = dropped.current === doc
+      dropped.current = null
+      if (same) notify()
+    }
+  }, [doc, live, down, unsent, notify])
+}
