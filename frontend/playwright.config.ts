@@ -9,6 +9,8 @@ const db = process.env.E2E_POSTGRES_DB ?? 'daypage_e2e'
 const srvBackendPort = Number(process.env.E2E_SRV_BACKEND_PORT ?? 8011)
 const srvFrontPort = Number(process.env.E2E_SRV_FRONT_PORT ?? 5184)
 const srvCtlPort = Number(process.env.E2E_SRV_CTL_PORT ?? 8012)
+// 한 번에 띄우는 e2e/up.mjs 의 준비 포트
+const upPort = Number(process.env.E2E_UP_PORT ?? 8013)
 const ci = !!process.env.CI
 // 동시 작업자: CI는 1(한 잡 안에서 병렬 일꾼으로 쪼개지 않는다, #446 — scripts/ci/split-lint.py), 로컬은 2(다른 일과 기계를 나눠 쓴다).
 // 12코어 공용 기계에서 잰 값(#344): 1·2는 한도 초과 없음, 4·6은 다른 일이 붐빌 때 3초 한도를 넘는 칸이 20~40개. E2E_WORKERS로 바꾼다.
@@ -67,40 +69,25 @@ export default defineConfig({
       timeout: 20_000,
     },
   ],
-  webServer: [
-    {
-      command: 'bash e2e/backend.sh',
-      url: `http://127.0.0.1:${backendPort}/api/client-config`,
-      reuseExistingServer: true,
-      timeout: 120_000,
-      env: { E2E_POSTGRES_DB: db, E2E_BACKEND_PORT: String(backendPort), E2E_FRONT_PORT: String(frontPort) },
+  webServer: {
+    // 백엔드(e2e/backend.sh)·프런트 빌드+미리보기·서버 멈춤 스택(e2e/stack.mjs)을 한 번에 병렬로 띄운다(#437, e2e/up.mjs).
+    // 세 webServer 를 차례로 띄우던 때보다 기동이 짧다(로컬 전체 7.5→4.8초). 셋이 다 응답하면 준비 포트(E2E_UP_PORT)가 200 을 준다.
+    command: 'node e2e/up.mjs',
+    // 자식(백엔드·미리보기·스택)을 제 손으로 내리게 SIGTERM으로 끝낸다
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
+    url: `http://127.0.0.1:${upPort}/`,
+    reuseExistingServer: true,
+    timeout: 180_000,
+    // 실패했을 때 미리보기가 어느 주소에 붙었는지(「Local:」 줄) 로그에 남긴다(#391)
+    stdout: 'pipe',
+    env: {
+      E2E_POSTGRES_DB: db,
+      E2E_BACKEND_PORT: String(backendPort),
+      E2E_FRONT_PORT: String(frontPort),
+      E2E_UP_PORT: String(upPort),
+      E2E_SRV_BACKEND_PORT: String(srvBackendPort),
+      E2E_SRV_FRONT_PORT: String(srvFrontPort),
+      E2E_SRV_CTL_PORT: String(srvCtlPort),
     },
-    {
-      // 운영과 같은 번들로 시험한다(개발 서버는 모듈을 낱낱이 받아 첫 화면이 느려 시험 한도를 먹는다). 산출물은 dist가 아니라 dist-e2e.
-      // --host 127.0.0.1: 주지 않으면 localhost에 붙는데, CI 실행기에서는 localhost가 ::1로 풀려 아래 url이 끝내 응답하지 않는다(#391).
-      command: `pnpm exec vite build --outDir dist-e2e --emptyOutDir && pnpm exec vite preview --outDir dist-e2e --host 127.0.0.1 --port ${frontPort} --strictPort`,
-      url: `http://127.0.0.1:${frontPort}/`,
-      reuseExistingServer: true,
-      timeout: 180_000,
-      env: { BACKEND_URL: `http://127.0.0.1:${backendPort}` },
-      // 실패했을 때 미리보기가 어느 주소에 붙었는지(「Local:」 줄) 로그에 남긴다(#391)
-      stdout: 'pipe',
-    },
-    {
-      // 앞 webServer가 dist-e2e를 굽고 난 뒤에 뜬다(차례대로 띄운다)
-      command: 'node e2e/stack.mjs',
-      // 자식(백엔드·미리보기)을 제 손으로 내리게 SIGTERM으로 끝낸다
-      gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
-      url: `http://127.0.0.1:${srvFrontPort}/`,
-      reuseExistingServer: true,
-      timeout: 120_000,
-      env: {
-        E2E_SRV_POSTGRES_DB: `${db}_srv`,
-        E2E_SRV_REDIS_URL: process.env.E2E_SRV_REDIS_URL ?? 'redis://127.0.0.1:6379/10',
-        E2E_SRV_BACKEND_PORT: String(srvBackendPort),
-        E2E_SRV_FRONT_PORT: String(srvFrontPort),
-        E2E_SRV_CTL_PORT: String(srvCtlPort),
-      },
-    },
-  ],
+  },
 })

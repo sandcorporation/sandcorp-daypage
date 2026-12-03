@@ -42,7 +42,7 @@ E2E_POSTGRES_DB=daypage_e2e_mine pnpm e2e  # 시험 DB 이름을 따로 줄 때(
 ```
 
 - 필요한 것: `docker compose up -d`의 Postgres·Redis, uv, 그리고 Playwright 브라우저 한 번 `pnpm exec playwright install chromium`(저장소 밖 `~/.cache/ms-playwright`에 받는다. `pnpm install`은 브라우저를 받지 않으므로 운영 Docker 빌드에는 영향이 없다).
-- 백엔드는 `e2e/backend.sh`가 띄운다: `DJANGO_DEV_LOGIN=1`, 시험 DB `E2E_POSTGRES_DB`(없으면 만든다)와 Redis 9번 DB만 쓴다. 운영·공유 DB는 쓰지 않는다. 프런트는 `dist-e2e`로 따로 빌드해 `vite preview`로 띄운다(`dist`와 무관, 개발 서버보다 첫 화면이 빨라 시험 한도에 맞는다). 이미 떠 있는 서버가 있으면 그대로 쓴다.
+- 백엔드는 `e2e/backend.sh`가 띄운다: `DJANGO_DEV_LOGIN=1`, 시험 DB `E2E_POSTGRES_DB`(없으면 만든다)와 Redis 9번 DB만 쓴다. 운영·공유 DB는 쓰지 않는다. 프런트는 `dist-e2e`로 따로 빌드해 `vite preview`로 띄운다(`dist`와 무관, 개발 서버보다 첫 화면이 빨라 시험 한도에 맞는다). 이미 떠 있는 서버가 있으면 그대로 쓴다. 백엔드·프런트 빌드+미리보기·서버 멈춤 스택은 `e2e/up.mjs`가 한 번에 병렬로 띄우고, 셋이 다 응답하면 준비 포트 `E2E_UP_PORT`(8013)가 200을 준다.
 - 포트: `E2E_BACKEND_PORT`(8010), `E2E_FRONT_PORT`(5183). Postgres·Redis가 기본 포트가 아니면 `POSTGRES_PORT`(백엔드·중계), `E2E_REDIS_URL`·`E2E_SRV_REDIS_URL`로 준다(예: `redis://127.0.0.1:26379/9`·`/10`). 동시 작업자 수 `E2E_WORKERS`(로컬 기본 2, 14코어 맥에서 4로 전체 약 2분·320칸, `CI`면 늘 1이고 `E2E_WORKERS`를 보지 않는다, #446 — 붐비는 기계에서 4 이상은 3초 한도를 넘는 칸이 생긴다.)
 - 서버 멈춤 칸(`e2e/*.serial.spec.ts`, 프로젝트 `serial`): `e2e/stack.mjs`가 백엔드 하나를 더 띄우고(DB `<E2E_POSTGRES_DB>_srv`, Redis 10번 `E2E_SRV_REDIS_URL`) 그 앞에 postgres·redis TCP 중계를 둔다. 시험은 `e2e/server.ts`(`server.dbDown()`·`redisDown()`·`backendStop()` 등)로 중계를 끊고 잇는다. 수용 인원 칸은 `server.capacityOne()`으로 정원을 1명으로 줄인다(스택은 시작할 때 자기 Redis 번호를 비우고, 줄 순번을 0.2초마다 본다) — 공유 Postgres·Redis는 멈추지 않는다. 한 번에 하나씩, 시험 하나 20초. 포트 `E2E_SRV_BACKEND_PORT`(8011)·`E2E_SRV_FRONT_PORT`(5184)·`E2E_SRV_CTL_PORT`(8012).
 - 칸마다 계정을 나눌 때 `openNote(page, { kakaoId })`. 칸 사이에 겹치지 않게 하려면 `freshKakaoId()`.
