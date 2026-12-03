@@ -101,3 +101,20 @@ for (const width of [768, 820]) {
     })
   })
 }
+
+// #452 바로 봉인으로 열려 부제가 「…부터」로 긴 둘째 장도 768 에서 단추 줄은 이름 옆에 선다
+test.describe('#452 768', () => {
+  test.use({ viewport: { width: 768, height: 1024 } })
+
+  test('긴 부제는 두 줄로 접고 머리말은 한 단이다', async ({ page }) => {
+    await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback()
+      const res = await route.fetch()
+      const body = (await res.json()) as { page: object }
+      await route.fulfill({ response: res, json: { ...body, page: { ...body.page, seq: 2, startedAt: '2026-01-01T09:15:00+09:00' } } })
+    })
+    await openNote(page)
+    await expect(page.locator('.note-sub-date')).toContainText('부터 2장')
+    expect(await page.locator('.note-header').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(90)
+  })
+})

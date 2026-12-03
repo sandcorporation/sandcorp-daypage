@@ -78,8 +78,10 @@ export function NoteHeader({ note, page, clockOffset, peers, onRename, onShare, 
             {page.seq > 1 && <span className="note-sub-seq">{page.seq}번째 페이지 · </span>}
             <span className="note-sub-date" title={page.seq > 1 ? seqName(page.seq) : undefined}>
               {since ?? formatShortDate(page.date)}
-              {isNarrowTablet && page.seq > 1 ? ` ${page.seq}장` : seqTail(page.seq)} ·{' '}
+              {isNarrowTablet && page.seq > 1 ? ` ${page.seq}장` : seqTail(page.seq)} ·{!isNarrowTablet && ' '}
             </span>
+            {/* 768~820 은 「…부터」처럼 길면 단추 줄이 내려가는 대신 남은 시간이 둘째 줄로 간다 */}
+            {isNarrowTablet && ' '}
             <Countdown until={page.dueAt} clockOffset={clockOffset} />
             {isPhone && me}
           </p>
