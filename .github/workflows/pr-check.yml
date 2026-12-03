@@ -54,6 +54,9 @@ jobs:
       - run: bash scripts/ci/pinned-images_test.sh
       # 시험 쪼개기(matrix 샤드·xdist·--shard·병렬 일꾼)를 막는다(#446). 검사기는 저장소 안에 고정해 둔다.
       - run: python3 scripts/ci/split-lint.py .
+      # 밤 e2e 가 잡 한도 전에 실패로 끝나고 알림 단계가 failure() 인지(#458). 시험은 값을 틀리게 바꿔 빨강을 본다.
+      - run: python3 scripts/ci/nightly-timeout.py
+      - run: bash scripts/ci/nightly-timeout_test.sh
 
   backend:
     runs-on: ubuntu-latest
