@@ -17,6 +17,13 @@ test('저장한 도구 설정을 다시 읽는다', () => {
   expect(loadToolPrefs(storage)).toEqual(prefs)
 })
 
+test('옛 설정의 손가락 값(auto·on·off)이 그대로 읽힌다', () => {
+  for (const penOnly of ['auto', 'on', 'off'] as const) {
+    const storage = memoryStorage({ 'daypage:tool-prefs': JSON.stringify({ penOnly }) })
+    expect(loadToolPrefs(storage).penOnly).toBe(penOnly)
+  }
+})
+
 test('저장된 값이 없으면 기본값', () => {
   expect(loadToolPrefs(memoryStorage())).toEqual(DEFAULT_TOOL_PREFS)
 })

@@ -279,13 +279,25 @@ describe('굵기(버튼 하나)', () => {
 })
 
 describe('펜 전용 모드(손가락 설정)', () => {
-  test('펜 창에서 자동·켬·끔을 고르면 알린다', async () => {
+  test('펜 창에서 자동·스크롤만·그리기를 고르면 알린다', async () => {
     const onPenOnly = vi.fn()
     setup({ tool: 'pen', penOnly: 'auto', onPenOnly })
     await userEvent.click(screen.getByRole('button', { name: /^펜/ }))
     expect(screen.getByRole('radio', { name: /^손가락 자동/ })).toBeChecked()
-    await userEvent.click(screen.getByRole('radio', { name: /^손가락 켬/ }))
+    await userEvent.click(screen.getByRole('radio', { name: /^손가락 스크롤만/ }))
     expect(onPenOnly).toHaveBeenCalledWith('on')
+    await userEvent.click(screen.getByRole('radio', { name: /^손가락 그리기/ }))
+    expect(onPenOnly).toHaveBeenCalledWith('off')
+  })
+
+  test('손가락 값의 보이는 글은 자동·스크롤만·그리기이고 켬·끔은 없다', async () => {
+    setup({ tool: 'pen', penOnly: 'auto', onPenOnly: vi.fn() })
+    await userEvent.click(screen.getByRole('button', { name: /^펜/ }))
+    const group = screen.getByRole('radiogroup', { name: '손가락' })
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['자동', '스크롤만', '그리기'])
+    expect(group).not.toHaveTextContent(/켬|끔/)
+    expect(group.getAttribute('aria-label')).not.toMatch(/켬|끔/)
+    for (const r of within(group).getAllByRole('radio')) expect(r.getAttribute('aria-label')).not.toMatch(/켬|끔/)
   })
 
   test('설정을 받지 않으면 보이지 않는다', async () => {
