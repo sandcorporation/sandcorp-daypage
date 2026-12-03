@@ -1,6 +1,6 @@
 import { expect, test, type Page } from './fixtures'
 import { openNote, serverDoc } from './helpers'
-import { restoreServerAfterEach, server } from './server'
+import { reconnectNow, restoreServerAfterEach, server } from './server'
 
 // 서버 멈춤 칸(#344, 리뷰 회귀 S 갈래를 줄여 옮김). serial 프로젝트 — 따로 띄운 백엔드(stack.mjs) 하나를 차례로 쓴다.
 // 서버를 끊고 다시 붙는 데 드는 시간(웹소켓 다시 연결, 백엔드 다시 띄우기)이 있어 프로젝트 한도를 따로 둔다(playwright.config.ts).
@@ -26,8 +26,15 @@ async function expectStrokesOnServer(page: Page, n: number, timeout = 5_000) {
     const other = await page.context().newPage()
     try {
       const doc = serverDoc(other)
+      // 이어진 직후의 첫 요청은 풀이 쥔 죽은 연결에 걸려 5xx 로 끝나고(다음 요청은 새 연결로 멀쩡하다) 그 탭은 맞춰지지 않는다.
+      // 2초를 다 기다리지 않고 그 5xx 를 보는 즉시 이 탭을 접고 새 탭으로 다시 연다(#437).
+      let failed = false
+      other.on('response', (res) => {
+        if (res.status() >= 500) failed = true
+      })
       await other.goto(page.url())
-      await expect.poll(doc.synced, { timeout: 2_000 }).toBe(true)
+      await expect.poll(() => doc.synced() || failed, { timeout: 2_000 }).toBe(true)
+      expect(doc.synced()).toBe(true)
       expect(doc.strokes()).toBe(n)
     } finally {
       await other.close()
@@ -44,6 +51,7 @@ test('#260 DB가 멈춘 동안 그린 획은 이어진 뒤 서버에 저장되�
   await server.dbDown()
   await drawLine(page, 80)
   await server.dbUp()
+  await reconnectNow(page)
   await expectStrokesOnServer(page, 2, 15_000)
 })
 
@@ -86,6 +94,7 @@ test('백엔드가 다시 뜨는 동안 끊겼다고 보이고, 그동안 그린
   await expect(pill(page)).not.toContainText(connected, { timeout: 10_000 })
   await drawLine(page)
   await server.backendStart()
+  await reconnectNow(page)
   await expect(pill(page)).toContainText(connected, { timeout: 15_000 })
   await expectStrokesOnServer(page, 1, 10_000)
 })
