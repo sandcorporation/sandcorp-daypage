@@ -127,3 +127,16 @@ test('순서를 바꾸면 알리고, 빼면 노트의 알림에 맡긴다(#443-1
   expect(props.inStep).toHaveBeenCalledOnce()
   expect(props.onRemoved).toHaveBeenCalledOnce()
 })
+
+// #452 줄을 누르면 손잡이가 뜨는 도구로 고른다. 내 화면에서 숨긴 사진은 고를 것이 없다.
+test.each([
+  { name: '보이는 사진', hidden: new Set<string>(), picks: 1 },
+  { name: '숨긴 사진', hidden: new Set(['a']), picks: 0 },
+])('줄 누르기: $name', async ({ hidden, picks }) => {
+  const onPick = vi.fn()
+  const { doc, rerender } = setup({ hidden, onPick })
+  addPhoto(doc, photo('a', 1))
+  rerender()
+  await userEvent.click(screen.getByRole('button', { name: '사진 1, 붙인 사람 졸린 수달' }))
+  expect(onPick).toHaveBeenCalledTimes(picks)
+})

@@ -116,6 +116,8 @@ import "./note.css";
 
 type Props = { initial: NoteDetail };
 
+const TOOL_SWITCHED = "선택·이동 도구로 바꿨어요";
+
 export function NotePage({ initial }: Props) {
   const [note, setNote] = useState(initial);
   const [clockOffset] = useState(
@@ -392,6 +394,12 @@ export function NotePage({ initial }: Props) {
       return next;
     });
   }, []);
+  /** 사진 손잡이가 뜨게 선택·이동 도구로. 바꿨으면 true */
+  const selectForPhoto = () => {
+    const switched = toolRef.current !== "select";
+    setTool("select");
+    return switched;
+  };
   const photoPicker = usePhotoPicker({
     doc,
     noteId: note.id,
@@ -400,11 +408,7 @@ export function NotePage({ initial }: Props) {
     scale,
     view,
     // 붙이자마자 옮기거나 크기를 바꿀 수 있게 선택·이동 도구로. 도구가 바뀌었으면 알림에서 말한다(#443-29)
-    onPlaced: () => {
-      const switched = toolRef.current !== "select";
-      setTool("select");
-      return switched ? "선택·이동 도구로 바꿨어요" : undefined;
-    },
+    onPlaced: () => (selectForPhoto() ? TOOL_SWITCHED : undefined),
     show,
   });
   // 알림의 「되돌리기」는 그 빼기가 되돌리기 맨 위일 때만 둔다(#443-12)
@@ -1269,6 +1273,9 @@ export function NotePage({ initial }: Props) {
                 onRemoved={photoRemoved}
                 inStep={history.inStep}
                 addBlocked={photoPicker.blocked}
+                onPick={() => {
+                  if (selectForPhoto()) show(TOOL_SWITCHED);
+                }}
               />
             ) : undefined
           }

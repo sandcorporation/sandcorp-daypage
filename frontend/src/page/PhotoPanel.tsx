@@ -39,13 +39,15 @@ type Props = {
   onRemoved: (step: UndoStep) => void
   /** 되돌리기 한 단계로 묶는다(useUndo) */
   inStep: (prev: UndoStep, change: () => void) => UndoStep
+  /** 줄을 눌러 사진을 골랐다: 바로 옮기고 키울 수 있게 손잡이를 띄울 자리 */
+  onPick?: () => void
 }
 
 /**
  * 사진 패널: 이 페이지에 붙은 사진을 레이어 패널처럼 한눈에 보고 붙이기·빼기·겹치는 순서·숨기기를 한다.
- * 줄을 누르면 그 사진이 있는 자리로 지면을 옮긴다.
+ * 줄을 누르면 그 사진이 있는 자리로 지면을 옮기고 고른다(내 화면에서 숨긴 사진은 빼고).
  */
-export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighlight, onAdd, addBlocked, onRemoved, inStep }: Props) {
+export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighlight, onAdd, addBlocked, onRemoved, inStep, onPick }: Props) {
   // 패널이 닫히면 강조를 푼다
   const highlightRef = useRef(onHighlight)
   useEffect(() => {
@@ -75,6 +77,8 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
 
   function reveal(id: string) {
     document.querySelector(`img.photo[data-photo-id="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+    // 손잡이는 선택·이동 도구에서 뜬다(#452)
+    if (!hidden.has(id)) onPick?.()
   }
 
   return (
@@ -111,7 +115,7 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                   type="button"
                   className="layer-pick"
                   aria-label={`${name}, 붙인 사람 ${p.author}`}
-                  title="눌러서 사진 자리로 · 손잡이를 끌거나 Alt+↑/↓로 순서 바꾸기"
+                  title="눌러서 사진 고르기 · 손잡이를 끌거나 Alt+↑/↓로 순서 바꾸기"
                   onClick={() => reveal(p.id)}
                   onKeyDown={(e) => onPickKey(e, p)}
                 >
