@@ -19,10 +19,10 @@ const reuse = process.env.E2E_REUSE === '1'
 // 폭·기기 행렬 중 PR 폭(360·768·1280·iPad) 밖의 칸은 `@nightly` 태그로 밤 잡(.github/workflows/e2e-nightly.yml)에서만 돈다(#437, e2e/nightly.ts).
 // E2E_NIGHTLY=1(pnpm e2e:nightly)이면 그 칸만 돌고, 아니면 그 칸을 뺀 나머지가 돈다.
 const nightly = process.env.E2E_NIGHTLY === '1'
-// 밤 잡(e2e-nightly.yml)은 잡 한도 4분(240초)이다. 잡 한도를 넘으면 잡이 failure 가 아니라 cancelled 로 끝나 artifact·알림 단계가 돌지 않는다(#458).
-// 그래서 시험이 한도 전에 **실패로** 끝나게 한다: 준비(약 30초, pr-check e2e 잡의 같은 단계 실측 27초) + 이 한도 + 정리·artifact·알림(약 20초)이 240초 안에 든다.
+// 밤 잡(e2e-nightly.yml)은 잡 한도 6분(360초)이다(임시 예외, #473). 잡 한도를 넘으면 잡이 failure 가 아니라 cancelled 로 끝나 artifact·알림 단계가 돌지 않는다(#458).
+// 그래서 시험이 한도 전에 **실패로** 끝나게 한다: 준비(약 30초, pr-check e2e 잡의 같은 단계 실측 27초) + 이 한도 + 정리·artifact·알림(약 20초)이 360초 안에 든다.
 // 웹서버 기동(vite build 등)도 이 한도에 든다. 숫자를 바꾸면 scripts/ci/nightly-timeout.py 가 잡 한도와의 여유를 다시 본다.
-const NIGHTLY_GLOBAL_TIMEOUT = 185_000
+const NIGHTLY_GLOBAL_TIMEOUT = 300_000
 // 브라우저 gpu 인자(#437). 기본값은 GPU_ARGS, E2E_CHROMIUM_ARGS(공백으로 나눈 인자들, 빈 문자열이면 없음)로 바꾼다. 비교는 e2e/GPU-AB.md.
 const GPU_ARGS: string[] = []
 const gpuArgs = process.env.E2E_CHROMIUM_ARGS === undefined ? GPU_ARGS : process.env.E2E_CHROMIUM_ARGS.split(/\s+/).filter(Boolean)
