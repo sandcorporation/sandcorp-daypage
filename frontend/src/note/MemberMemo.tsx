@@ -1,9 +1,6 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 
 export const MEMO_MAX = 40
-/** 이보다 길어지면 칸 끝에 「n/40」을 보인다 */
-const MEMO_NEAR = 30
-const SAVED_MS = 1_500
 
 /** 서버가 저장하는 꼴: 앞뒤를 떼고 이어진 공백·줄바꿈은 한 칸 */
 const tidy = (text: string) => text.trim().replace(/\s+/g, ' ')
@@ -23,20 +20,6 @@ export function MemberMemo({ label, saved, onSave }: Props) {
   // null이면 고치는 중이 아니라 저장된 글을 보인다
   const [draft, setDraft] = useState<string | null>(null)
   const sent = useRef<string | null>(null)
-  const [justSaved, setJustSaved] = useState(false)
-  const flash = useRef<number | undefined>(undefined)
-  useEffect(() => () => window.clearTimeout(flash.current), [])
-  const box = useRef<HTMLTextAreaElement>(null)
-  const countId = useId()
-  const value = draft ?? saved
-  const length = [...tidy(value)].length
-  // 한 줄 칸이지만 길면 두 줄까지 늘어난다(높이 상한은 CSS)
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight + el.offsetHeight - el.clientHeight}px`
-  }, [value])
   const latest = useRef({ draft, saved, onSave })
   useEffect(() => {
     latest.current = { draft, saved, onSave }
@@ -61,20 +44,13 @@ export function MemberMemo({ label, saved, onSave }: Props) {
     const ok = await onSave(memo)
     sent.current = null
     // 저장하는 사이에 더 고쳤으면 그 글을 남긴다. 실패해도 쓴 글은 남긴다.
-    if (!ok) return
-    setDraft((now) => (now !== null && tidy(now) === memo ? null : now))
-    setJustSaved(true)
-    window.clearTimeout(flash.current)
-    flash.current = window.setTimeout(() => setJustSaved(false), SAVED_MS)
+    if (ok) setDraft((now) => (now !== null && tidy(now) === memo ? null : now))
   }
 
   function onKeyDown(e: KeyboardEvent) {
     // 한글을 조합하는 중의 키는 입력기의 것이다
     if (e.nativeEvent.isComposing) return
-    if (e.key === 'Enter') {
-      e.preventDefault()
-      void commit()
-    }
+    if (e.key === 'Enter') void commit()
     if (e.key === 'Escape' && draft !== null && tidy(draft) !== saved) {
       e.stopPropagation()
       setDraft(null)
@@ -82,43 +58,18 @@ export function MemberMemo({ label, saved, onSave }: Props) {
   }
 
   return (
-    <span className="member-memo-box">
-      <span className="member-memo-lock" title="나만 보는 메모" aria-hidden="true">
-        <svg width="14" height="14" viewBox="0 0 20 20" fill="none">
-          <rect x="4" y="9" width="12" height="8.5" rx="2" stroke="currentColor" strokeWidth="1.8" />
-          <path d="M6.75 9V6.5a3.25 3.25 0 0 1 6.5 0V9" stroke="currentColor" strokeWidth="1.8" />
-        </svg>
-      </span>
-      <textarea
-        ref={box}
-        className="member-memo"
-        rows={1}
-        aria-label={label}
-        aria-describedby={length > MEMO_NEAR ? countId : undefined}
-        placeholder="나만 보는 메모"
-        maxLength={MEMO_MAX}
-        autoComplete="off"
-        enterKeyHint="done"
-        value={value}
-        onChange={(e) => setDraft(e.target.value)}
-        // textarea 는 Tab 으로 들어오면 커서 줄만 드러낸다. 창 안에서 칸 전체를 보인다.
-        onFocus={(e) => e.currentTarget.scrollIntoView?.({ block: 'nearest' })}
-        onBlur={() => void commit()}
-        onKeyDown={onKeyDown}
-      />
-      {length > MEMO_NEAR && (
-        <span id={countId} className="member-memo-end">
-          {length}/{MEMO_MAX}
-        </span>
-      )}
-      {justSaved && (
-        <span className="member-memo-end member-memo-saved" aria-hidden="true">
-          ✓
-        </span>
-      )}
-      <span className="visually-hidden" role="status">
-        {justSaved ? '메모 저장' : ''}
-      </span>
-    </span>
+    <input
+      className="member-memo"
+      type="text"
+      aria-label={label}
+      placeholder="메모"
+      maxLength={MEMO_MAX}
+      autoComplete="off"
+      enterKeyHint="done"
+      value={draft ?? saved}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => void commit()}
+      onKeyDown={onKeyDown}
+    />
   )
 }

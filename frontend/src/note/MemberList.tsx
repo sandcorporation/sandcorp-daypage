@@ -181,6 +181,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
       setError(e instanceof ApiError ? e.message : '메모를 저장하지 못했어요')
       return false
     }
+    onNotice('메모를 저장했어요')
     // 다시 읽으면 저장 전에 보낸 늦은 응답은 버려진다
     await load()
     return true
@@ -254,7 +255,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: P
               </p>
             )}
             {!m.isOwner && (
-              <MemberMemo label={`${m.nickname} 메모(나만 봄)`} saved={m.memo} onSave={(memo) => saveMemo(m.id, memo)} />
+              <MemberMemo label={`${m.nickname} 메모`} saved={m.memo} onSave={(memo) => saveMemo(m.id, memo)} />
             )}
           </li>
         ))}
