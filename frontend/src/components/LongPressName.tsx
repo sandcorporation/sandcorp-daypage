@@ -19,7 +19,8 @@ function iconOnlyName(el: Element): string | null {
   if (!name) return null
   const visible = Array.from(el.childNodes).some(
     (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
-  ) || Array.from(el.querySelectorAll('span')).some((s) => {
+  ) || Array.from(el.querySelectorAll('span:not(.btn-caption)')).some((s) => {
+    // 아이콘 밑 9px 이름(.btn-caption)은 「공유」처럼 줄인 말이라 길게 누르면 온 이름을 그대로 알려 준다(#452)
     const style = getComputedStyle(s)
     return !!s.textContent?.trim() && style.display !== 'none' && style.position !== 'absolute'
   })
