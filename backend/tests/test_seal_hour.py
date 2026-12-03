@@ -5,11 +5,11 @@ import json
 
 import pytest
 from asgiref.sync import sync_to_async
-from pycrdt import Doc, create_sync_message, read_message
+from pycrdt import Doc, Map, create_sync_message, read_message
 
-from daypage import clock, pages
+from daypage import boundary, clock, pages
 from daypage.consumers import MESSAGE_NOTE_PAGE, MESSAGE_PAGE_ROLLED
-from daypage.models import Note, Page
+from daypage.models import Note, Page, PageUpdate
 from daypage.sealing import seal_and_announce
 from tests.helpers import create_note, login_as
 from tests.ws import expect_close, join, open_ws
@@ -162,3 +162,71 @@ async def test_connecting_catches_up_the_changed_seal_time(moment):
     page = [json.loads(read_message(d[1:])) for d in heard if d[0] == MESSAGE_NOTE_PAGE]
     assert page == [{"type": "note_page", "key": "2026-10-16", "dueAt": "2026-10-16T11:00:00+09:00", "sealHour": 11}]
     await ws.disconnect(timeout=5)
+
+
+# ── 정각 뒤 1분 안에 「바로 봉인」(#482) ─────────────────────────
+
+
+@sync_to_async
+def write_stroke(note_id: str, date: dt.date) -> None:
+    page = pages.get_or_create_page(Note.objects.get(pk=note_id), date)
+    doc = Doc()
+    doc.get("strokes", type=Map)["before"] = Map({"tool": "pen", "author": "a"})
+    PageUpdate.objects.create(page=page, update=doc.get_update())
+
+
+@sync_to_async
+def record(owner, note_id: str) -> list[tuple[str, str, str]]:
+    res = owner.get(f"/api/notes/{note_id}/pages")
+    return [(p["key"], p["openedAt"][5:19], p["closedAt"][5:19]) for p in res.json()]
+
+
+@sync_to_async
+def first_page(note_id: str) -> Page:
+    return Page.objects.get(note_id=note_id, date=dt.date(2026, 10, 16), seq=1)
+
+
+@pytest.mark.parametrize("late", [dt.timedelta(seconds=30), dt.timedelta(seconds=59), dt.timedelta(seconds=61), dt.timedelta(minutes=30)])
+async def test_sealing_right_away_just_after_the_hour_closes_the_page_when_the_owner_asked(moment, late):
+    """05:00 몇 초 뒤에 봉인 시각을 5시로 바꾸면 그 장은 정각이 아니라 바꾼 순간에 닫힌다. 정각 뒤에 받은 편집도 앞 장에
+    남고, 장은 기록에 보인다. 예약 봉인이 정각에서 조금 늦게 돈 것과 갈리는 점은 장이 봉인될 때까지 열려 있었느냐다."""
+    owner, note_id = await note_sealing_at(0)
+    moment["now"] = kst(2026, 10, 16, 5, 0) + late
+    await write_stroke(note_id, dt.date(2026, 10, 16))
+
+    res = await sync_to_async(owner.patch)(f"/api/notes/{note_id}", {"sealHour": 5}, content_type="application/json")
+    assert res.status_code == 200
+    assert res.json()["page"]["key"] == "2026-10-16-2"
+
+    page = await first_page(note_id)
+    pressed = moment["now"]
+    assert page.sealed_at == pressed
+    assert pages._closed_at(page) == pressed
+    # 정각과 누른 순간 사이에 받은 편집은 앞 장이 받았다
+    between = kst(2026, 10, 16, 5, 0) + late / 2
+    assert boundary.is_open(between, page.opened_at, page.due_at, page.sealed_at)
+    assert not boundary.is_open(pressed + dt.timedelta(milliseconds=1), page.opened_at, page.due_at, page.sealed_at)
+    # 앞 장은 비지 않은 채 기록에 남는다
+    assert not page.is_empty
+    assert await record(owner, note_id) == [("2026-10-16", "10-16T00:00:00", pressed.isoformat()[5:19])]
+
+
+async def test_scheduled_seal_a_little_after_the_hour_still_closes_at_the_hour(moment):
+    """예약 봉인이 정각에서 grace 안에 늦게 돌면 지금처럼 정각(due_at)에 닫힌다. 바로 봉인과 달리 주인이 누른 일이 없다."""
+    owner, note_id = await note_sealing_at(5)
+    moment["now"] = kst(2026, 10, 16, 4, 59)
+    await write_stroke(note_id, dt.date(2026, 10, 15))
+    moment["now"] = kst(2026, 10, 16, 5, 0, 40)
+    assert await sync_to_async(seal_and_announce)() == 1
+
+    page = await first_page_on(note_id, dt.date(2026, 10, 15))
+    assert page.due_at == kst(2026, 10, 16, 5, 0)
+    assert page.sealed_at == kst(2026, 10, 16, 5, 0, 40)
+    assert pages._closed_at(page) == kst(2026, 10, 16, 5, 0)
+    assert boundary.is_open(kst(2026, 10, 16, 4, 59, 59), page.opened_at, page.due_at, page.sealed_at)
+    assert not boundary.is_open(kst(2026, 10, 16, 5, 0, 10), page.opened_at, page.due_at, page.sealed_at)
+
+
+@sync_to_async
+def first_page_on(note_id: str, date: dt.date) -> Page:
+    return Page.objects.filter(note_id=note_id, date=date).order_by("seq").first()
