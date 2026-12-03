@@ -190,15 +190,19 @@ test('덮는 알림에도 단추가 있으면 초점 있던 단추를 다른 일
   expect(screen.getByRole('region', { name: '종이' })).toHaveFocus()
 })
 
-test('돌아갈 자리를 모르면 알림이 시간 끝에 사라질 때 초점은 종이로 간다(#286)', () => {
+// #452 되돌리기 단추에 Tab 으로 닿은 사이에 알림이 사라지지 않는다
+test('단추에 초점이 있는 동안에는 시간이 지나도 두고, 벗어나면 다시 센 뒤 거둔다', () => {
   vi.useFakeTimers()
   try {
     render(<NoteHarness />)
     press('지우기')
-    act(() => screen.getByRole('button', { name: '되돌리기' }).focus())
+    const undo = screen.getByRole('button', { name: '되돌리기' })
+    act(() => undo.focus())
+    act(() => void vi.advanceTimersByTime(20_000))
+    expect(undo).toHaveFocus()
+    act(() => screen.getByRole('button', { name: '지우기' }).focus())
     act(() => void vi.advanceTimersByTime(6_100))
     expect(screen.queryByRole('button', { name: '되돌리기' })).toBeNull()
-    expect(screen.getByRole('region', { name: '종이' })).toHaveFocus()
   } finally {
     vi.useRealTimers()
   }

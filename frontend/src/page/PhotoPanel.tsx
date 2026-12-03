@@ -36,7 +36,7 @@ type Props = {
   /** 붙일 수 없을 때의 까닭(한도·올리는 중) */
   addBlocked: string | null
   /** 목록에서 사진을 뺀 뒤(알림 자리). step: 그 빼기만 담은 되돌리기 단계 */
-  onRemoved: (step: UndoStep) => void
+  onRemoved: (step: UndoStep, byKey: boolean) => void
   /** 되돌리기 한 단계로 묶는다(useUndo) */
   inStep: (prev: UndoStep, change: () => void) => UndoStep
   /** 줄을 눌러 사진을 골랐다: 바로 옮기고 키울 수 있게 손잡이를 띄울 자리 */
@@ -133,10 +133,10 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                   className="layer-icon-btn"
                   aria-label={`${name} 모두에게서 빼기`}
                   title="모두에게서 빼기"
-                  onClick={() => {
+                  onClick={(e) => {
                     onHighlight?.(null)
                     // 지면에서 뺄 때와 같은 알림(되돌리기)을 띄운다(#443-12)
-                    onRemoved(inStep(null, () => deletePhoto(doc, p.id, origin)))
+                    onRemoved(inStep(null, () => deletePhoto(doc, p.id, origin)), e.detail === 0)
                   }}
                 >
                   <Icon d={TRASH} />

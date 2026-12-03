@@ -86,6 +86,7 @@ import {
   fetchKeymap,
   keyRoute,
   useKeymap,
+  keyHint,
 } from "../page/shortcuts";
 import { ShortcutsButton } from "./ShortcutsButton";
 import { uniquePeople, usePresence } from "./usePresence";
@@ -412,13 +413,15 @@ export function NotePage({ initial }: Props) {
     show,
   });
   // 알림의 「되돌리기」는 그 빼기가 되돌리기 맨 위일 때만 둔다(#443-12)
+  const keymap = useKeymap();
   const photoRemoved = useCallback(
-    (step: UndoStep) => {
+    (step: UndoStep, byKey: boolean) => {
       const action = { label: "되돌리기", onClick: history.undo };
-      show("사진을 뺐어요", action);
+      // 키로 뺐으면 단추까지 Tab 으로 가지 않아도 되게 단축키를 함께 말한다(#452)
+      show(`사진을 뺐어요${byKey ? keyHint(keymap, "undo") : ""}`, action);
       history.whenBuried(step, () => drop(action));
     },
-    [history, show, drop],
+    [history, show, drop, keymap],
   );
   // 도형 곡선을 찍는 중이면 되돌리기는 획 대신 마지막으로 찍은 점을 지운다.
   const curveControl = useRef<{ undoPoint: () => void } | null>(null);
@@ -888,7 +891,6 @@ export function NotePage({ initial }: Props) {
   });
 
   // 단축키(page/shortcuts.ts). 사용자가 바꿀 수 있어 키를 직접 보지 않고 지금 단축키 표에서 동작을 찾는다.
-  const keymap = useKeymap();
   // 계정에 둔 단축키를 받아 온다(그 전에는 이 브라우저의 사본)
   useEffect(() => {
     void fetchKeymap();

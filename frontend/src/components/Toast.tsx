@@ -22,6 +22,7 @@ export function useToast(duration = 2200) {
   const briefTimer = useRef<number | undefined>(undefined)
 
   const keptNow = useRef<string | null>(null)
+  const box = useRef<HTMLDivElement>(null)
 
   const hideKept = useCallback(() => {
     keptNow.current = null
@@ -44,7 +45,14 @@ export function useToast(duration = 2200) {
         return
       }
       setMessages((m) => ({ ...m, brief: { text, action } }))
-      briefTimer.current = window.setTimeout(hideBrief, action ? Math.max(duration, ACTION_DURATION) : duration)
+      const wait = action ? Math.max(duration, ACTION_DURATION) : duration
+      const expire = () => {
+        // 단추가 있는 알림은 초점·포인터가 안에 있는 동안 두고 다시 센다(#452)
+        const el = box.current
+        if (action && el && (el.contains(document.activeElement) || el.matches(':hover'))) briefTimer.current = window.setTimeout(expire, wait)
+        else hideBrief()
+      }
+      briefTimer.current = window.setTimeout(expire, wait)
     },
     [duration, hideBrief],
   )
@@ -75,7 +83,6 @@ export function useToast(duration = 2200) {
   )
 
   // 알림의 단추는 알림과 함께 사라진다. 알림으로 오기 전에 있던 자리로, 없으면 화면의 본문 자리(노트는 종이)로 초점을 돌려준다.
-  const box = useRef<HTMLDivElement>(null)
   const cameFrom = useRef<Element | null>(null)
   const returnFocus = useCallback(() => {
     const back = cameFrom.current
