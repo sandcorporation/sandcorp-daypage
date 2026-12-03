@@ -2804,8 +2804,10 @@
   scroll-margin-block: 8px;
 }
 
+/* 확인 단추·경고는 이름 아래 줄로 */
 .member-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 40px;

@@ -1,16 +1,15 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberList } from './MemberList'
 
 type Call = { url: string; method: string }
 
 function member(id: number, nickname: string, isOwner = false) {
-  return { id, nickname, color: '#2a47b0', isOwner, lastVisitedAt: '2026-10-20T02:00:00Z', memo: '' }
+  return { id, nickname, color: '#2a47b0', isOwner, lastVisitedAt: '2026-10-20T02:00:00Z' }
 }
 
-function mockServer({ others = [] as string[], failKick = false, failMemo = false } = {}) {
+function mockServer({ others = [] as string[], failKick = false } = {}) {
   const calls: Call[] = []
-  const memoBodies: string[] = []
   let members = [
     member(1, '노란 감자', true),
     member(2, '푸른 고래'),
@@ -23,14 +22,6 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
     if (method === 'GET') return json({ members, kicked })
-    if (method === 'PUT') {
-      if (failMemo) return new Response(JSON.stringify({ detail: '메모 안 돼요' }), { status: 400 })
-      const id = Number(url.split('/').at(-2))
-      const { memo } = JSON.parse(init.body as string) as { memo: string }
-      members = members.map((m) => (m.id === id ? { ...m, memo } : m))
-      memoBodies.push(memo)
-      return json({ memo })
-    }
     if (url.endsWith('/kick')) {
       if (failKick) return new Response(JSON.stringify({ detail: '안 돼요' }), { status: 400 })
       const id = Number(url.split('/').at(-2))
@@ -47,7 +38,7 @@ function mockServer({ others = [] as string[], failKick = false, failMemo = fals
   const change = (next: (now: typeof members) => typeof members) => {
     members = next(members)
   }
-  return Object.assign(calls, { change, memoBodies })
+  return Object.assign(calls, { change })
 }
 
 afterEach(() => vi.unstubAllGlobals())
@@ -234,127 +225,6 @@ test('목록의 줄은 색 이름과 접속 중을 낭독기에 읽어 준다(#4
   expect(screen.getByText(/노란 감자/).closest('li')).not.toHaveTextContent('접속 중')
 })
 
-const memoBox = (name = '푸른 고래') => screen.findByRole('textbox', { name: `${name} 메모(나만 봄)` })
-
-test('만든 사람은 참여자 줄에 메모를 쓰고 고친다. 만든 사람 줄에는 칸이 없다(#435)', async () => {
-  const calls = mockServer()
-  const onNotice = vi.fn()
-  const view = render(<MemberList noteId="n1" memberCount={2} onNotice={onNotice} />)
-  const box = await memoBox()
-  expect(screen.getAllByRole('textbox')).toHaveLength(1)
-  expect(box).toHaveAttribute('placeholder', '나만 보는 메모')
-  expect(box).not.toHaveAttribute('maxlength')
-
-  await userEvent.type(box, '  아침  단골 {Enter}')
-  await waitFor(() => expect(box).toHaveValue('아침 단골'))
-  expect(calls.find((c) => c.method === 'PUT')?.url).toBe('/api/notes/n1/members/2/memo')
-  // #443-8 저장은 칸 옆에서 알린다(바깥 알림 칸이 아니다)
-  await waitFor(() => expect(screen.getByText('메모 저장')).toHaveAttribute('role', 'status'))
-  expect(onNotice).not.toHaveBeenCalled()
-  await userEvent.tab()
-  expect(calls.memoBodies).toEqual(['아침 단골'])
-
-  // 다시 열면 저장한 글이 보이고, 지우면 빈 글을 보낸다
-  view.unmount()
-  render(<MemberList noteId="n1" memberCount={2} onNotice={onNotice} />)
-  const again = await memoBox()
-  expect(again).toHaveValue('아침 단골')
-  await userEvent.clear(again)
-  await userEvent.tab()
-  await waitFor(() => expect(calls.memoBodies).toEqual(['아침 단골', '']))
-})
-
-test('고치던 메모의 Escape는 되돌리기만 하고 창까지 가지 않는다(#435)', async () => {
-  const calls = mockServer()
-  const onKey = vi.fn()
-  window.addEventListener('keydown', onKey)
-  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  const box = await memoBox()
-  await userEvent.type(box, '임시')
-  onKey.mockClear()
-  await userEvent.keyboard('{Escape}')
-  expect(box).toHaveValue('')
-  expect(onKey).not.toHaveBeenCalled()
-  await userEvent.keyboard('{Escape}')
-  expect(onKey).toHaveBeenCalledTimes(1)
-  expect(calls.memoBodies).toEqual([])
-  window.removeEventListener('keydown', onKey)
-})
-
-test('칸을 벗어나지 않은 채 목록이 닫혀도 고친 메모는 보낸다(#435)', async () => {
-  const calls = mockServer()
-  const view = render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  await userEvent.type(await memoBox(), '저녁 손님')
-  view.unmount()
-  await waitFor(() => expect(calls.memoBodies).toEqual(['저녁 손님']))
-})
-
-test('메모 저장에 실패하면 이유를 보이고 쓴 글을 남긴다(#435)', async () => {
-  mockServer({ failMemo: true })
-  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  const box = await memoBox()
-  await userEvent.type(box, '단골{Enter}')
-  expect(await screen.findByRole('alert')).toHaveTextContent('메모 안 돼요')
-  expect(box).toHaveValue('단골')
-})
-
-test('#443-8 자물쇠 표시가 칸 앞에 있고, 30자를 넘으면 n/40을 보인다', async () => {
-  mockServer()
-  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  const box = await memoBox()
-  expect(screen.getByTitle('나만 보는 메모')).toHaveAttribute('aria-hidden', 'true')
-  await userEvent.type(box, '가'.repeat(30))
-  expect(screen.queryByText(/\/40$/)).not.toBeInTheDocument()
-  await userEvent.type(box, '가')
-  expect(screen.getByText('31/40')).toBeInTheDocument()
-  expect(box).toHaveAccessibleDescription('31/40')
-})
-
-test('#443-8 저장 표시는 1.5초 뒤에 사라진다', async () => {
-  mockServer()
-  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  const box = await memoBox()
-  vi.useFakeTimers({ shouldAdvanceTime: true })
-  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
-  await user.type(box, '단골{Enter}')
-  expect(await screen.findByText('✓')).toBeInTheDocument()
-  await act(() => vi.advanceTimersByTimeAsync(1_500))
-  expect(screen.queryByText('✓')).not.toBeInTheDocument()
-  vi.useRealTimers()
-})
-
-test.each([
-  ['이모지', '😀'],
-  // NFD 한글 「가」는 코드 포인트 둘(초성+중성)
-  ['NFD 한글', '가'.normalize('NFD')],
-])('#443-9 %s: 서버처럼 코드 포인트로 세고, 40을 넘으면 알리고 보내지 않는다', async (_, unit) => {
-  const calls = mockServer()
-  const view = render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  const box = await memoBox()
-  const each = [...unit].length
-  const full = unit.repeat(40 / each)
-  fireEvent.change(box, { target: { value: full } })
-  expect(box).not.toHaveAttribute('aria-invalid')
-  expect(box).toHaveAccessibleDescription('40/40')
-
-  fireEvent.change(box, { target: { value: `${full}!` } })
-  expect(box).toHaveAttribute('aria-invalid', 'true')
-  expect(box).toHaveAccessibleDescription('40자까지')
-  fireEvent.keyDown(box, { key: 'Enter' })
-  fireEvent.blur(box)
-  view.unmount()
-  expect(calls.memoBodies).toEqual([])
-})
-
-test('#443-9 이모지 40개는 그대로 저장된다', async () => {
-  const calls = mockServer()
-  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
-  const box = await memoBox()
-  fireEvent.change(box, { target: { value: '😀'.repeat(40) } })
-  fireEvent.keyDown(box, { key: 'Enter' })
-  await waitFor(() => expect(calls.memoBodies).toHaveLength(1))
-})
-
 test('확인 단계의 경고는 그 사람 줄에서 확인 단추 바로 밑에 있고, 단추 글이 「내보내기 확인」이다(#443-24)', async () => {
   mockServer({ others: ['초록 여우'] })
   render(list(3))
@@ -374,13 +244,12 @@ test('초점이나 누르기가 그 줄 밖으로 가면 확인 상태를 거두
 
   await open()
   await userEvent.click(screen.getByText(/내보내면 바로 나가고/))
-  await userEvent.click(screen.getByRole('textbox', { name: '푸른 고래 메모(나만 봄)' }))
+  const name = (text: string) => screen.getByText(text, { exact: false, selector: '.member-name' })
+  await userEvent.click(name('푸른 고래'))
   expect(confirming()).toBeInTheDocument()
 
-  const other = screen.getByRole('textbox', { name: '초록 여우 메모(나만 봄)' })
-  await userEvent.click(other)
+  await userEvent.click(name('초록 여우'))
   expect(confirming()).not.toBeInTheDocument()
-  expect(other).toHaveFocus()
 
   await open()
   await userEvent.click(screen.getByText('내보낸 사람'))
@@ -390,9 +259,8 @@ test('초점이나 누르기가 그 줄 밖으로 가면 확인 상태를 거두
   await open()
   button('취소').focus()
   await userEvent.tab()
-  expect(confirming()).toBeInTheDocument()
-  await userEvent.tab()
   expect(confirming()).not.toBeInTheDocument()
+  expect(button('초록 여우 내보내기')).toHaveFocus()
 
   // 다른 사람의 「내보내기」는 그 사람의 확인으로 넘어간다
   await open()

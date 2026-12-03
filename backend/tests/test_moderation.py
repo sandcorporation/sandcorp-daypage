@@ -243,6 +243,17 @@ def test_owner_lists_members_and_kicks_one_who_cannot_come_back_until_allowed():
     assert not NoteBan.objects.exists()
 
 
+def test_member_and_kicked_entries_carry_no_memo_even_for_the_owner():
+    owner, _, note_id = note_with_guest()
+    target = owner.get(f"/api/notes/{note_id}/members").json()["members"][1]
+    assert set(target) == {"id", "nickname", "color", "isOwner", "lastVisitedAt"}
+    res = owner.put(f"/api/notes/{note_id}/members/{target['id']}/memo", {"memo": "x"}, content_type="application/json")
+    assert res.status_code == 404
+    owner.post(f"/api/notes/{note_id}/members/{target['id']}/kick")
+    ban = owner.get(f"/api/notes/{note_id}/members").json()["kicked"][0]
+    assert set(ban) == {"id", "nickname", "color", "at"}
+
+
 def test_only_owner_kicks_and_not_themselves():
     owner, guest, note_id = note_with_guest()
     members = owner.get(f"/api/notes/{note_id}/members").json()["members"]
