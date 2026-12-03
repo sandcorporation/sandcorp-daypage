@@ -141,6 +141,8 @@ export function NotePage({ initial }: Props) {
   // 작은 화면(아래 도구가 한 알약에 모인다, #395)
   const phone = useIsPhone();
   const navigate = useNavigate();
+  // 사람이 누르는 앱 안 이동. 떠나기 가드가 만들어진 뒤에 그 `go` 로 바뀐다(#460)
+  const goRef = useRef<(to: string) => void>((to) => void navigate(to));
   const titleRef = useRef<HTMLHeadingElement>(null);
   useFocusOnArrival(titleRef);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -567,7 +569,7 @@ export function NotePage({ initial }: Props) {
           : {
               label: "지난 페이지 보기",
               onClick: () =>
-                navigate(left.written ? `${history}/${left.key}` : history),
+                goRef.current(left.written ? `${history}/${left.key}` : history),
             };
       const now = Date.now();
       const text = rolledText(base, lostEdits.current, now);
@@ -576,7 +578,7 @@ export function NotePage({ initial }: Props) {
       rolledNotice.current = { text: base, action };
       show(text, action, "rolled");
     },
-    [show, note.id, navigate],
+    [show, note.id],
   );
   const notifyRolled = useCallback(
     (left: LeftPage) =>
@@ -742,7 +744,10 @@ export function NotePage({ initial }: Props) {
     if (takeLeftUnsent(note.id, note.page.key))
       show(leftUnsentText, undefined, "leftUnsent");
   }, [note.id, note.page.key, show]);
-  const { leaveApp } = leaveGuard;
+  const { leaveApp, go } = leaveGuard;
+  useEffect(() => {
+    goRef.current = go;
+  }, [go]);
   // ‘다시 연결’ 단추는 화면과 함께 사라지므로 노트로 돌아오면 제목에 초점을 둔다
   const rejoined = useRef(false);
   useEffect(() => {

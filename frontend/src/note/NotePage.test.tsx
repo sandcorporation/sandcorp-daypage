@@ -998,6 +998,45 @@ describe('새 페이지 알림', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(`/note/n1/history/${NOTE.page.key}`)
   })
 
+  // #460 알림 단추도 링크처럼 떠나기 가드를 거친다
+  describe('「지난 페이지 보기」와 떠나기 가드(#460)', () => {
+    const HISTORY = `/note/n1/history/${NOTE.page.key}`
+    const rolledThenWrite = async (unsent: boolean) => {
+      const before = await rollWritten()
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      const button = await screen.findByRole('button', { name: '지난 페이지 보기' })
+      connect()
+      if (unsent) {
+        act(() => void window.dispatchEvent(new Event('offline')))
+        act(() => void stroke(latest().doc))
+      }
+      return button
+    }
+    const asking = () => screen.queryByRole('alertdialog', { name: '저장을 확인하지 못한 변경이 있어요' })
+
+    test('보내지 못한 변경이 있으면 떠나기 창이 뜨고, 머무르기는 주소를 그대로 둔다', async () => {
+      await userEvent.click(await rolledThenWrite(true))
+      expect(asking()).toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+      await userEvent.click(screen.getByRole('button', { name: '머무르기' }))
+      expect(asking()).not.toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+    })
+
+    test('떠나기는 기록의 그 장으로 가고 떠난 뒤 알릴 표시를 남긴다', async () => {
+      await userEvent.click(await rolledThenWrite(true))
+      await userEvent.click(screen.getByRole('button', { name: '떠나기' }))
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(HISTORY))
+      expect(JSON.parse(sessionStorage.getItem('daypage:leftUnsent:n1')!)).toEqual({ pageKey: NEXT.page.key })
+    })
+
+    test('보내지 못한 변경이 없으면 창 없이 기록의 그 장으로 간다', async () => {
+      await userEvent.click(await rolledThenWrite(false))
+      expect(asking()).not.toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(HISTORY)
+    })
+  })
+
   test('늦게 온 버린 수는 새 페이지 알림을 덮지 않고 붙는다(#280)', async () => {
     const before = await rollWritten()
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))

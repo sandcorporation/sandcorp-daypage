@@ -295,7 +295,7 @@ export function dropLeaveGuard(): Promise<void> {
 }
 
 /**
- * 참인 동안 노트를 떠나려 하면(앱 안 링크, 브라우저 뒤로) 멈추고 묻는다(#252, #413). 앱이 스스로 하는 이동(navigate)은 막지 않는다.
+ * 참인 동안 노트를 떠나려 하면(앱 안 링크, 브라우저 뒤로) 멈추고 묻는다(#252, #413). 앱이 스스로 하는 이동(navigate)은 막지 않는다. 사람이 누르는 앱 안 이동은 `go` 로 건넨다(#460).
  * BrowserRouter라 useBlocker를 쓸 수 없다. 링크는 누르기를 먼저 받아 기본 동작을 막고(Link는 막힌 누르기를 따르지 않는다),
  * 뒤로는 같은 주소의 가드 항목을 history 맨 위에 하나 얹어 두었다가 그것이 걷히는 popstate 를 받아 같은 창을 띄운다.
  * 상태가 어떻게 바뀌고 history 에 무엇을 할지는 순수 함수 `next`(leaveGuard.ts)가 정하고, 여기서는 그 effects 만 실행한다(#416).
@@ -382,9 +382,19 @@ export function useInAppLeaveGuard(on: boolean) {
 
   const stay = useCallback(() => void dispatch({ type: 'stay' }), [dispatch])
   const leave = useCallback(() => void dispatch({ type: 'leave', entry: entryFacts() }), [dispatch])
+  /** 사람이 누르는 앱 안 이동(알림 단추 등). 가드가 서 있으면 링크를 누른 것과 같은 떠나기 창을 띄우고, 아니면 바로 간다(#460) */
+  const go = useCallback(
+    (to: string) => {
+      const { mode } = stateRef.current
+      if (mode === 'armed') void dispatch({ type: 'link', to })
+      // 창이 이미 떠 있으면 그 창에서 고른다
+      else if (mode !== 'askingBack' && mode !== 'askingLink') void navigateRef.current(to)
+    },
+    [dispatch],
+  )
   /** 앱이 스스로 노트를 떠나기 전에 부른다. 가드가 걷힌 뒤에 끝난다(떠난 뒤 뒤로 가기가 가드 항목에 걸리지 않게) */
   const leaveApp = useCallback(() => dispatch({ type: 'appLeave' }), [dispatch])
-  return { target: guardTarget(state), stay, leave, leaveApp }
+  return { target: guardTarget(state), stay, leave, leaveApp, go }
 }
 
 export const SAVED_AFTER_DROP = '끊긴 동안 쓴 것을 저장했어요'
