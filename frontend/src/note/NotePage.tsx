@@ -23,7 +23,7 @@ import { createTextBoxAt, removeLeftoverEmptyBoxes } from "../page/textbox";
 import { primeKeyboard, releaseKeyboard } from "../page/keyboardProxy";
 import type { Point } from "../page/geometry";
 import { isPageBlank, readTextBoxes, updateTextBox } from "../page/doc";
-import { useReadableEditing } from "./useReadableEditing";
+import { useBoxPeek, useReadableEditing } from "./useReadableEditing";
 import { fontOf, newBoxFontSize } from "../page/fonts";
 import { LayerPanel } from "../page/LayerPanel";
 import { useLayerList } from "../page/useLayers";
@@ -790,7 +790,10 @@ export function NotePage({ initial }: Props) {
     return () => window.clearTimeout(timer);
   }, [note.page.dueAt, clockOffset, refreshToday]);
 
-  useReadableEditing({ doc, boxId: editingBoxId, enabled: phone && !viewLock, zoom, scale, setZoom });
+  // 폰에서 손가락이 화면만 옮기는 동안에는 그리는 도구를 든 채로도 글 상자를 두 번 두드려 읽을 만하게 키운다(#452).
+  // 선택·글씨 도구는 두드리면 고치기가 되어 이미 키우고, 손가락이 긋는 동안에는 점이 남아 하지 않는다.
+  const peekBoxId = useBoxPeek(phone && !viewLock && fingerMoves && tool !== "select" && tool !== "text");
+  useReadableEditing({ doc, boxId: editingBoxId ?? peekBoxId, enabled: phone && !viewLock, zoom, scale, setZoom });
 
   const onEditing = useCallback(
     (boxId: string | null) => {
