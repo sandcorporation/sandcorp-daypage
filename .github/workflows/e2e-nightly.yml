@@ -1,7 +1,8 @@
 # PR 검사 e2e 에서 빠진 폭·기기 칸을 main 에서 매일 밤 돈다(#437). 칸을 지운 것이 아니다: `@nightly` 태그가 달린 칸(frontend/e2e/nightly.ts)만 `pnpm e2e:nightly` 로 돈다.
-# 한 잡·일꾼 1(쪼개기 없음). 실패하면 GitHub 기본 알림(예약 실행 실패 메일)과 Actions 목록에 남고, 이 저장소에 따로 쓰는 알림 길(웹훅·secret)은 없다.
+# 한 잡·일꾼 1(쪼개기 없음). 실패하면 마지막 단계가 GITHUB_TOKEN·gh 로 라벨 `nightly-fail` 이슈에 알린다: 열린 이슈가 있으면 댓글만, 없으면 새로 연다.
+# 실패한 칸 이름은 Playwright json 리포터 결과(frontend/test-results/report.json, playwright.config.ts)에서 뽑는다. 따로 쓰는 알림 길(웹훅·secret)은 없다.
 #
-# 보안 규칙(공개 저장소): pull_request·pull_request_target 없음, GitHub 호스팅 실행기만, 액션은 SHA 고정, secrets 없음, 권한은 contents: read.
+# 보안 규칙(공개 저장소): pull_request·pull_request_target 없음, GitHub 호스팅 실행기만, 액션은 SHA 고정, 사용자 secret 없음(기본 GITHUB_TOKEN 만), 권한은 contents: read·issues: write.
 name: e2e-nightly
 
 on:
@@ -11,6 +12,7 @@ on:
 
 permissions:
   contents: read
+  issues: write # 실패 알림 이슈(마지막 단계)
 
 jobs:
   e2e-nightly:
@@ -97,3 +99,23 @@ jobs:
           name: e2e-nightly-results
           path: frontend/test-results/
           retention-days: 7
+      # 실패 알림(#437): 라벨 `nightly-fail`(저장소에 미리 만들어 둠)의 열린 이슈가 있으면 댓글만, 없으면 새로 연다.
+      # 실패한 칸 이름은 json 리포터 결과에서 뽑고, 뽑기가 실패해도 run 링크만으로 알린다.
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$RUN_URL"
+          names=$(jq -r '[.suites[]? | recurse(.suites[]?) | .specs[]? | select(.ok == false) | "- \(.file): \(.title) [\(.tests[0].projectName // "-")]"] | unique | .[]' test-results/report.json 2>/dev/null) || names=""
+          if [ -n "$names" ]; then
+            body=$(printf '%s\n\n실패한 칸:\n%s' "$RUN_URL" "$names")
+          fi
+          printf '%s\n' "$body" > "$RUNNER_TEMP/nightly-fail.md"
+          open=$(gh issue list --label nightly-fail --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file "$RUNNER_TEMP/nightly-fail.md"
+          else
+            gh issue create --label nightly-fail --title "밤 e2e 실패 $(date -u +%F)" --body-file "$RUNNER_TEMP/nightly-fail.md"
+          fi
