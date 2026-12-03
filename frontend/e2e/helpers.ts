@@ -220,10 +220,11 @@ export function frameScale(page: Page) {
 }
 
 /** 화면 맞춤에서 확대 단추를 n번 눌러 종이가 스크롤되게 한다. 작은 화면은 배율 줄이 없어 단축키(=)로 한다(#395). */
-export async function zoomIn(page: Page, times = 2) {
+export async function zoomIn(page: Page, times = 2, via: 'button' | 'key' = 'button') {
   const button = page.getByRole('button', { name: '확대', exact: true })
   for (let i = 0; i < times; i++) {
-    if (await button.count()) await button.click()
+    // 단추를 누르면 칸마다 단추가 보이고 안 움직이길 기다리는 왕복이 든다. 배율만 올리면 되는 칸은 단축키로 한다(#437)
+    if (via === 'button' && (await button.count())) await button.click()
     else await page.keyboard.press('Equal')
   }
 }

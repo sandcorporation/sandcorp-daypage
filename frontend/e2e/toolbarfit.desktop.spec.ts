@@ -292,7 +292,7 @@ for (const mode of ['보통', '집중']) {
           await expect.poll(() => hiddenSpots(page), { timeout: 1_000, message: name }).toEqual([])
           if (process.env.E2E_SHOT_DIR) await page.screenshot({ path: `${process.env.E2E_SHOT_DIR}/218-end-curve-${name}.png` })
           // 지면이 화면보다 클 때도 같다
-          await zoomIn(page, 3)
+          await zoomIn(page, 3, 'key')
           await expect.poll(() => hiddenSpots(page), { timeout: 1_000, message: name }).toEqual([])
         })
       })

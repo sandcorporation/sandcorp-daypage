@@ -38,8 +38,9 @@ for (const how of ['together', 'after-first'] as const) {
     const vp = (await page.locator('.page-viewport').boundingBox())!
     const before = await zoomPercent(page)
     const c = { x: vp.x + vp.width / 2, y: vp.y + vp.height / 2 }
-    if (how === 'together') await hands.pinch(c, 100, 300, 10)
-    else await hands.pinchAfterFirst(c, 100, 300, 10)
+    // 걸음마다 렌더러의 다음 프레임을 기다리는 왕복이라 걸음 수만큼 시간이 든다: 배율이 오르는 것을 보는 데는 5걸음이면 된다(#437)
+    if (how === 'together') await hands.pinch(c, 100, 300, 5)
+    else await hands.pinchAfterFirst(c, 100, 300, 5)
     await expect.poll(() => zoomPercent(page)).toBeGreaterThan(before)
     await nextFrames(page)
     await expect(page.locator('.textbox')).toHaveCount(0)
