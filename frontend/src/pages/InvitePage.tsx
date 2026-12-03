@@ -50,7 +50,6 @@ export function InvitePage({ noteId, noteName, online, isFull, loggedIn = false 
                 strokeLinecap="round"
               />
             </svg>
-            <span>미리보기는 흐리게 보여요</span>
           </div>
 
           {isFull ? (

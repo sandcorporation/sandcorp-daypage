@@ -134,3 +134,28 @@ test('바깥을 눌러 닫으면 연 버튼이 초점을 가져가지 않는다'
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   expect(opener).not.toHaveFocus()
 })
+
+function FocusFirst() {
+  const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+  return (
+    <>
+      <button ref={button} type="button" onClick={() => setOpen(true)}>
+        열기
+      </button>
+      {open && (
+        <ToolPopover title="건의" anchor={button} focusFirst onClose={() => setOpen(false)}>
+          <textarea aria-label="내용" />
+        </ToolPopover>
+      )}
+    </>
+  )
+}
+
+test('focusFirst면 열 때 초점이 머리의 닫기가 아니라 본문 첫 조작 칸으로 간다(#433)', async () => {
+  render(<FocusFirst />)
+  await userEvent.click(screen.getByRole('button', { name: '열기' }))
+  expect(screen.getByRole('textbox', { name: '내용' })).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  expect(screen.getByRole('button', { name: '열기' })).toHaveFocus()
+})

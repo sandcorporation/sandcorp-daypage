@@ -1,11 +1,11 @@
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from './fixtures'
 import { createNote, freshKakaoId, newBoxFocused, openNote, watchNote, type Watcher } from './helpers'
 
 /** 짧은 간격으로 폴링한다(기본 간격 100·250·500ms는 한 번에 수백 ms를 먹는다) */
 const FAST = { intervals: [20, 50, 100] }
 
 
-// #230 연결이 끊겼다 이어진 사람이 다른 사람의 「함께 있는 사람」에 몇 초 안에 돌아온다.
+// #230 연결이 끊겼다 이어진 사람이 다른 사람의 「지금 접속」에 몇 초 안에 돌아온다.
 // 옛 연결은 서버가 끊긴 줄 모른 채 남는다(반쯤 열림). 지켜보는 사람(A)은 화면 없이 Node Yjs 연결로 둔다(helpers.watchNote):
 // 브라우저 둘을 열면 한가할 때도 2초가 넘어 붐비면 3초 한도를 넘었다(#344). A가 30초 소식이 없는 사람을 빼는 것
 // (y-protocols outdatedTimeout)은 `forget`으로 흉내 낸다. 본 clock은 남으므로, 다시 이은 사람의 clock이 처음부터
@@ -49,7 +49,7 @@ async function withDroppable(page: Page, request: APIRequestContext, baseURL: st
   const drop = async ({ shown = true } = {}) => {
     await page.context().setOffline(true)
     offline = true
-    if (shown) await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+    if (shown) await expect(page.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   }
   watchers.push(seen)
   return { other: page, cut, drop, restore, seen }
@@ -92,10 +92,10 @@ test('#242 빈 글 상자를 만든 채 끊겼다 이어져도 상자가 남고,
   await expect(box).toBeFocused()
 
   await other.context().setOffline(true)
-  await expect(other.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+  await expect(other.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   await other.clock.runFor(5_000)
   await restore()
-  await expect(other.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeHidden()
+  await expect(other.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeHidden()
   await other.clock.runFor(3_000)
 
   await expect(box).toBeFocused()
@@ -201,10 +201,8 @@ async function withHeldSocket(page: Page) {
 // #312 끊긴 채 바꾼 서식이 봉인을 넘기면, 다시 연결된 길(옛 소켓이 살아 있어 100·106이 오든, 새 연결이 4409로 거절되든)과
 // 관계없이 매번 「지난 페이지에 들어가지 않은 것이 있어요」로 센다. 소켓은 열린 채 틀만 묶여 있다가 온라인이 되는 순간 풀려, 옛 연결의
 // 100·106과 online 사건의 새 연결(4409로 거절)이 경주한다(고치기 전에는 옛 연결을 바로 닫아 알림 없이 사라졌다).
-for (const size of [
-  { name: '1280', viewport: { width: 1280, height: 800 } },
-  { name: '390', viewport: { width: 390, height: 844 } },
-]) {
+// 폭은 이 흐름의 결과(알림 글)와 무관해(배치를 보는 단언이 없다) 1280 하나만 돈다(#437: 390 쪽 5판은 같은 단언의 되풀이였다).
+for (const size of [{ name: '1280', viewport: { width: 1280, height: 800 } }]) {
   test.describe(`#312 오프라인 서식 → 봉인 → 온라인 (${size.name})`, () => {
     test.use({ viewport: size.viewport })
     for (let round = 1; round <= 5; round++) {
@@ -313,7 +311,7 @@ test('#344 끊긴 동안 그은 획을 이은 뒤 되돌리면 다른 사람 화
 /** 혼자 있는 화면의 망을 끊었다 잇는다(화면이 끊김을 알아채고, 다시 붙을 때까지) */
 async function blink(page: Page) {
   await page.context().setOffline(true)
-  await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   await page.context().setOffline(false)
   await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨')
 }
@@ -353,8 +351,9 @@ test('#344 다른 탭에서 로그아웃한 뒤 다시 이으면 노트를 막�
   expect((await api.post('/auth/logout', { headers: { 'X-CSRFToken': csrf } })).status()).toBe(204)
   await expect(page.locator('.connection-pill')).toContainText('실시간 연결됨')
   await page.context().setOffline(true)
-  await expect(page.getByRole('button', { name: '오프라인 · 이 탭에서 다시 연결되면 맞춰져요' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요' })).toBeVisible()
   await page.context().setOffline(false)
-  await expect(page.getByRole('alert')).toContainText('문제가 생겼어요')
+  await expect(page.getByRole('alert')).toContainText('로그인이 풀렸어요')
+  await expect(page.getByRole('link', { name: '카카오 로그인' })).toBeVisible()
   await expect(page.locator('.page-frame')).toHaveCount(0)
 })

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { api, ApiError } from '../api/client'
+import { colorName } from './people'
 
 type Member = { id: number; nickname: string; color: string; isOwner: boolean; lastVisitedAt: string }
-type Kicked = { id: number; nickname: string; at: string }
+type Kicked = { id: number; nickname: string; color: string | null; at: string }
 type Members = { members: Member[]; kicked: Kicked[] }
 
 const LOAD_FAILED = '참여자를 불러오지 못했어요'
@@ -18,13 +19,15 @@ type Props = {
   infoSeq?: number
   /** 성공한 일을 알린다. 목록을 닫아도 읽히게 부르는 쪽의 알림 자리를 쓴다 */
   onNotice: (text: string) => void
+  /** 지금 접속해 있는 사람의 닉네임(나 포함). 있으면 그 줄에 「접속 중」을 보인다 */
+  online?: readonly string[]
 }
 
 /**
  * 만든 사람이 보는 참여자 목록. 참여자를 내보내면 접속해 있어도 바로 나가고, 다시 허용할 때까지 들어오지 못한다.
- * 내보내기는 한 번 더 확인한다. 다시 허용은 확인이 없어, 성공한 뒤 초점을 다른 「다시 허용」 단추에 두지 않는다.
+ * 내보내기는 한 번 더 확인한다. 성공한 뒤 초점은 제목에 둔다: 다음 사람의 단추에 두면 Enter 연타가 그 사람까지 건드린다(#433).
  */
-export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
+export function MemberList({ noteId, memberCount, infoSeq, onNotice, online }: Props) {
   const [data, setData] = useState<Members | null>(null)
   const [confirming, setConfirming] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
@@ -85,6 +88,47 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
     return () => window.removeEventListener('keydown', onKey, true)
   }, [confirming, busy, cancelConfirm])
 
+  // 초점이나 누르기가 그 사람 줄 밖으로 가면 확인 상태를 거둔다(#443-24).
+  // 누르는 중의 초점 이동은 거르고 click 에서 거둔다: 먼저 거두면 목록이 당겨져 누른 단추를 놓친다.
+  // 누르는 중은 pointerup 이 아니라 click 까지다: 터치는 pointerup 뒤에 초점이 온다(#451).
+  // click 없이 끝난 누르기(끌어서 벗어남)는 다음 키 입력이 거둔다.
+  useEffect(() => {
+    if (confirming === null || busy) return
+    const row = listRef.current?.querySelector(`[data-member="${confirming}"]`)
+    if (!row) return
+    // 경고가 목록 아래로 가려지지 않게 드러낸다
+    row.querySelector('.member-help')?.scrollIntoView?.({ block: 'nearest' })
+    let pressing = false
+    const press = () => void (pressing = true)
+    const release = () => void (pressing = false)
+    // 방금 다른 사람의 확인으로 넘어갔으면 그대로 둔다
+    const dismiss = () => setConfirming((now) => (now === confirming ? null : now))
+    const onFocus = (e: FocusEvent) => {
+      const target = e.target as Node
+      // 팝오버처럼 줄을 품은 것으로 가는 초점은 줄 안을 누른 것일 수 있다(단추가 초점을 안 받는 브라우저)
+      if (!pressing && !row.contains(target) && !target.contains(row)) dismiss()
+    }
+    const onClick = (e: MouseEvent) => {
+      const target = e.target as Node
+      // 이 줄을 연 누르기의 단추는 이미 화면에 없다
+      if (target.isConnected && !row.contains(target)) dismiss()
+    }
+    document.addEventListener('focusin', onFocus)
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('click', release, true)
+    window.addEventListener('keydown', release, true)
+    window.addEventListener('click', onClick)
+    return () => {
+      document.removeEventListener('focusin', onFocus)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('click', release, true)
+      window.removeEventListener('keydown', release, true)
+      window.removeEventListener('click', onClick)
+    }
+  }, [confirming, busy])
+
   const load = useCallback(async () => {
     const turn = ++asked.current
     try {
@@ -128,12 +172,6 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
     }
   }
 
-  /** 목록에서 index 다음 사람의 단추. 없으면 목록 제목. */
-  function nextKick(members: Member[], index: number): FocusKey {
-    const next = members.slice(index + 1).find((m) => !m.isOwner)
-    return next ? `kick:${next.id}` : 'title'
-  }
-
   if (!data) return <p className="member-help">{error ?? '참여자를 불러오는 중…'}</p>
   return (
     <div className="member-list" ref={listRef}>
@@ -141,12 +179,25 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
         참여자 {data.members.length}명
       </p>
       <ul>
-        {data.members.map((m, index) => (
-          <li key={m.id} className="member-row">
+        {data.members.map((m) => (
+          <li key={m.id} className="member-row" data-member={m.id}>
             <span className="member-dot" style={{ background: m.color }} aria-hidden="true" />
             <span className="member-name">
               {m.nickname}
               {m.isOwner && <span className="member-tag">만든 사람</span>}
+              {/* 색 동그라미만으로는 색을 못 보는 사람이 구분할 수 없다: 색 이름을 눈에도 보인다(#425-16) */}
+              {colorName(m.color) && (
+                <span className="member-tag">
+                  <span className="visually-hidden">, </span>
+                  {colorName(m.color)}
+                </span>
+              )}
+              {online?.includes(m.nickname) && (
+                <span className="member-online" title="접속 중">
+                  <span className="member-online-dot" aria-hidden="true" />
+                  <span className="visually-hidden">, 접속 중</span>
+                </span>
+              )}
             </span>
             {!m.isOwner &&
               (confirming === m.id ? (
@@ -162,11 +213,11 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
                       void act(
                         () => api(`/api/notes/${noteId}/members/${m.id}/kick`, { method: 'POST' }),
                         `${m.nickname}님을 내보냈어요`,
-                        nextKick(data.members, index),
+                        'title',
                       )
                     }
                   >
-                    내보내기
+                    내보내기 확인
                   </button>
                   <button type="button" className="member-kick" onClick={() => cancelConfirm(m.id)}>
                     취소
@@ -183,14 +234,14 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
                   내보내기
                 </button>
               ))}
+            {confirming === m.id && (
+              <p id={helpId} className="member-help">
+                내보내면 바로 나가고, 다시 허용할 때까지 이 노트에 들어오지 못해요.
+              </p>
+            )}
           </li>
         ))}
       </ul>
-      {confirming !== null && (
-        <p id={helpId} className="member-help">
-          내보내면 바로 나가고, 다시 허용할 때까지 이 노트에 들어오지 못해요.
-        </p>
-      )}
       <p className="member-list-title" data-focus-key="kicked-title" tabIndex={-1}>
         내보낸 사람
       </p>
@@ -200,6 +251,7 @@ export function MemberList({ noteId, memberCount, infoSeq, onNotice }: Props) {
         <ul>
           {data.kicked.map((k) => (
             <li key={k.id} className="member-row">
+              <span className="member-dot" style={{ background: k.color ?? 'var(--line)' }} aria-hidden="true" />
               <span className="member-name muted">{k.nickname}</span>
               <button
                 type="button"

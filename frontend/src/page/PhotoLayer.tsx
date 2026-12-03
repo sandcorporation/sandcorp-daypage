@@ -1,5 +1,7 @@
 import { focusSpot } from '../components/focusSpot'
+import { useAnnouncer } from '../components/useAnnouncer'
 import {
+  Fragment,
   useEffect,
   useMemo,
   useRef,
@@ -9,6 +11,7 @@ import {
 } from 'react'
 import * as Y from 'yjs'
 import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
+import { frameBorder, handleSpots, type Spot } from './handleSpots'
 import { useFingerScrolls, usePageViewTransform } from './viewContext'
 import { pressAction } from './penOnly'
 import { pageDeltaOf } from './viewTransform'
@@ -40,25 +43,57 @@ type ImagesProps = {
   hidden?: ReadonlySet<string>
   /** 사진 패널에서 올려 둔 사진: 테두리로 표시 */
   highlight?: string | null
+  /** 지금 보기 배율(알림 글자를 화면에서 같은 크기로 두려고) */
+  scale?: number
 }
 
 /** 종이 위·채색 아래에 깔리는 사진들(PageView의 underlay). 포인터는 받지 않는다. */
-export function PhotoImages({ doc, base, preview, hidden, highlight }: ImagesProps) {
+export function PhotoImages({ doc, base, preview, hidden, highlight, scale = 1 }: ImagesProps) {
   const photos = usePhotos(doc)
+  // 못 받은 사진 id. 자리에 「사진을 잠시 못 불러와요」를 보인다(#420-13)
+  const [broken, setBroken] = useState<ReadonlySet<string>>(() => new Set())
+  const mark = (id: string, on: boolean) =>
+    setBroken((prev) => {
+      if (prev.has(id) === on) return prev
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
   return (
     <>
       {photos.filter((p) => !hidden?.has(p.id)).map((p) => {
         const r = preview?.id === p.id ? preview : p
         return (
-          <img
-            key={p.id}
-            data-photo-id={p.id}
-            className={`photo${highlight === p.id ? ' is-highlighted' : ''}`}
-            src={photoUrl(base, p.src)}
-            alt=""
-            draggable={false}
-            style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
-          />
+          <Fragment key={p.id}>
+            {broken.has(p.id) && (
+              <div
+                className="photo-missing"
+                role="img"
+                aria-label="사진을 잠시 못 불러와요"
+                style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
+              >
+                <span style={{ fontSize: 13 / scale }}>사진을 잠시 못 불러와요</span>
+              </div>
+            )}
+            <img
+              data-photo-id={p.id}
+              className={`photo${highlight === p.id ? ' is-highlighted' : ''}`}
+              src={photoUrl(base, p.src)}
+              alt=""
+              draggable={false}
+              // 사진 저장소가 꺼져 있거나 원본이 없어 못 받으면 깨진 그림 대신 숨긴다(자리·손잡이는 그대로)
+              onError={(e) => {
+                e.currentTarget.setAttribute('data-broken', '')
+                mark(p.id, true)
+              }}
+              onLoad={(e) => {
+                e.currentTarget.removeAttribute('data-broken')
+                mark(p.id, false)
+              }}
+              style={{ left: r.x, top: r.y, width: r.width, height: r.height }}
+            />
+          </Fragment>
         )
       })}
     </>
@@ -75,8 +110,8 @@ type ControlsProps = {
   onPreview: (drag: PhotoDrag | null) => void
   /** 내 화면에서만 숨긴 사진(손잡이도 숨긴다) */
   hidden?: ReadonlySet<string>
-  /** 지면에서 사진을 뺀 뒤(알림 자리) */
-  onRemoved?: () => void
+  /** 지면에서 사진을 뺀 뒤(알림 자리). step: 그 빼기만 담은 되돌리기 단계 */
+  onRemoved?: (step: UndoStep, byKey: boolean) => void
   /** 이어 누른 화살표를 되돌리기 한 단계로 묶는다(useUndo) */
   inStep: (prev: UndoStep, change: () => void) => UndoStep
 }
@@ -154,6 +189,9 @@ export function PhotoControls({ doc, scale, origin, onPreview, hidden, onRemoved
 function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, inStep }: ControlsProps & { name: string; photo: Photo }) {
   /** 지금 초점이 있는 손잡이에서 화살표로 만든 되돌리기 단계 */
   const step = useRef<UndoStep>(null)
+  const { node: announced, announce } = useAnnouncer()
+  /** 화살표를 놓을 때 한 번 읽어 줄 결과(누르고 있는 동안은 읽지 않는다, #434-22) */
+  const nudged = useRef<string | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const [drag, setDrag] = useState<PhotoDrag | null>(null)
   const start = useRef<{
@@ -166,6 +204,12 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
   } | null>(null)
   const r = drag ?? photo
   const ui = useMemo(() => ({ transform: `scale(${1 / scale})` }), [scale])
+  const spots = handleSpots(r, scale)
+  const border = frameBorder(scale)
+  const placed = (spot: Spot | undefined) =>
+    spot
+      ? { ...ui, left: spot.left / scale - border, top: spot.top / scale - border, right: 'auto', bottom: 'auto', transformOrigin: '0 0' }
+      : ui
 
   const view = usePageViewTransform()
   const fingerScrolls = useFingerScrolls()
@@ -255,29 +299,38 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
     e.preventDefault()
     e.stopPropagation()
     const { x, y, width, height } = next
+    nudged.current = kind === 'move' ? `${name} 위치 ${x},${y}` : `${name} 크기 ${Math.round((width / PAGE_WIDTH) * 100)}%`
     if (x === photo.x && y === photo.y && width === photo.width && height === photo.height) return
     step.current = inStep(step.current, () => updatePhoto(doc, photo.id, { x, y, width, height }, origin))
   }
 
   function endStep() {
     step.current = null
+    nudged.current = null
+  }
+
+  function sayNudged(e: ReactKeyboardEvent<HTMLElement>) {
+    if (!ARROWS[e.key] || nudged.current === null) return
+    announce(nudged.current)
+    nudged.current = null
   }
 
   return (
     <div
       ref={rootRef}
-      className={`photo-frame${drag ? ' is-dragging' : ''}`}
+      className={`photo-frame${drag ? ' is-dragging' : ''}${spots ? ' has-outside-handles' : ''}`}
       data-photo-id={photo.id}
-      style={{ left: r.x, top: r.y, width: r.width, height: r.height, borderWidth: 2 / scale }}
+      style={{ left: r.x, top: r.y, width: r.width, height: r.height, borderWidth: border }}
     >
       <button
         type="button"
         data-page-ui=""
         className="photo-grip"
-        style={ui}
+        style={placed(spots?.grip)}
         aria-label={`${name} 옮기기`}
         title="끌어서 옮기기 · 화살표 키로 한 걸음(Shift는 크게)"
         onKeyDown={(e) => nudge('move', e)}
+        onKeyUp={sayNudged}
         onBlur={endStep}
         onPointerDown={(e) => begin('move', e)}
         onPointerMove={move}
@@ -292,15 +345,17 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         type="button"
         data-page-ui=""
         className="photo-remove"
-        style={ui}
+        style={placed(spots?.remove)}
         aria-label={`${name} 빼기`}
         title={`${name} 빼기`}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => {
           // 단추는 사진과 함께 사라진다
           focusSpot(e.currentTarget.closest<HTMLElement>('.page-viewport'))
-          deletePhoto(doc, photo.id, origin)
-          onRemoved?.()
+          // 알림의 「되돌리기」가 이 빼기만 되살리게 따로 한 단계로 둔다(#434-14)
+          const step = inStep(null, () => deletePhoto(doc, photo.id, origin))
+          // 키로 누른 클릭은 detail이 0이다
+          onRemoved?.(step, e.detail === 0)
         }}
       >
         ×
@@ -309,16 +364,18 @@ function PhotoControl({ name, photo, doc, scale, origin, onPreview, onRemoved, i
         type="button"
         data-page-ui=""
         className="photo-handle"
-        style={ui}
+        style={placed(spots?.handle)}
         aria-label={`${name} 크기 조절`}
         title="끌어서 크기 조절 · 화살표 키로 한 걸음(Shift는 크게)"
         onKeyDown={(e) => nudge('resize', e)}
+        onKeyUp={sayNudged}
         onBlur={endStep}
         onPointerDown={(e) => begin('resize', e)}
         onPointerMove={move}
         onPointerUp={end}
         onPointerCancel={cancel}
       />
+      {announced}
     </div>
   )
 }

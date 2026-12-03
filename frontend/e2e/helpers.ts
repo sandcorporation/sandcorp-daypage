@@ -60,6 +60,36 @@ export async function openNote(page: Page, { kakaoId = 9001 }: { kakaoId?: numbe
   }
 }
 
+/**
+ * 크기마다 같은 흐름을 도는 칸을 한 시험으로 묶는다(#437). 첫 크기에서 노트를 열고, 다음 크기부터는 같은 노트를 그 크기로 새로 읽는다
+ * (브라우저 문맥·로그인·노트 만들기를 크기마다 되풀이하지 않는다. 저장소는 비워서 크기마다 새 방문과 같게 읽는다).
+ * 호출 전에 route·addInitScript 를 걸어 두면 모든 크기에 적용된다. 한 시험 3초 한도 때문에 한 번에 3크기 안팎으로 묶는다.
+ */
+export async function eachSize<S extends { width: number; height: number }>(page: Page, sizes: readonly S[], body: (size: S) => Promise<void>): Promise<Saved> {
+  await page.setViewportSize(sizes[0])
+  const saved = await openNote(page)
+  for (const [i, size] of sizes.entries()) {
+    if (i > 0) {
+      // 집중 모드는 전체 화면이라 크기를 바꾸려면 먼저 나온다
+      await page.evaluate(() => document.fullscreenElement && document.exitFullscreen())
+      await page.setViewportSize(size)
+      await page.evaluate(() => {
+        localStorage.clear()
+        sessionStorage.clear()
+      })
+      await page.reload()
+      await page.locator('.page-frame').waitFor()
+    }
+    await body(size)
+  }
+  return saved
+}
+
+/** 목록을 n개씩 묶는다(크기 행렬을 한 시험 몇 크기씩으로 나눌 때) */
+export function chunks<T>(xs: readonly T[], n: number): T[][] {
+  return Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
+}
+
 /** 저장된 획이 n개가 될 때까지 기다린다(고정 대기 없이 사건을 폴링). */
 export async function savedStrokes(_page: Page, saved: Saved, n: number): Promise<SavedStroke[]> {
   await expect.poll(() => saved.strokes().length, { timeout: 2_000, intervals: [20, 50, 100] }).toBe(n)
@@ -201,7 +231,7 @@ export async function zoomIn(page: Page, times = 2) {
 export async function rotateButton(page: Page, name: string) {
   // 폭을 바꾼 직후에는 아직 넓은 화면 단추가 남아 있을 수 있어 DOM이 아니라 폭(PHONE_QUERY)으로 가른다
   if ((page.viewportSize()?.width ?? Infinity) <= 720) {
-    const toggle = page.getByRole('button', { name: '돌리기', exact: true })
+    const toggle = page.getByRole('button', { name: /^화면 돌리기(·배율, 지금 \d+%)?$/ })
     await toggle.waitFor()
     if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.tap()
   }
@@ -210,7 +240,7 @@ export async function rotateButton(page: Page, name: string) {
 
 export const scrollTopOf = (page: Page) => page.locator('.page-viewport').evaluate((el) => el.scrollTop)
 export const zoomPercent = async (page: Page) =>
-  Number.parseInt((await page.getByRole('button', { name: '화면에 맞추기' }).textContent()) ?? '0', 10)
+  Number.parseInt((await page.getByRole('button', { name: '폭에 맞추기' }).textContent()) ?? '0', 10)
 
 /**
  * 펜 지우개 버튼을 누른 채 긋기(#95): 펜 PointerEvent에 button 5·buttons 32를 실어 지면에 보낸다.
@@ -242,7 +272,7 @@ export async function fakePeers(page: Page) {
   })
   let clock = 0
   let shown = 0
-  return async (others: number) => {
+  return async (others: number, names: string[] = []) => {
     const update = encoding.createEncoder()
     const count = Math.max(others, shown)
     clock++
@@ -250,14 +280,14 @@ export async function fakePeers(page: Page) {
     for (let i = 0; i < count; i++) {
       encoding.writeVarUint(update, 1000 + i)
       encoding.writeVarUint(update, clock)
-      encoding.writeVarString(update, JSON.stringify(i < others ? { nickname: `푸른 펭귄${i}`, color: '#5E6270' } : null))
+      encoding.writeVarString(update, JSON.stringify(i < others ? { nickname: names[i] ?? `푸른 펭귄${i}`, color: '#5E6270' } : null))
     }
     shown = others
     const message = encoding.createEncoder()
     encoding.writeVarUint(message, 1) // MESSAGE_AWARENESS
     encoding.writeVarUint8Array(message, encoding.toUint8Array(update))
     socket!.send(Buffer.from(encoding.toUint8Array(message)))
-    await expect(page.getByRole('group', { name: `함께 있는 사람 ${others + 1}명` })).toBeVisible()
+    await expect(page.getByRole('group', { name: `지금 접속 ${others + 1}명` })).toBeVisible()
   }
 }
 
@@ -276,6 +306,11 @@ export function serverDoc(page: Page) {
   })
   return { synced: () => synced, strokes: () => doc.getMap('strokes').size, boxes: () => doc.getMap('textboxes').size }
 }
+
+/**
+ * 폰 폭에서 「화면 고정」을 켠다. 풀려 있으면 작은 글 상자를 고칠 때 화면이 확대돼(#443-11) 맞춤 배율의 자리로 누르는 시험이 어긋난다.
+ */
+export const lockView = (page: Page) => page.getByRole('button', { name: /^화면 고정/ }).tap()
 
 /**
  * 지면을 눌러 새 글 상자를 만든 뒤, 새 상자의 편집기가 초점을 받을 때까지 기다린다. 치기 전에 부른다.

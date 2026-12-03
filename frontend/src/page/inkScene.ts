@@ -96,6 +96,13 @@ export class PaintedStrokes {
     return [...this.strokes.values()]
   }
 
+  /** 점이 있어 그려지는 획 수 */
+  drawnCount(): number {
+    let n = 0
+    for (const s of this.strokes.values()) if (s.points.length > 0) n += 1
+    return n
+  }
+
   /** id들이 칠하는 범위를 감싸는 사각형. m이 있으면 그만큼 옮긴 자리. */
   boundsOf(ids: Iterable<string>, m?: Matrix): Rect | null {
     let out: Rect | null = null

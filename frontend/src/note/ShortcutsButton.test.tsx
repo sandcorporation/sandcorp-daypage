@@ -17,9 +17,9 @@ test('새 키를 받는 중 단추 밖의 Enter는 받을 수 없는 키라고 �
   expect(screen.getByText(/정해 둔 쓰임/)).toBeInTheDocument()
 })
 
-test('#324 안내는 글 상자 안에서도 되돌리기·다시하기가 된다고 말한다', () => {
+test('#324 창 제목 툴팁은 글 상자 안에서도 되돌리기·다시하기가 된다고 말한다(#450)', () => {
   render(<ShortcutsButton open onOpen={() => {}} />)
-  expect(screen.getByText(/글 상자에 쓰는 동안에는 단축키가 쉬어요\(되돌리기 Ctrl\+Z·다시하기 Ctrl\+Y는 늘 돼요\)/)).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '단축키' })).toHaveAttribute('title', '글 상자에 쓰는 동안 쉼(되돌리기 Ctrl+Z·다시하기 Ctrl+Y는 돼요)')
 })
 
 test('#324 되돌리기 키를 끄면 그 줄은 「없음」 옆에 늘 되는 Ctrl+Z를 보인다', async () => {

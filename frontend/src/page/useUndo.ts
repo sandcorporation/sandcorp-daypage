@@ -28,6 +28,17 @@ export function useUndo(doc: Y.Doc, origin: unknown) {
       undo: () => manager?.undo(),
       redo: () => manager?.redo(),
       stopCapturing: () => manager?.stopCapturing(),
+      /** step 이 되돌리기의 맨 위가 아니게 되면(다음 내 작업·되돌리기) fn 을 한 번 부른다 */
+      whenBuried: (step: UndoStep, fn: () => void) => {
+        if (!manager || !step) return
+        const events = ['stack-item-added', 'stack-item-popped', 'stack-cleared'] as const
+        const check = () => {
+          if (manager.undoStack.at(-1) === step) return
+          events.forEach((e) => manager.off(e, check))
+          fn()
+        }
+        events.forEach((e) => manager.on(e, check))
+      },
       inStep: (prev: UndoStep, change: () => void): UndoStep => {
         if (manager) return changeInStep(manager, prev, change)
         change()

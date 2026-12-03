@@ -3,6 +3,7 @@ import { DEFAULT_BRUSH, isBrush, type Brush } from './tools'
 import { matrixScale, transformPoints, type Matrix } from './transform'
 import { decodePoints, encodePoints } from './pointCodec'
 import { photosMap } from './photos'
+import { startOwnUndoStep } from './undoStep'
 
 /**
  * 장 하나의 Yjs 문서 구조.
@@ -311,9 +312,13 @@ export function transformSelection(doc: Y.Doc, strokes: string[], texts: string[
   }, origin)
 }
 
-/** 고른 획과 글 상자를 한 번에 지운다(되돌리기 한 단계). */
+/**
+ * 고른 획과 글 상자를 한 번에 지운다(되돌리기 한 단계).
+ * 같은 origin 의 앞 작업(방금 한 이동 등)이나 뒤 작업과 300ms 안에 이어져도 합치지 않는다(#467).
+ */
 export function deleteSelection(doc: Y.Doc, strokes: string[], texts: string[], origin?: unknown): void {
   if (strokes.length === 0 && texts.length === 0) return
+  if (origin !== undefined) startOwnUndoStep(doc)
   doc.transact(() => {
     for (const id of strokes) strokesMap(doc).delete(id)
     for (const id of texts) textboxesMap(doc).delete(id)

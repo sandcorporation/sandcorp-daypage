@@ -27,8 +27,8 @@ function setup(doc: Y.Doc, over: Partial<Props> = {}) {
 
 const rows = () => screen.getAllByRole('listitem')
 
-/** 레이어를 고르는 버튼 이름: '레이어 1' 또는 '레이어 1 (지금 그리는 레이어)' */
-const pick = (name: string) => (accessible: string) => accessible === name || accessible.startsWith(`${name} (`)
+/** 레이어를 고르는 버튼 이름: '레이어 1 그리는 레이어로 고르기'. 지금 그리는 레이어인지는 이름이 아니라 눌림(aria-pressed)으로만 말한다 */
+const pick = (name: string) => `${name} 그리는 레이어로 고르기`
 
 describe('레이어 목록', () => {
   test('처음에는 기본 레이어 하나와 획 수·그린 사람이 보인다', () => {
@@ -218,7 +218,7 @@ describe('지우기', () => {
     addStroke(doc, stroke({ id: 'a', layer: top, author: '푸른 펭귄' }))
     setup(doc)
     await userEvent.click(screen.getByRole('button', { name: '레이어 2 지우기' }))
-    const dialog = screen.getByRole('alertdialog')
+    const dialog = screen.getByRole('alertdialog', { name: '레이어 지우기 — ‘레이어 2’' })
     expect(dialog).toHaveTextContent('획 1개')
     expect(dialog).toHaveTextContent('푸른 펭귄')
     await userEvent.click(within(dialog).getByRole('button', { name: '지우기' }))

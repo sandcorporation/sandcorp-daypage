@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote, newBoxFocused } from './helpers'
 
 // #82 더해 고르기는 터치 기기에서만 보인다(마우스 기기에서는 shift+누르기를 쓴다)
@@ -42,13 +42,13 @@ test('#89 R·Shift+R·M·Shift+0 단축키와 버튼, 90도에서 맞춤 배율�
   await page.keyboard.press('m')
   await page.keyboard.press('Shift+0')
   await expect.poll(() => matrixOf(page)).toBe('none')
-  await page.keyboard.press('0') // 화면에 맞추기는 그대로 동작한다
-  await expect(page.getByRole('button', { name: '화면에 맞추기' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('0') // 폭에 맞추기는 그대로 동작한다
+  await expect(page.getByRole('button', { name: '폭에 맞추기' })).toHaveAttribute('aria-pressed', 'true')
 
   // 버튼: 돌리면 원위치 버튼이 강조된다
   const reset = page.getByRole('button', { name: '원위치' })
   await expect(reset).toHaveAccessibleDescription('지금 원위치예요')
-  await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).click()
+  await page.getByRole('button', { name: '화면 시계 방향으로 돌리기', exact: true }).click()
   await expect(reset).toHaveAccessibleDescription('보기가 돌아가거나 뒤집혀 있어요')
   await page.getByRole('button', { name: '좌우 뒤집기', exact: true }).click()
   await expect(page.getByRole('button', { name: '좌우 뒤집기', exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -69,7 +69,7 @@ test('#89 R·Shift+R·M·Shift+0 단축키와 버튼, 90도에서 맞춤 배율�
   expect(await matrixOf(page)).toBe('none')
 })
 
-test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 줄로 모이고, 펼친 돌리기 알약은 화면 안에서 겹치지 않으며 Esc로 닫힌다', async ({ page }) => {
+test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 줄로 모이고, 펼친 돌리기 알약은 화면 안에서 겹치지 않으며 Esc로 닫힌다', { tag: '@nightly' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openNote(page)
   await page.keyboard.press('r')
@@ -98,10 +98,10 @@ test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 �
   expect(pill.heights).toEqual([40])
   expect(pill.centers).toHaveLength(1)
 
-  const toggle = page.getByRole('button', { name: '돌리기', exact: true })
+  const toggle = page.getByRole('button', { name: '화면 돌리기', exact: true })
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const group = page.getByRole('group', { name: '돌리기·뒤집기' })
+  const group = page.getByRole('group', { name: '화면 돌리기·뒤집기' })
   await expect(group).toBeVisible()
   const m = await page.evaluate(() => {
     const r = document.querySelector('.rotate-control')!.getBoundingClientRect()
@@ -130,7 +130,7 @@ test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 �
 })
 
 // #275 원위치·맞추기는 스크롤을 종이 맨 위로 되돌린다
-test('#275 돌린 채 아래로 스크롤해도 원위치·화면에 맞추기를 누르면 종이 맨 위가 보인다', async ({ page }) => {
+test('#275 돌린 채 아래로 스크롤해도 원위치·폭에 맞추기를 누르면 종이 맨 위가 보인다', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
   await openNote(page)
   const viewport = page.locator('.page-viewport')
@@ -149,7 +149,7 @@ test('#275 돌린 채 아래로 스크롤해도 원위치·화면에 맞추기�
 
   // 이미 맞춤 상태에서 누르는 맞추기(버튼·0)
   await toBottom()
-  await page.getByRole('button', { name: '화면에 맞추기' }).click()
+  await page.getByRole('button', { name: '폭에 맞추기' }).click()
   await expect.poll(scrollTop).toBe(0)
   await toBottom()
   await page.keyboard.press('0')

@@ -164,6 +164,8 @@ def test_sealing_keeps_visible_photos_and_removes_the_rest(store, monkeypatch, d
     assert set(Photo.objects.values_list("id", flat=True)) == set(ids[:3])
     assert set(store.objects) == {f"notes/{note_id}/{i}" for i in ids[:3]}
     assert (page.is_empty, page.participant_count) == (False, 1)
+    # #434 기록 목록은 장에 남은 사진 장수를 알린다
+    assert [p["photoCount"] for p in owner.get(f"/api/notes/{note_id}/pages").json()] == [3]
 
 
 def test_page_with_only_a_photo_is_not_empty(monkeypatch):

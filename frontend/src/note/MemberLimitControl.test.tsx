@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemberLimitControl, memberLabel } from './MemberLimitControl'
 
@@ -82,4 +82,73 @@ test('참여자에게는 정원이 글자로만 보인다', () => {
   render(<MemberLimitControl memberCount={2} memberLimit={4} editable={false} onChange={vi.fn()} />)
   expect(screen.queryByRole('button')).not.toBeInTheDocument()
   expect(screen.getByText('참여 2 / 4명')).toBeInTheDocument()
+})
+
+test('만든 사람이 아닌 참여자는 참여 수 단추에서 나가기를 부른다. 정원 선택은 없다', async () => {
+  const onLeave = vi.fn()
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onChange={vi.fn()} onLeave={onLeave} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+  expect(onLeave).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '참여 3 / 4명' })).toHaveFocus()
+})
+
+test('만든 사람이 아닌 참여자의 창에는 지금 접속 중인 얼굴이 나가기 위에 보인다(#420-21)', async () => {
+  const people = [
+    { nickname: '졸린 수달', color: '#2a47b0', isMe: true },
+    { nickname: '포근한 수박', color: '#c2410c', isMe: false },
+  ]
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onChange={vi.fn()} onLeave={vi.fn()} people={people} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  const dialog = screen.getByRole('dialog', { name: '참여자' })
+  const names = within(dialog).getAllByRole('listitem').map((li) => li.querySelector('.people-name')?.textContent)
+  expect(names).toEqual(['졸린 수달(나)', '포근한 수박'])
+  expect(within(dialog).getByRole('region', { name: '지금 접속 2명' })).toBeInTheDocument()
+  expect(within(dialog).getByText('파랑')).toBeInTheDocument()
+  // 참여자 목록(만든 사람 몫)은 여전히 없다
+  expect(within(dialog).queryByText(/^참여자 \d+명$/)).not.toBeInTheDocument()
+})
+
+test('나가기를 주지 않으면(주인) 참여 수는 글자일 뿐이다', () => {
+  render(<MemberLimitControl memberCount={1} memberLimit={null} editable={false} onChange={vi.fn()} />)
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+})
+
+test('저장 요청을 기다리는 동안 단추가 「저장 중…」을 보이고, 끝나면 창이 닫힌다', async () => {
+  let done!: () => void
+  const onChange = vi.fn(() => new Promise<void>((resolve) => (done = resolve)))
+  const { select } = await openPicker(onChange)
+  await userEvent.selectOptions(select, '8')
+  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  const busy = screen.getByRole('button', { name: '저장 중…' })
+  expect(busy).toHaveAttribute('aria-disabled', 'true')
+  await userEvent.click(busy)
+  expect(onChange).toHaveBeenCalledOnce()
+  await act(async () => done())
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('참여 창을 열면 초점이 첫 칸으로 간다(주인은 정원 칸, 참여자는 나가기 단추)', async () => {
+  const { unmount } = render(<MemberLimitControl memberCount={3} memberLimit={4} editable onChange={vi.fn(async () => {})} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  expect(screen.getByRole('combobox', { name: /정원/ })).toHaveFocus()
+  unmount()
+  render(<MemberLimitControl memberCount={3} memberLimit={4} editable={false} onLeave={vi.fn()} onChange={vi.fn(async () => {})} />)
+  await userEvent.click(screen.getByRole('button', { name: '참여 3 / 4명' }))
+  expect(screen.getByRole('button', { name: '노트에서 나가기' })).toHaveFocus()
+})
+
+test('참여자 창도 초점이 묶음 밖으로 나가면 닫는다(#443-31)', async () => {
+  render(
+    <>
+      <MemberLimitControl memberCount={2} memberLimit={4} editable onChange={vi.fn()} />
+      <button type="button">뒤 화면</button>
+    </>,
+  )
+  await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  act(() => screen.getByRole('button', { name: '뒤 화면' }).focus())
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

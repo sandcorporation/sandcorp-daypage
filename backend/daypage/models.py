@@ -104,6 +104,8 @@ class Page(models.Model):
     state = models.BinaryField(default=b"")
     sealed_at = models.DateTimeField(null=True, blank=True)
     stroke_count = models.PositiveIntegerField(default=0)
+    # 글 상자 수. 봉인 전, 세기 전에 봉인한 장은 비어 있다(기록 목록은 획 수만 보인다).
+    text_box_count = models.PositiveIntegerField(null=True, blank=True, default=None)
     participant_count = models.PositiveIntegerField(default=0)
     is_empty = models.BooleanField(default=True)
     # 봉인할 때의 노트 종이(지난 기록이 그날 종이로 보이게). 봉인 전·옛 장은 비어 있다.
@@ -176,8 +178,10 @@ class NoteBan(models.Model):
 
     note = models.ForeignKey(Note, on_delete=models.CASCADE, related_name="bans")
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="note_bans")
-    # 내보낼 때의 노트 안 닉네임(다시 허용 목록에 보인다)
+    # 내보낼 때의 노트 안 닉네임(다시 허용 목록에 보이고, 다시 허용하면 이 닉네임·색으로 돌아온다)
     nickname = models.CharField(max_length=40)
+    # 내보낼 때의 색. 이 열을 더하기 전에 내보낸 사람은 없다(null): 다시 허용하면 색을 새로 받는다
+    color = models.CharField(max_length=7, null=True, blank=True, default=None)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

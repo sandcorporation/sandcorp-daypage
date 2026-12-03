@@ -13,14 +13,19 @@ export const server = {
   redisUp: () => act('/redis/up'),
   dbDown: () => act('/db/down'),
   dbUp: () => act('/db/up'),
+  capacityOne: () => act('/capacity/one'),
+  capacityFree: () => act('/capacity/free'),
   backendStop: () => act('/backend/stop'),
   backendStart: () => act('/backend/start'),
 }
 
 /** 시험이 어떻게 끝나든 끊은 길을 다시 잇고 백엔드를 띄워 둔다(다음 칸이 멀쩡한 서버에서 시작한다). */
 export function restoreServerAfterEach() {
-  test.afterEach(async () => {
-    await Promise.all([server.redisUp(), server.dbUp()])
+  const restore = async () => {
+    await Promise.all([server.redisUp(), server.dbUp(), server.capacityFree()])
     await server.backendStart()
-  })
+  }
+  // 시작 때도 같은 일을 한다: 앞서 돈 파일이 어떤 상태로 끝났든(정원 1, 끊긴 길) 이 칸은 멀쩡한 서버에서 시작한다
+  test.beforeEach(restore)
+  test.afterEach(restore)
 }

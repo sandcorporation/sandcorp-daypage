@@ -100,6 +100,11 @@
   margin: 0;
   font-size: 20px;
 }
+.history-period {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
 .history-view-actions {
   display: flex;
   gap: 8px;
@@ -128,6 +133,7 @@
 }
 .history-empty .hand {
   font-size: 34px;
+  font-weight: 400;
   color: var(--accent);
   margin: 0 0 8px;
 }

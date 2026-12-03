@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { type ComponentProps } from 'react'
 import { Toolbar } from './Toolbar'
-import { PHONE_QUERY } from '../components/useIsPhone'
+import { PHONE_QUERY, TOUCH_ONLY_QUERY } from '../components/useIsPhone'
+import { ShapePicker } from './ShapePicker'
 
 type Props = ComponentProps<typeof Toolbar>
 
@@ -156,22 +157,33 @@ describe('잉크(색)', () => {
 
 test('레이어 버튼으로 레이어 패널을 열고 닫는다', async () => {
   setup({ layerPanel: <p>패널 내용</p> })
-  await userEvent.click(screen.getByRole('button', { name: '레이어' }))
+  const button = screen.getByRole('button', { name: '레이어' })
+  // 창을 여닫는 단추지 켜고 끄는 도구가 아니다: 열림은 aria-expanded 로만 말하고 「눌림」을 함께 읽히지 않는다
+  expect(button).not.toHaveAttribute('aria-pressed')
+  expect(button).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(button)
   expect(screen.getByRole('dialog', { name: '레이어' })).toHaveTextContent('패널 내용')
-  await userEvent.click(screen.getByRole('button', { name: '레이어' }))
+  expect(button).toHaveAttribute('aria-expanded', 'true')
+  expect(button).not.toHaveAttribute('aria-pressed')
+  await userEvent.click(button)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
 
 describe('도형', () => {
+  test('도형 단추는 지금 도형을 작은 글로 보이고 이름에 담는다(#443-32)', () => {
+    setup({ shape: 'arrow' })
+    expect(screen.getByRole('button', { name: '도형: 화살표' })).toHaveTextContent(/^화살표$/)
+  })
+
   test('다른 도구일 때 도형을 누르면 도형 도구로 바뀐다', async () => {
     const props = setup({ tool: 'pen' })
-    await userEvent.click(screen.getByRole('button', { name: '도형 (사각형)' }))
+    await userEvent.click(screen.getByRole('button', { name: '도형: 사각형' }))
     expect(props.onTool).toHaveBeenCalledWith('shape')
   })
 
   test('도형 도구일 때 다시 누르면 도형 종류를 고를 수 있다', async () => {
     const props = setup({ tool: 'shape', shape: 'rect' })
-    await userEvent.click(screen.getByRole('button', { name: '도형 (사각형)' }))
+    await userEvent.click(screen.getByRole('button', { name: '도형: 사각형' }))
     const dialog = screen.getByRole('dialog', { name: '도형' })
     expect(dialog).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^곡선:/ }))
@@ -267,13 +279,25 @@ describe('굵기(버튼 하나)', () => {
 })
 
 describe('펜 전용 모드(손가락 설정)', () => {
-  test('펜 창에서 자동·켬·끔을 고르면 알린다', async () => {
+  test('펜 창에서 자동·스크롤만·그리기를 고르면 알린다', async () => {
     const onPenOnly = vi.fn()
     setup({ tool: 'pen', penOnly: 'auto', onPenOnly })
     await userEvent.click(screen.getByRole('button', { name: /^펜/ }))
     expect(screen.getByRole('radio', { name: /^손가락 자동/ })).toBeChecked()
-    await userEvent.click(screen.getByRole('radio', { name: /^손가락 켬/ }))
+    await userEvent.click(screen.getByRole('radio', { name: /^손가락 스크롤만/ }))
     expect(onPenOnly).toHaveBeenCalledWith('on')
+    await userEvent.click(screen.getByRole('radio', { name: /^손가락 그리기/ }))
+    expect(onPenOnly).toHaveBeenCalledWith('off')
+  })
+
+  test('손가락 값의 보이는 글은 자동·스크롤만·그리기이고 켬·끔은 없다', async () => {
+    setup({ tool: 'pen', penOnly: 'auto', onPenOnly: vi.fn() })
+    await userEvent.click(screen.getByRole('button', { name: /^펜/ }))
+    const group = screen.getByRole('radiogroup', { name: '손가락' })
+    expect(within(group).getAllByRole('radio').map((r) => r.textContent)).toEqual(['자동', '스크롤만', '그리기'])
+    expect(group).not.toHaveTextContent(/켬|끔/)
+    expect(group.getAttribute('aria-label')).not.toMatch(/켬|끔/)
+    for (const r of within(group).getAllByRole('radio')) expect(r.getAttribute('aria-label')).not.toMatch(/켬|끔/)
   })
 
   test('설정을 받지 않으면 보이지 않는다', async () => {
@@ -581,4 +605,41 @@ describe('폰 폭의 글꼴 목록(#287)', () => {
     expect(menu).not.toBeInTheDocument()
     expect(button).toHaveFocus()
   })
+})
+
+test('도구 단추는 아이콘 아래 이름을 보이고, 읽는 이름은 그대로다 (#430-9)', () => {
+  setup({ tool: 'select', brush: 'brushpen' })
+  const caption = (name: string) => screen.getByRole('button', { name }).querySelector('.tool-label')
+  expect(caption('펜 (붓펜)')).toHaveTextContent('펜')
+  expect(caption('선택·이동')).toHaveTextContent('선택·이동')
+  expect(caption('되돌리기')).toHaveTextContent('되돌리기')
+  expect(caption('선택·이동')).toHaveAttribute('aria-hidden', 'true')
+})
+
+// 키보드 없는 터치 기기에는 Shift 안내를 보이지 않는다(#443-25)
+test('도구 창은 사용법 문장 없이 값만 보이고, 설명은 툴팁이다(#450)', async () => {
+  setup({ tool: 'select', onSelectMine: vi.fn() })
+  await userEvent.click(screen.getByRole('button', { name: /^선택·이동/ }))
+  expect(screen.getByRole('dialog', { name: '선택·이동' })).toHaveTextContent(/^선택·이동내가 그린 획만 고르기$/)
+})
+
+describe('터치만 있는 기기의 도구 설명(#443-25)', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  test.each([
+    ['터치', true],
+    ['마우스', false],
+  ])('%s: 도형 목록', (_, touch) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: touch && query === TOUCH_ONLY_QUERY }))
+    render(<ShapePicker shape="rect" onShape={() => {}} />)
+    const rect = screen.getByRole('button', { name: /^사각형/ })
+    expect(rect).toHaveAccessibleName(touch ? '사각형' : '사각형: Shift로 정사각형')
+    expect(rect.textContent?.includes('Shift')).toBe(!touch)
+  })
+})
+
+test('「글씨」 도구에서는 글에 아무 일도 하지 않는 굵기 단추를 두지 않는다(#452-22)', () => {
+  setup({ tool: 'text' })
+  expect(screen.queryByRole('button', { name: /^굵기:/ })).toBeNull()
+  expect(screen.getByRole('button', { name: /^잉크:/ })).toBeInTheDocument()
 })

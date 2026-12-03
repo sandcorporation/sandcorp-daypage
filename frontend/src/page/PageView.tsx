@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode } from 'react'
 import { focusSpot } from '../components/focusSpot'
 import { isPressable, ownsSpace } from '../components/pressable'
 import * as Y from 'yjs'
@@ -134,7 +134,7 @@ type Props = {
   editPreview?: EditPreview
   /** 이 탭에서만 쓰는 보기 변환(회전·거울). 장 좌표와 문서는 그대로다. */
   view?: ViewTransform
-  /** 값이 바뀌면(원위치·화면에 맞추기를 누를 때마다) 종이 맨 위·가로 가운데로 스크롤한다. 배율·보기가 같아도 옮긴다. */
+  /** 값이 바뀌면(원위치·폭에 맞추기를 누를 때마다) 종이 맨 위·가로 가운데로 스크롤한다. 배율·보기가 같아도 옮긴다. */
   home?: number
 }
 
@@ -183,6 +183,7 @@ export function PageView({
   view = VIEW_IDENTITY,
   home = 0,
 }: Props) {
+  const drawHintId = useId()
   const viewportRef = useRef<HTMLDivElement>(null)
   const frameRef = useRef<HTMLDivElement>(null)
   const inkCanvasRef = useRef<HTMLCanvasElement>(null)
@@ -691,6 +692,8 @@ export function PageView({
       while (job.tiles.length && performance.now() - start < TILE_BUDGET_MS)
       if (job.tiles.length) schedule()
     }
+    // 다 그린 획 수(시험이 기록의 「획 n개」와 대조한다, #443-7)
+    if (!job.tiles.length) canvas.dataset.strokes = String(scene.current.drawnCount())
     if (job.top) {
       job.top = false
       paintTop()
@@ -1546,8 +1549,14 @@ export function PageView({
       data-focus-fallback=""
       role="region"
       aria-label={viewLocked ? '종이' : '종이 — 화살표로 움직이기'}
+      aria-describedby={readOnly ? undefined : drawHintId}
       style={viewLocked ? { overflow: 'hidden' } : undefined}
     >
+      {!readOnly && (
+        <p id={drawHintId} className="visually-hidden">
+          키보드로는 그리거나 글 상자를 만들 수 없어요
+        </p>
+      )}
       <div
         ref={frameRef}
         className="page-frame"

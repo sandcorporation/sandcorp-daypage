@@ -69,7 +69,8 @@ export const DEFAULT_TOOL_PREFS: ToolPrefs = {
   eraserWidth: null,
   eraserMode: DEFAULT_ERASER_MODE,
   eraseFilter: DEFAULT_ERASE_FILTER,
-  paintLevel: 1,
+  // 가는 칠(24)은 줄 간격(32) 안에 들어 아랫줄 글을 가리지 않는다(#452-23)
+  paintLevel: 0,
   paintWidth: null,
   paintOpacity: DEFAULT_PAINT_OPACITY,
   paintSoft: false,

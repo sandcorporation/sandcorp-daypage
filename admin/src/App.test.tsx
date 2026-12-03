@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { App } from './App'
 
@@ -45,6 +45,24 @@ test('운영자가 아니면 들어갈 수 없다', async () => {
   stubApi({ '/api/me': { authenticated: true, isStaff: false } })
   render(<App />)
   expect(await screen.findByRole('heading', { name: '권한 없음' })).toBeInTheDocument()
+})
+
+test('좁은 화면에서 지금 탭이 막대 밖이면 보이는 곳으로 민다', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/logs': [] })
+  const scroll = vi.fn()
+  Element.prototype.scrollIntoView = scroll
+  window.location.hash = '#logs'
+  render(<App />)
+  await waitFor(() => expect(scroll).toHaveBeenCalled())
+  expect(scroll.mock.contexts[0]).toBe(screen.getByRole('link', { name: '운영 기록' }))
+})
+
+test('운영 기록이 없으면 빈 표 대신 없다고 말한다(#425-10)', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/logs': [] })
+  window.location.hash = '#logs'
+  render(<App />)
+  expect(await screen.findByText('기록이 없어요.')).toBeInTheDocument()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
 test('운영자는 현황을 본다: 숫자와 그래프', async () => {
@@ -101,4 +119,53 @@ test('건의함에서 상태를 바꾸면 저장하고, 거르는 상태에서 �
   const patch = calls.find((c) => c.url === '/api/admin/suggestions/7')!
   expect(patch.init?.method).toBe('PATCH')
   expect(JSON.parse(patch.init?.body as string)).toEqual({ status: 'done' })
+})
+
+test('탭이 막대 밖으로 넘치면 넘친 쪽에 화살표 표시(data-more)가 선다(#420-8)', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/stats': STATS })
+  const widths = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(520)
+  const client = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(360)
+  try {
+    const { container } = render(<App />)
+    const nav = await screen.findByRole('navigation', { name: '운영 메뉴' })
+    const wrap = container.querySelector('.tabs-wrap') as HTMLElement
+    await waitFor(() => expect(wrap.dataset.more).toBe('end'))
+    nav.scrollLeft = 80
+    nav.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(wrap.dataset.more).toBe('start end'))
+    nav.scrollLeft = 160
+    nav.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(wrap.dataset.more).toBe('start'))
+    nav.scrollLeft = 0
+    widths.mockReturnValue(360)
+    nav.dispatchEvent(new Event('scroll'))
+    await waitFor(() => expect(wrap.dataset.more).toBeUndefined())
+  } finally {
+    widths.mockRestore()
+    client.mockRestore()
+  }
+})
+
+// frontend/e2e/admin-fit.spec.ts 는 운영 앱을 띄우지 않고 아래 구조를 손으로 베껴 admin.css 로 잰다. 구조를 바꾸면 그 마크업도 같이 바꾼다.
+test('탭 막대의 구조는 .tabs-wrap > nav.tabs > a.tab 이다(#434-12)', async () => {
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, '/api/admin/stats': STATS })
+  const { container } = render(<App />)
+  const nav = await screen.findByRole('navigation', { name: '운영 메뉴' })
+  expect([...container.querySelectorAll('.tabs-wrap > nav.tabs > a.tab')]).toEqual(within(nav).getAllByRole('link'))
+})
+
+test.each([
+  [
+    '노트',
+    '#notes',
+    '/api/admin/notes',
+    { id: 'n', name: '우리집', ownerId: 3, closed: false, memberCount: 2, memberLimit: 4, pageCount: 3, todayBytes: 0, lastVisitedAt: null, createdAt: '2026-10-19T05:00:00Z' },
+  ],
+  ['운영 기록', '#logs', '/api/admin/logs', { id: 1, at: '2026-10-19T05:00:00Z', staffId: 1, action: 'view', noteId: 'n', noteName: '우리집', detail: '' }],
+])('%s 표의 이름 칸 구조는 .table-wrap > table.table 안의 td.wrap > a.clamp 다(#434-12)', async (_, hash, url, row) => {
+  window.location.hash = hash
+  stubApi({ '/api/me': { authenticated: true, isStaff: true }, [url]: [row] })
+  const { container } = render(<App />)
+  const link = await screen.findByRole('link', { name: '우리집' })
+  expect(container.querySelector('.table-wrap > table.table td.wrap > a.clamp')).toBe(link)
 })

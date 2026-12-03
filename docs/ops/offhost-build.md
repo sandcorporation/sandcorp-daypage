@@ -75,6 +75,7 @@ compose(`docker-compose.yml`·`docker-compose.prod.yml`)·`pr-check.yml` service
 - 빌드는 `FAILURE`, 디스코드에는 「↩️ 자동 롤백」. 롤백도 실패하면 「🚨」. migrate는 되돌리지 않는다(옛 코드가 새 스키마와 호환돼야 한다 — PR의 파괴적 migrate 검사).
 - 운영에서 일부러 깨뜨려 시험하지 않는다. `bash deploy/deploy_test.sh`가 가짜 docker로 이 두 번 부르기를 그대로 흉내 내어 성공·healthy 실패·헬스 실패·migrate 실패를 돌리고, 「backend를 다시 만드는 순간 다른 backend가 healthy가 아니면 실패」(무중단)와 「롤백 때 migrate 없음」을 본다.
 - 같은 sha는 push가 다시 깨워도 배포하지 않는다(깨진 커밋이 브랜치 push마다 배포·롤백을 되풀이하지 않게). 다시 해 보려면 「Build Now」.
+- 봉인한 장의 글 상자 수(migrate 0016)는 배포가 겹친 동안 옛 backend가 봉인·늦은 편집을 처리하면 비거나 뒤처질 수 있다. 그 배포가 끝난 뒤(옛 backend가 모두 내려간 뒤) backend 컨테이너에서 `python manage.py recount_text_boxes`를 한 번 돌린다(장마다 짧게 잠그고, 여러 번 돌려도 같다). 옵션이 없으면 봉인한 장 전부를 푼다. 장이 많으면 `--since`로 배포 시작 시각 앞의 정각부터만 센다(늦은 편집은 봉인 직후에 합쳐지므로 그 정각에 봉인한 장까지 든다). 예: 14:20에 시작한 배포 → `python manage.py recount_text_boxes --since 2026-12-03T14:00+09:00`.
 
 ## 헬스 확인 두 갈래 (#146)
 

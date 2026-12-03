@@ -3,7 +3,7 @@ import datetime as dt
 import pytest
 
 from daypage import clock
-from daypage.models import Note
+from daypage.models import Note, Page
 from tests.helpers import create_note, login_as
 
 pytestmark = pytest.mark.django_db
@@ -66,6 +66,22 @@ def test_page_of_a_note_sealing_at_four_starts_at_four(monkeypatch):
     assert dt.datetime.fromisoformat(body["page"]["openedAt"]) == dt.datetime(2026, 10, 15, 4, tzinfo=clock.KST)
     assert dt.datetime.fromisoformat(body["page"]["dueAt"]) == dt.datetime(2026, 10, 16, 4, tzinfo=clock.KST)
     assert body["sealHour"] == 4
+
+
+def test_page_started_at_is_the_previous_close_after_an_immediate_seal(monkeypatch):
+    """15시에 시각을 바꿔 바로 보관하면 새 장의 openedAt은 지난 경계(0시)지만 실제 시작은 15시다."""
+    patch_kst(monkeypatch, 2026, 10, 15, 9, 0, 0)
+    owner = login_as(1)
+    note_id = create_note(owner)
+    first = owner.get(f"/api/notes/{note_id}").json()["page"]
+    assert first["startedAt"] == first["openedAt"]
+    patch_kst(monkeypatch, 2026, 10, 15, 15, 0, 0)
+    Page.objects.filter(note_id=note_id).update(sealed_at=dt.datetime(2026, 10, 15, 15, tzinfo=clock.KST), due_at=dt.datetime(2026, 10, 15, 10, tzinfo=clock.KST))
+    Note.objects.filter(pk=note_id).update(seal_hour=10)
+    page = owner.get(f"/api/notes/{note_id}").json()["page"]
+    assert page["seq"] == 2
+    assert dt.datetime.fromisoformat(page["openedAt"]) == dt.datetime(2026, 10, 15, 10, tzinfo=clock.KST)
+    assert dt.datetime.fromisoformat(page["startedAt"]) == dt.datetime(2026, 10, 15, 15, tzinfo=clock.KST)
 
 
 def test_owner_can_rename_note():

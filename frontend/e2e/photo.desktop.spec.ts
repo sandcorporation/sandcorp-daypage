@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { openNote } from './helpers'
 
 // #244 사진 붙이기 실패 문구가 원인에 맞고, 원인이 풀리면 다시 붙인다. #248 서버가 이유를 준 실패는 서버 문구 그대로다.
@@ -70,4 +70,71 @@ test('#248 서버가 장의 올리기 횟수를 막으면 서버 문구 그대�
   await pick(page, png())
   await expect(toast(page, '오늘 페이지에는 사진을 더 올릴 수 없어요.')).toBeVisible()
   await expect(photosOnPage(page)).toHaveCount(0)
+})
+
+test('#434-14 작은 사진의 바깥 손잡이는 사진 테두리를 조금도 덮지 않고, 빼면 되돌릴 수 있다', async ({ page }) => {
+  await openNote(page)
+  const small = await page.evaluate(() => {
+    const c = document.createElement('canvas')
+    c.width = 100
+    c.height = 70
+    const g = c.getContext('2d')!
+    g.fillStyle = '#c9d6ea'
+    g.fillRect(0, 0, 100, 70)
+    return c.toDataURL('image/png').split(',')[1]
+  })
+  await pick(page, { name: 's.png', mimeType: 'image/png', buffer: Buffer.from(small, 'base64') })
+  await expect(photosOnPage(page)).toHaveCount(1)
+  const frame = page.locator('.photo-frame')
+  await expect(frame).toBeVisible()
+  const box = (await frame.boundingBox())!
+  for (const name of ['옮기기', '빼기', '크기 조절']) {
+    const spot = (await page.locator('.photo-frame').getByRole('button', { name: `사진 1 ${name}` }).boundingBox())!
+    const x = Math.min(spot.x + spot.width, box.x + box.width) - Math.max(spot.x, box.x)
+    const y = Math.min(spot.y + spot.height, box.y + box.height) - Math.max(spot.y, box.y)
+    expect(Math.max(0, x - 0.5) * Math.max(0, y - 0.5), name).toBe(0)
+  }
+  await page.locator('.photo-frame').getByRole('button', { name: '사진 1 빼기' }).click()
+  await expect(photosOnPage(page)).toHaveCount(0)
+  await toast(page, '사진을 뺐어요').getByRole('button', { name: '되돌리기' }).click()
+  await expect(photosOnPage(page)).toHaveCount(1)
+})
+
+test('#443-12 「사진을 뺐어요 · 되돌리기」는 목록에서 빼도 뜨고, 다음 내 편집 때 거둔다', async ({ page }) => {
+  await openNote(page)
+  await pick(page, png())
+  await expect(photosOnPage(page)).toHaveCount(1)
+  const remove = page.getByRole('button', { name: '사진 1 모두에게서 빼기' })
+  const openPanel = () => page.locator('nav.toolbar').getByRole('button', { name: '사진', exact: true }).click()
+  if (!(await remove.isVisible())) await openPanel()
+  await remove.click()
+  await expect(photosOnPage(page)).toHaveCount(0)
+  await toast(page, '사진을 뺐어요').getByRole('button', { name: '되돌리기' }).click()
+  await expect(photosOnPage(page)).toHaveCount(1)
+
+  if (!(await remove.isVisible())) await openPanel()
+  await remove.click()
+  await expect(toast(page, '사진을 뺐어요')).toBeVisible()
+  // 다음 내 편집(획 하나): 되돌리기 맨 위가 바뀌니 알림을 거둔다
+  await page.locator('nav.toolbar').getByRole('button', { name: /^펜/ }).first().click()
+  const frame = (await page.locator('.page-frame').boundingBox())!
+  await page.mouse.move(frame.x + frame.width / 3, frame.y + frame.height / 4)
+  await page.mouse.down()
+  await page.mouse.move(frame.x + frame.width / 2, frame.y + frame.height / 4, { steps: 4 })
+  await page.mouse.up()
+  await expect(toast(page, '사진을 뺐어요')).toHaveCount(0)
+})
+
+test('#443-13 사진이 있어도 사진 창을 열면 초점은 「+ 사진 붙이기」에 간다', async ({ page }) => {
+  await openNote(page)
+  await pick(page, png())
+  await expect(photosOnPage(page)).toHaveCount(1)
+  const opener = page.locator('nav.toolbar').getByRole('button', { name: '사진', exact: true })
+  const add = page.getByRole('button', { name: '+ 사진 붙이기' })
+  // 붙인 뒤 창이 열려 있으면 닫고 다시 연다
+  if (await add.isVisible()) await page.keyboard.press('Escape')
+  await expect(add).toBeHidden()
+  await opener.press('Enter')
+  await expect(page.getByRole('button', { name: '사진 1 순서 바꾸기' })).toBeVisible()
+  await expect(add).toBeFocused()
 })

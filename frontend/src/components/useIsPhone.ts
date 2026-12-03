@@ -5,6 +5,9 @@ export const PHONE_QUERY = '(max-width: 720px)'
 /** 폰보다 넓지만 낮아서 세로 도구 막대가 막대 안에서 스크롤하는 화면(note.css와 같은 값, #299) */
 export const SHORT_QUERY = '(min-width: 721px) and (max-height: 640px)'
 
+/** 마우스·터치패드가 없는 기기. 키보드 안내(Shift)를 숨긴다(#443-25) */
+export const TOUCH_ONLY_QUERY = '(hover: none) and (pointer: coarse)'
+
 function matches(query: string): boolean {
   try {
     return window.matchMedia?.(query).matches ?? false

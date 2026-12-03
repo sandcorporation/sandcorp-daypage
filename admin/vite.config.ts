@@ -17,6 +17,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // CI 시험 잡은 병렬 일꾼 1(#446). 로컬은 도구 기본값
+    maxWorkers: process.env.CI ? 1 : undefined,
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,

@@ -23,7 +23,7 @@ function renderControl(sealHour = 0, clockOffset = 0) {
 }
 
 const trigger = () => screen.getByRole('button', { name: /^새 페이지 \d/ })
-const select = () => screen.getByRole('combobox', { name: '새 페이지 시각' }) as HTMLSelectElement
+const select = () => screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }) as HTMLSelectElement
 const pick = (hour: number) => fireEvent.change(select(), { target: { value: String(hour) } })
 
 test('봉인 시각 표시 문구', () => {
@@ -41,6 +41,12 @@ test('만든 사람은 새 페이지가 열리는 시각을 0~23시 중에 고�
   expect(values[23]).toBe('23')
 })
 
+test('창을 열면 초점이 시각 선택 칸으로 간다(#433)', async () => {
+  renderControl()
+  await userEvent.click(trigger())
+  expect(select()).toHaveFocus()
+})
+
 test('선택을 옮기는 동안에는 저장하지 않고, 저장을 눌러야 바꾸고 닫으며 초점이 단추로 돌아온다', async () => {
   const onChange = renderControl()
   await userEvent.click(trigger())
@@ -48,7 +54,7 @@ test('선택을 옮기는 동안에는 저장하지 않고, 저장을 눌러야 
   for (const h of [1, 2, 12, 18]) pick(h)
   expect(onChange).not.toHaveBeenCalled()
   expect(select()).toHaveValue('18')
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).toHaveBeenCalledTimes(1)
   expect(onChange).toHaveBeenCalledWith(18)
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -82,7 +88,7 @@ test('Escape는 저장하지 않고 닫으며 초점이 단추로 돌아오고, 
 test('그대로 저장하면 요청 없이 닫는다', async () => {
   const onChange = renderControl()
   await userEvent.click(trigger())
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })
@@ -104,7 +110,9 @@ test('저장하면 지금 장이 바로 보관되는 시각을 고르면 저장 
 test('바로 보관되지 않으면 저장 뒤 언제 보관되는지 보여 준다(#366)', async () => {
   renderControl()
   await userEvent.click(trigger())
-  expect(screen.getByRole('dialog')).toHaveTextContent('지금 페이지는 00:00에 열렸어요')
+  // 바꾸기 전에도 결과(언제 보관되는지)를 먼저 말한다(#410)
+  expect(screen.getByRole('status')).toHaveTextContent('지금 페이지는 내일 00:00에 보관돼요.')
+  expect(screen.getByRole('dialog')).not.toHaveTextContent('열렸어요')
   expect(screen.queryByText(LATER)).not.toBeInTheDocument()
   pick(16)
   expect(screen.getByRole('status')).toHaveTextContent('저장하면 지금 페이지는 오늘 16:00에 보관돼요.')
@@ -149,10 +157,10 @@ test('경고가 뜨기 전에 시각이 지나 버렸으면 첫 저장은 보내
   await userEvent.click(trigger())
   pick(16)
   vi.setSystemTime(new Date('2026-10-15T16:00:00+09:00')) // 다음 틱 전
-  fireEvent.click(screen.getByRole('button', { name: '저장' }))
+  fireEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).not.toHaveBeenCalled()
   expect(screen.getByText(WARNING)).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(onChange).toHaveBeenCalledWith(16)
 })
 
@@ -161,4 +169,24 @@ test('참여자에게는 아무것도 보이지 않는다(카운트다운으로 
     <SealHourControl sealHour={4} openedAt={OPENED_AT} clockOffset={0} editable={false} onChange={vi.fn()} />,
   )
   expect(container).toBeEmptyDOMElement()
+})
+
+test('Tab 으로 창 묶음을 벗어나면 닫고, 안에서 옮기면 열어 둔다(#443-31)', async () => {
+  render(
+    <>
+      <SealHourControl sealHour={0} openedAt={OPENED_AT} clockOffset={0} editable onChange={vi.fn(async () => {})} />
+      <button type="button">뒤 화면</button>
+    </>,
+  )
+  await userEvent.click(trigger())
+  await userEvent.tab()
+  await userEvent.tab({ shift: true })
+  await userEvent.tab({ shift: true })
+  expect(trigger()).toHaveFocus()
+  expect(screen.getByRole('dialog')).toBeInTheDocument()
+  await userEvent.tab()
+  await userEvent.tab()
+  await userEvent.tab()
+  expect(screen.getByRole('button', { name: '뒤 화면' })).toHaveFocus()
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

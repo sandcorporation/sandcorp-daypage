@@ -7,11 +7,12 @@ import type { Point } from './geometry'
  */
 export type ShapeKind = 'rect' | 'ellipse' | 'triangle' | 'arrow' | 'curve'
 
-export const SHAPES: { id: ShapeKind; name: string; desc: string; icon: string }[] = [
-  { id: 'rect', name: '사각형', desc: '끌어서 그려요 · Shift로 정사각형', icon: 'M4 5h14v12H4z' },
-  { id: 'ellipse', name: '원', desc: '끌어서 그려요 · Shift로 정원', icon: 'M11 4.5c4.4 0 7.5 2.9 7.5 6.5s-3.1 6.5-7.5 6.5S3.5 14.6 3.5 11 6.6 4.5 11 4.5z' },
-  { id: 'triangle', name: '삼각형', desc: '끌어서 그려요 · Shift로 정삼각형', icon: 'M11 4l8 14H3z' },
-  { id: 'arrow', name: '화살표', desc: '끌어서 그려요 · Shift로 45도 단위', icon: 'M4 18L18 4M10 4h8v8' },
+/** shift는 키보드가 있는 기기에만 설명 뒤에 붙인다(#443-25) */
+export const SHAPES: { id: ShapeKind; name: string; desc?: string; shift?: string; icon: string }[] = [
+  { id: 'rect', name: '사각형', shift: 'Shift로 정사각형', icon: 'M4 5h14v12H4z' },
+  { id: 'ellipse', name: '원', shift: 'Shift로 정원', icon: 'M11 4.5c4.4 0 7.5 2.9 7.5 6.5s-3.1 6.5-7.5 6.5S3.5 14.6 3.5 11 6.6 4.5 11 4.5z' },
+  { id: 'triangle', name: '삼각형', shift: 'Shift로 정삼각형', icon: 'M11 4l8 14H3z' },
+  { id: 'arrow', name: '화살표', shift: 'Shift로 45도 단위', icon: 'M4 18L18 4M10 4h8v8' },
   { id: 'curve', name: '곡선', desc: '점을 찍어 이어요 · 두 번 눌러 끝, 첫 점을 누르면 닫혀요', icon: 'M3 16c3-10 6-10 8-5s5 5 8-5' },
 ]
 

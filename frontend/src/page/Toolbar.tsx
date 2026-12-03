@@ -172,6 +172,9 @@ const TOOLS: { kind: ToolKind; label: string; icon: string }[] = [
   { kind: 'select', label: '선택·이동', icon: 'M5 4l12 6-5 1.5L10 17z' },
 ]
 
+/** 손가락이 이만큼 움직이면 막대를 미는 것으로 본다. 브라우저가 스크롤을 시작하기(터치 slop) 전에 켜야 스냅이 걸린다 */
+const SWIPE_MIN_PX = 4
+
 /**
  * 막대가 넘쳐 스크롤되면 넘친 쪽을 data-more(start·end, 축은 data-more-axis)로 알린다(#308).
  * CSS가 그쪽 끝을 흐리게 해 단추가 더 있다는 것을 보인다.
@@ -189,6 +192,33 @@ function markOverflow(el: HTMLElement) {
     delete el.dataset.more
     delete el.dataset.moreAxis
   }
+}
+
+/**
+ * 옆으로 스크롤되는 막대는 처음 연 자리(맨 왼쪽)에서 오른쪽 끝 칸이 반쯤 걸쳐 보이지 않게, 남는 폭을 칸 사이 간격에 나눠
+ * 마지막으로 온전히 보이는 칸이 막대 오른쪽 안쪽에 닿게 한다(#420-6). 막대는 화면 폭을 그대로 쓴다. 칸이 모두 들어가면 건드리지 않는다.
+ */
+function fitToColumns(el: HTMLElement) {
+  el.style.columnGap = ''
+  const vertical = el.scrollHeight - el.clientHeight > 1
+  if (vertical || el.scrollWidth - el.clientWidth <= 1) return
+  const cs = getComputedStyle(el)
+  const pad = parseFloat(cs.paddingRight) || 0
+  const gap = parseFloat(cs.columnGap) || 0
+  const avail = el.clientWidth
+  const kids = [...el.children].filter((c): c is HTMLElement => c instanceof HTMLElement)
+  let fit = -1
+  for (let i = 0; i < kids.length; i++) {
+    if (kids[i].offsetLeft + kids[i].offsetWidth + pad <= avail + 0.5) fit = i
+    else break
+  }
+  // 구분선으로 끝나지 않게 한다
+  while (fit > 0 && kids[fit].classList.contains('tool-sep')) fit--
+  if (fit < 1 || fit === kids.length - 1) return
+  const leftover = avail - (kids[fit].offsetLeft + kids[fit].offsetWidth + pad)
+  // 다음 칸은 막대 안쪽 가장자리(avail) 너머에서 시작해야 한 조각도 비치지 않는다: 간격을 padding 만큼은 벌린다
+  const extra = Math.max(leftover / fit, pad - gap)
+  if (extra > 0.25 && extra <= 10 && extra * fit <= leftover + pad) el.style.columnGap = `${gap + extra}px`
 }
 
 /**
@@ -219,7 +249,7 @@ export function Toolbar(props: Props) {
   const onCustomWidth = props.onCustomWidth
   // 채색 붓을 들면 굵기 버튼이 채색 굵기(24·48·96·px≤200)를 보인다
   const paintMode = tool === 'paint' && props.onPaintLevel !== undefined
-  const paintLevel = props.paintLevel ?? 1
+  const paintLevel = props.paintLevel ?? 0
   const paintWidthPx = props.paintWidth ?? null
   const [paintOpen, setPaintOpen] = useState(false)
   const paintRef = useRef<HTMLButtonElement>(null)
@@ -280,18 +310,63 @@ export function Toolbar(props: Props) {
       root.style.setProperty('--note-toolbar-h', `${el.offsetHeight}px`)
       markOverflow(el)
     }
-    update()
+    const fit = () => {
+      fitToColumns(el)
+      update()
+    }
+    fit()
     const observer = new ResizeObserver(update)
     observer.observe(el)
-    const onScroll = () => markOverflow(el)
+    // 막대 너비를 고정해 두므로 바깥 폭이 바뀌는 것(회전·창 크기)은 부모를 보고 다시 맞춘다
+    const parentObserver = el.parentElement ? new ResizeObserver(fit) : null
+    if (el.parentElement) parentObserver?.observe(el.parentElement)
+    // 손가락으로 미는 동안(관성 포함)만 data-swipe를 달아 CSS가 칸 경계에 붙게 한다(#415-13). 키보드·코드가 단추를 보이려고
+    // 옮기는 스크롤에는 스냅을 걸지 않는다: 끝에 맞춘 그 자리를 칸 시작으로 되돌려 단추가 가려진다(#324).
+    let touching = false
+    let start: { x: number; y: number } | null = null
+    let settle: number | undefined
+    const rest = () => {
+      window.clearTimeout(settle)
+      settle = window.setTimeout(() => delete el.dataset.swipe, 200)
+    }
+    // 탭만 할 때는 스냅을 걸지 않는다: 손가락이 정해진 거리 이상 움직였을 때만 켠다(#420-6)
+    const onTouchStart = (e: TouchEvent) => {
+      touching = true
+      start = { x: e.touches[0]?.clientX ?? 0, y: e.touches[0]?.clientY ?? 0 }
+      window.clearTimeout(settle)
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      const t = e.touches[0]
+      if (!start || !t || el.dataset.swipe !== undefined) return
+      if (Math.hypot(t.clientX - start.x, t.clientY - start.y) >= SWIPE_MIN_PX) el.dataset.swipe = ''
+    }
+    const onTouchEnd = () => {
+      touching = false
+      start = null
+      rest()
+    }
+    const onScroll = () => {
+      markOverflow(el)
+      if (!touching && el.dataset.swipe !== undefined) rest()
+    }
     el.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('touchstart', onTouchStart, { passive: true })
+    el.addEventListener('touchmove', onTouchMove, { passive: true })
+    el.addEventListener('touchend', onTouchEnd, { passive: true })
+    el.addEventListener('touchcancel', onTouchEnd, { passive: true })
     // 단추가 늘거나 줄어도(사진 단추 등) 막대 크기는 그대로일 수 있다
-    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(onScroll)
+    const children = typeof MutationObserver === 'undefined' ? null : new MutationObserver(fit)
     children?.observe(el, { childList: true })
     return () => {
       observer.disconnect()
+      parentObserver?.disconnect()
       children?.disconnect()
       el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('touchstart', onTouchStart)
+      el.removeEventListener('touchmove', onTouchMove)
+      el.removeEventListener('touchend', onTouchEnd)
+      el.removeEventListener('touchcancel', onTouchEnd)
+      window.clearTimeout(settle)
       root.style.removeProperty('--note-toolbar-w')
       root.style.removeProperty('--note-toolbar-h')
     }
@@ -323,6 +398,7 @@ export function Toolbar(props: Props) {
                   strokeLinecap="round"
                 />
               </svg>
+              <span className="tool-label" aria-hidden="true">{lastPen === 'highlighter' ? '형광펜' : t.label}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {brushOpen && (
@@ -354,11 +430,10 @@ export function Toolbar(props: Props) {
                       <span className="brush-desc">글씨 위에 반투명하게 칠해요</span>
                     </span>
                   </button>
-                  <label className="pressure-toggle">
+                  <label className="pressure-toggle" title="펜슬·태블릿은 누르는 세기로, 마우스·손가락은 쓰는 속도로 굵기가 바뀌어요">
                     필압 따라 굵기 바꾸기
                     <input type="checkbox" checked={pressure} onChange={(e) => onPressure(e.target.checked)} />
                   </label>
-                  <p className="tool-pop-caption">펜슬·태블릿은 누르는 세기로, 마우스·손가락은 쓰는 속도로 굵기가 바뀌어요.</p>
                   {props.onPenOnly && (
                     <div className="pen-only" role="radiogroup" aria-label="손가락">
                       <p className="tool-pop-caption pen-only-title">손가락</p>
@@ -370,6 +445,7 @@ export function Toolbar(props: Props) {
                             role="radio"
                             aria-checked={(props.penOnly ?? 'auto') === m.id}
                             aria-label={`손가락 ${m.name}: ${m.desc}`}
+                            title={m.desc}
                             className="pen-only-option"
                             onClick={() => props.onPenOnly?.(m.id)}
                           >
@@ -377,10 +453,6 @@ export function Toolbar(props: Props) {
                           </button>
                         ))}
                       </div>
-                      <p className="tool-pop-caption">
-                        {PEN_ONLY_MODES.find((m) => m.id === (props.penOnly ?? 'auto'))?.desc}. 펜을 쥔 손바닥이 닿아도 선이 생기지
-                        않아요.
-                      </p>
                     </div>
                   )}
                 </BrushPicker>
@@ -404,11 +476,11 @@ export function Toolbar(props: Props) {
                 <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                   <path d={t.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
                 </svg>
+                <span className="tool-label" aria-hidden="true">{t.label}</span>
                 <span className="tool-corner" aria-hidden="true" />
               </button>
               {paintOpen && (
                 <ToolPopover title="채색" anchor={paintRef} onClose={() => setPaintOpen(false)}>
-                  <p className="tool-pop-caption">색이 겹치면 물감처럼 섞이고, 선 위에 칠해도 선이 비쳐요.</p>
                   <div className="width-options" role="group" aria-label="불투명도">
                     {PAINT_OPACITY_NAMES.map((name, i) => (
                       <button
@@ -452,8 +524,8 @@ export function Toolbar(props: Props) {
               data-shape-tool
               type="button"
               className="tool-btn"
-              aria-label={`도형 (${shapeInfo.name})`}
-              title={`도형 (${shapeInfo.name})${keyHint(keymap, 'shape')} · 다시 누르면 도형 종류`}
+              aria-label={`도형: ${shapeInfo.name}`}
+              title={`도형: ${shapeInfo.name}${keyHint(keymap, 'shape')} · 다시 누르면 도형 종류`}
               aria-pressed={tool === 'shape'}
               aria-haspopup="dialog"
               aria-expanded={shapeOpen}
@@ -462,6 +534,8 @@ export function Toolbar(props: Props) {
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                 <path d={shapeInfo.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
+              {/* 도형 종류는 다시 눌러야 열리니 지금 도형을 글로 보인다(#443-32) */}
+              <span className="tool-label" aria-hidden="true">{shapeInfo.name}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {shapeOpen && (
@@ -494,15 +568,11 @@ export function Toolbar(props: Props) {
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
                 <path d={t.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
               </svg>
+              <span className="tool-label" aria-hidden="true">{t.label}</span>
               <span className="tool-corner" aria-hidden="true" />
             </button>
             {selectOpen && (
               <ToolPopover title="선택·이동" anchor={selectRef} onClose={() => setSelectOpen(false)}>
-                <p className="tool-pop-caption">
-                  획·글 상자를 누르거나 {props.selectLasso ? '올가미' : '상자'}로 둘러 고른 뒤 끌어서 옮기고, 손잡이로 키우거나 돌려요.
-                  shift+누르기(터치는 오른쪽 아래 ‘더해 고르기’)로 고른 것에 더하거나 빼요.
-                  고른 것은 아래 ‘지우기’ 단추로 지워요.
-                </p>
                 {props.onSelectLasso && (
                   <div className="pen-only" role="radiogroup" aria-label="고르는 모양">
                     <p className="tool-pop-caption pen-only-title">빈 곳에서 끌면</p>
@@ -530,7 +600,6 @@ export function Toolbar(props: Props) {
                   내가 그린 획만 고르기
                   <input type="checkbox" checked={props.selectMine ?? false} onChange={(e) => props.onSelectMine?.(e.target.checked)} />
                 </label>
-                <p className="tool-pop-caption">켜 두면 다른 사람이 그린 획은 눌러도 고르거나 옮기지 않아요. 이 브라우저에만 기억해요.</p>
               </ToolPopover>
             )}
           </div>
@@ -547,6 +616,7 @@ export function Toolbar(props: Props) {
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
             <path d={t.icon} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
           </svg>
+          <span className="tool-label" aria-hidden="true">{t.label}</span>
         </button>
         ),
       )}
@@ -562,6 +632,8 @@ export function Toolbar(props: Props) {
         recentInks={props.recentInks}
         onEyedropper={props.onEyedropper}
       />
+      {/* 「글씨」에서는 굵기가 글에 아무 일도 하지 않아 숨긴다: 글자 크기로 읽혔다(#452-22) */}
+      {tool !== 'text' && (
       <div className="tool-anchor" data-keeps-editing="">
         <button
           ref={widthRef}
@@ -582,7 +654,8 @@ export function Toolbar(props: Props) {
           <span className="tool-corner" aria-hidden="true" />
         </button>
       </div>
-      {widthOpen && (
+      )}
+      {widthOpen && tool !== 'text' && (
         <ToolPopover title={eraserMode ? '지우개' : widthLabel} anchor={widthRef} onClose={() => setWidthOpen(false)} keepsEditing>
           {eraserMode ? (
             <>
@@ -683,12 +756,12 @@ export function Toolbar(props: Props) {
             title="레이어"
             aria-haspopup="dialog"
             aria-expanded={layersOpen}
-            aria-pressed={layersOpen}
             onClick={() => setLayersOpen((v) => !v)}
           >
             <svg width="22" height="22" viewBox="0 0 22 22" fill="none" aria-hidden="true">
               <path d="M11 3l8 4-8 4-8-4zM3 11l8 4 8-4M3 15l8 4 8-4" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
             </svg>
+            <span className="tool-label" aria-hidden="true">레이어</span>
           </button>
           {layersOpen && (
             <ToolPopover title="레이어" anchor={layersRef} align="bottom" onClose={() => setLayersOpen(false)}>
@@ -715,9 +788,10 @@ export function Toolbar(props: Props) {
               <circle cx="8" cy="9" r="1.6" fill="currentColor" />
               <path d="M4 16l4.5-4.5 3 3 2.5-2.5L18 16" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" />
             </svg>
+            <span className="tool-label" aria-hidden="true">사진</span>
           </button>
           {photosOpen && (
-            <ToolPopover title="사진" anchor={photosRef} align="bottom" onClose={() => setPhotosOpen(false)}>
+            <ToolPopover title="사진" anchor={photosRef} align="bottom" focusFirst onClose={() => setPhotosOpen(false)}>
               {props.photoPanel}
             </ToolPopover>
           )}
@@ -731,6 +805,7 @@ export function Toolbar(props: Props) {
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M7 5L3 9l4 4M3 9h9a5 5 0 010 10h-2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
+        <span className="tool-label" aria-hidden="true">되돌리기</span>
       </button>
       <button type="button" className="tool-btn" aria-label="다시하기" title={`다시하기${keyHint(keymap, 'redo')}`} aria-disabled={!canRedo || undefined} onClick={() => {
         if (!canRedo) return
@@ -740,6 +815,7 @@ export function Toolbar(props: Props) {
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
           <path d="M13 5l4 4-4 4M17 9H8a5 5 0 000 10h2" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
+        <span className="tool-label" aria-hidden="true">다시하기</span>
       </button>
       {props.onFocus && (
         <button
@@ -757,8 +833,26 @@ export function Toolbar(props: Props) {
               <path d="M3 8V3h5M17 8V3h-5M3 12v5h5M17 12v5h-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
             )}
           </svg>
+          <span className="tool-label" aria-hidden="true">집중 모드</span>
         </button>
       )}
+      {/* 폰에서 옆으로 넘칠 때만 보이는 「›」(#434, #452-21). 키보드는 초점이 막대를 밀어 주니(revealFocused) Tab 순서에 넣지 않는다.
+          끝까지 밀면 사라져, 초점을 가져가지 않는다 */}
+      <button
+        type="button"
+        className="toolbar-more"
+        aria-label="도구 더 보기"
+        title="도구 더 보기"
+        tabIndex={-1}
+        data-keeps-editing=""
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={(e) => {
+          const bar = e.currentTarget.parentElement!
+          bar.scrollBy({ left: bar.clientWidth * 0.8, behavior: 'smooth' })
+        }}
+      >
+        ›
+      </button>
       {announced}
     </nav>
     </PopoverSideContext.Provider>

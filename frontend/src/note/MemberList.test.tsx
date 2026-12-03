@@ -15,7 +15,7 @@ function mockServer({ others = [] as string[], failKick = false } = {}) {
     member(2, '푸른 고래'),
     ...others.map((name, i) => member(3 + i, name)),
   ]
-  let kicked: { id: number; nickname: string; at: string }[] = []
+  let kicked: { id: number; nickname: string; color: string; at: string }[] = []
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET'
     calls.push({ url, method })
@@ -28,7 +28,7 @@ function mockServer({ others = [] as string[], failKick = false } = {}) {
       const m = members.find((x) => x.id === id)!
       members = members.filter((x) => x.id !== id)
       // 첫 번째로 내보낸 사람의 번호는 9
-      kicked = [...kicked, { id: 9 + kicked.length, nickname: m.nickname, at: '2026-10-20T03:00:00Z' }]
+      kicked = [...kicked, { id: 9 + kicked.length, nickname: m.nickname, color: m.color, at: '2026-10-20T03:00:00Z' }]
       return json({ ok: true })
     }
     kicked = kicked.filter((k) => k.id !== Number(url.split('/').at(-1)))
@@ -108,16 +108,20 @@ test.each(['확인 단추', 'body'])('초점이 %s에 있을 때 Esc는 확인 �
   window.removeEventListener('keydown', onWindowKey)
 })
 
-test('내보낸 뒤 초점은 목록의 다음 사람으로 간다', async () => {
-  mockServer({ others: ['초록 여우'] })
+test('내보낸 뒤 초점은 다음 사람 단추가 아니라 목록 제목이라, Enter를 더 눌러도 아무도 나가지 않는다(#433)', async () => {
+  const calls = mockServer({ others: ['초록 여우'] })
   render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   await press(button('푸른 고래 내보내기 확인'))
   await screen.findByRole('button', { name: '푸른 고래 다시 허용' })
-  await waitFor(() => expect(button('초록 여우 내보내기')).toHaveFocus())
+  await waitFor(() => expect(screen.getByText('참여자 2명')).toHaveFocus())
+
+  await userEvent.keyboard('{Enter}{Enter}')
+  expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1)
+  expect(screen.queryByRole('button', { name: '초록 여우 내보내기 확인' })).not.toBeInTheDocument()
 })
 
-test('다음 사람이 없으면 목록 제목으로, 다시 허용한 뒤에는 「내보낸 사람」 제목으로 간다', async () => {
+test('내보낸 뒤에는 목록 제목으로, 다시 허용한 뒤에는 「내보낸 사람」 제목으로 간다', async () => {
   mockServer()
   render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} />)
   await press(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
@@ -210,4 +214,57 @@ test('확인 단추는 대상을 이름에 담고 설명 문단과 이어진다'
   render(list(2))
   await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
   expect(button('푸른 고래 내보내기 확인')).toHaveAccessibleDescription(/다시 허용할 때까지/)
+})
+
+test('목록의 줄은 색 이름과 접속 중을 낭독기에 읽어 준다(#415-10, #415-11)', async () => {
+  mockServer()
+  render(<MemberList noteId="n1" memberCount={2} onNotice={() => {}} online={['푸른 고래']} />)
+  const whale = (await screen.findByText(/푸른 고래/)).closest('li')!
+  expect(whale).toHaveTextContent('푸른 고래, 파랑, 접속 중')
+  expect(screen.getByText(/노란 감자/).closest('li')).toHaveTextContent('노란 감자만든 사람, 파랑')
+  expect(screen.getByText(/노란 감자/).closest('li')).not.toHaveTextContent('접속 중')
+})
+
+test('확인 단계의 경고는 그 사람 줄에서 확인 단추 바로 밑에 있고, 단추 글이 「내보내기 확인」이다(#443-24)', async () => {
+  mockServer({ others: ['초록 여우'] })
+  render(list(3))
+  await userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
+  const confirm = button('푸른 고래 내보내기 확인')
+  expect(confirm).toHaveTextContent('내보내기 확인')
+  const warning = screen.getByText(/내보내면 바로 나가고/)
+  expect(confirm.closest('li')).toContainElement(warning)
+  expect(confirm.parentElement?.nextElementSibling).toBe(warning)
+})
+
+test('초점이나 누르기가 그 줄 밖으로 가면 확인 상태를 거두고, 줄 안에 있으면 남긴다(#443-24)', async () => {
+  mockServer({ others: ['초록 여우'] })
+  render(list(3))
+  const open = async () => userEvent.click(await screen.findByRole('button', { name: '푸른 고래 내보내기' }))
+  const confirming = () => screen.queryByRole('button', { name: '푸른 고래 내보내기 확인' })
+
+  await open()
+  await userEvent.click(screen.getByText(/내보내면 바로 나가고/))
+  const name = (text: string) => screen.getByText(text, { exact: false, selector: '.member-name' })
+  await userEvent.click(name('푸른 고래'))
+  expect(confirming()).toBeInTheDocument()
+
+  await userEvent.click(name('초록 여우'))
+  expect(confirming()).not.toBeInTheDocument()
+
+  await open()
+  await userEvent.click(screen.getByText('내보낸 사람'))
+  expect(confirming()).not.toBeInTheDocument()
+
+  // 키보드: 취소 다음의 Tab 이 줄 밖에 닿으면 거둔다
+  await open()
+  button('취소').focus()
+  await userEvent.tab()
+  expect(confirming()).not.toBeInTheDocument()
+  expect(button('초록 여우 내보내기')).toHaveFocus()
+
+  // 다른 사람의 「내보내기」는 그 사람의 확인으로 넘어간다
+  await open()
+  await userEvent.click(button('초록 여우 내보내기'))
+  expect(confirming()).not.toBeInTheDocument()
+  expect(button('초록 여우 내보내기 확인')).toHaveFocus()
 })

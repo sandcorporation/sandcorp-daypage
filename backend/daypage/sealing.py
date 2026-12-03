@@ -13,6 +13,9 @@ from .points import pack_points
 
 logger = logging.getLogger(__name__)
 
+# 봉인한 장에서 세어 두는 것(_settle이 채운다)
+COUNT_FIELDS = ("stroke_count", "text_box_count", "participant_count", "is_empty")
+
 
 def seal_page(page_id: int) -> bool:
     """장 하나를 봉인한다. 이미 봉인됐으면 False."""
@@ -26,7 +29,7 @@ def seal_page(page_id: int) -> bool:
         page.sealed_at = clock.now()
         # 그날 쓰던 노트 종이를 남긴다(뒤에 노트 종이를 바꿔도 지난 기록은 그대로 보이게)
         page.paper = Note.objects.filter(pk=page.note_id).values_list("paper", flat=True).first() or {}
-        page.save(update_fields=["state", "stroke_count", "participant_count", "is_empty", "sealed_at", "paper"])
+        page.save(update_fields=["state", *COUNT_FIELDS, "sealed_at", "paper"])
         return True
 
 
@@ -40,7 +43,7 @@ def _settle(page: Page, doc: Doc, changed: bool) -> None:
     settled = photos.settle_sealed_photos(doc, page)
     if changed or dropped or packed or settled:
         page.state = doc.get_update()
-    page.stroke_count, page.participant_count, page.is_empty = doc_stats(doc)
+    page.stroke_count, page.text_box_count, page.participant_count, page.is_empty = doc_stats(doc)
 
 
 def absorb_late(page: Page, update: bytes) -> None:
@@ -53,7 +56,7 @@ def absorb_late(page: Page, update: bytes) -> None:
         doc.apply_update(bytes(page.state))
     doc.apply_update(update)
     _settle(page, doc, changed=True)
-    page.save(update_fields=["state", "stroke_count", "participant_count", "is_empty"])
+    page.save(update_fields=["state", *COUNT_FIELDS])
 
 
 def seal_due_pages(now: dt.datetime | None = None) -> list[Page]:

@@ -21,7 +21,7 @@ export function Notes() {
   return (
     <div className="table-wrap">
       <table className="table">
-        <caption className="muted small">최근에 열린 순 · 최대 300개 · 노트를 열면 참여자·페이지와 읽기 전용 보기가 있어요(열람 기록)</caption>
+        <caption className="muted small">최근에 열린 순 · 최대 300개 · 열면 열람 기록</caption>
         <thead>
           <tr>
             <th scope="col">이름</th>
@@ -35,10 +35,12 @@ export function Notes() {
         <tbody>
           {rows.map((n) => (
             <tr key={n.id}>
-              <td>
-                <a href={`#notes/${n.id}`}>{n.name}</a>
+              <td className="wrap">
+                <a href={`#notes/${n.id}`} className="clamp" title={n.name}>
+                  {n.name}
+                </a>
+                <span className="muted small">만든 사람 #{n.ownerId}</span>
                 {n.closed && <span className="badge danger">닫힘</span>}
-                <span className="muted small"> · 만든 사람 #{n.ownerId}</span>
               </td>
               <td className="num">
                 {n.memberCount}

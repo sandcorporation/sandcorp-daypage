@@ -17,12 +17,15 @@ def kst(*args) -> dt.datetime:
     return dt.datetime(*args, tzinfo=clock.KST)
 
 
-def write(note_id: str, date: dt.date, strokes: dict[str, str]) -> None:
+def write(note_id: str, date: dt.date, strokes: dict[str, str], boxes: int = 0) -> None:
     page = get_or_create_page(Note.objects.get(pk=note_id), date)
     doc = Doc()
     m = doc.get("strokes", type=Map)
     for sid, author in strokes.items():
         m[sid] = Map({"tool": "pen", "author": author})
+    t = doc.get("textboxes", type=Map)
+    for i in range(boxes):
+        t[f"box{i}"] = Map({"author": "졸린 수달"})
     PageUpdate.objects.create(page=page, update=doc.get_update())
 
 
@@ -33,7 +36,7 @@ def history(monkeypatch):
     note_id = create_note(owner)
     write(note_id, dt.date(2026, 10, 13), {"a": "졸린 수달", "b": "푸른 펭귄", "c": "졸린 수달"})
     get_or_create_page(Note.objects.get(pk=note_id), dt.date(2026, 10, 14))
-    write(note_id, dt.date(2026, 10, 15), {"d": "졸린 수달"})
+    write(note_id, dt.date(2026, 10, 15), {"d": "졸린 수달"}, boxes=2)
     monkeypatch.setattr(clock, "now", lambda: kst(2026, 10, 16, 9, 0))
     seal_due_pages()
     write(note_id, dt.date(2026, 10, 16), {"today": "졸린 수달"})
@@ -55,6 +58,8 @@ def test_sealed_pages_newest_first_without_empty_ones(history):
             "closedAt": "2026-10-16T00:00:00+09:00",
             "participantCount": 1,
             "strokeCount": 1,
+            "textBoxCount": 2,
+            "photoCount": 0,
             "paper": DEFAULT_PAPER,
         },
         {
@@ -65,6 +70,8 @@ def test_sealed_pages_newest_first_without_empty_ones(history):
             "closedAt": "2026-10-14T00:00:00+09:00",
             "participantCount": 2,
             "strokeCount": 3,
+            "textBoxCount": 0,
+            "photoCount": 0,
             "paper": DEFAULT_PAPER,
         },
     ]
@@ -166,3 +173,5 @@ def test_page_sealed_right_away_shows_when_it_was_really_open(history, monkeypat
         assert got[1] == ("2026-10-16", "10-16T00:00", "10-16T14:00")
     detail = staff().get(f"/api/admin/notes/{note_id}").json()
     assert [(p["key"], p["openedAt"][5:16], p["closedAt"][5:16]) for p in detail["pages"]] == got
+    # 지금 쓰는 장은 마지막 장이 닫힌 때부터다(운영자 저장 이미지의 기간)
+    assert detail["openPageOpenedAt"][5:16] == "10-17T08:00"

@@ -4,6 +4,7 @@ import * as Y from 'yjs'
 import { useAnnouncer } from '../components/useAnnouncer'
 import { usePhotos } from './PhotoLayer'
 import { deletePhoto, movePhoto, PHOTO_LIMIT, photoNames, photoUrl, type Photo } from './photos'
+import type { UndoStep } from './undo'
 
 const EYE = 'M2 10s3-6 8-6 8 6 8 6-3 6-8 6-8-6-8-6z'
 const EYE_OFF = 'M2 10s3-6 8-6c2 0 3.6.8 4.9 1.8M18 10s-3 6-8 6c-2 0-3.6-.8-4.9-1.8M3 17L17 3'
@@ -34,13 +35,19 @@ type Props = {
   onAdd: () => void
   /** 붙일 수 없을 때의 까닭(한도·올리는 중) */
   addBlocked: string | null
+  /** 목록에서 사진을 뺀 뒤(알림 자리). step: 그 빼기만 담은 되돌리기 단계 */
+  onRemoved: (step: UndoStep, byKey: boolean) => void
+  /** 되돌리기 한 단계로 묶는다(useUndo) */
+  inStep: (prev: UndoStep, change: () => void) => UndoStep
+  /** 줄을 눌러 사진을 골랐다: 바로 옮기고 키울 수 있게 손잡이를 띄울 자리 */
+  onPick?: () => void
 }
 
 /**
  * 사진 패널: 이 페이지에 붙은 사진을 레이어 패널처럼 한눈에 보고 붙이기·빼기·겹치는 순서·숨기기를 한다.
- * 줄을 누르면 그 사진이 있는 자리로 지면을 옮긴다.
+ * 줄을 누르면 그 사진이 있는 자리로 지면을 옮기고 고른다(내 화면에서 숨긴 사진은 빼고).
  */
-export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighlight, onAdd, addBlocked }: Props) {
+export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighlight, onAdd, addBlocked, onRemoved, inStep, onPick }: Props) {
   // 패널이 닫히면 강조를 푼다
   const highlightRef = useRef(onHighlight)
   useEffect(() => {
@@ -70,6 +77,8 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
 
   function reveal(id: string) {
     document.querySelector(`img.photo[data-photo-id="${id}"]`)?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+    // 손잡이는 선택·이동 도구에서 뜬다(#452)
+    if (!hidden.has(id)) onPick?.()
   }
 
   return (
@@ -106,7 +115,7 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                   type="button"
                   className="layer-pick"
                   aria-label={`${name}, 붙인 사람 ${p.author}`}
-                  title="눌러서 사진 자리로 · 손잡이를 끌거나 Alt+↑/↓로 순서 바꾸기"
+                  title="눌러서 사진 고르기 · 손잡이를 끌거나 Alt+↑/↓로 순서 바꾸기"
                   onClick={() => reveal(p.id)}
                   onKeyDown={(e) => onPickKey(e, p)}
                 >
@@ -122,22 +131,22 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
                 <button
                   type="button"
                   className="layer-icon-btn"
-                  aria-label={`${name} 빼기`}
-                  title="사진 빼기(되돌리기로 다시 살아나요)"
-                  onClick={() => {
+                  aria-label={`${name} 모두에게서 빼기`}
+                  title="모두에게서 빼기"
+                  onClick={(e) => {
                     onHighlight?.(null)
-                    deletePhoto(doc, p.id, origin)
-                    announce(`사진을 뺐어요: ${name}`)
+                    // 지면에서 뺄 때와 같은 알림(되돌리기)을 띄운다(#443-12)
+                    onRemoved(inStep(null, () => deletePhoto(doc, p.id, origin)), e.detail === 0)
                   }}
                 >
                   <Icon d={TRASH} />
                 </button>
                 <button
                   type="button"
-                  className="layer-icon-btn"
-                  aria-label={`${name} 보이기`}
-                  title="내 화면에서만 보이기·숨기기"
-                  aria-pressed={!isHidden}
+                  className="layer-icon-btn hide-toggle"
+                  aria-label={`${name} 내 화면에서만 숨기기`}
+                  title="내 화면에서만 숨기기"
+                  aria-pressed={isHidden}
                   onClick={() => onToggleHidden(p.id)}
                 >
                   <Icon d={isHidden ? EYE_OFF : EYE}>
@@ -151,16 +160,12 @@ export function PhotoPanel({ doc, origin, base, hidden, onToggleHidden, onHighli
       )}
       {announced}
       <div className="layer-foot">
-        <button type="button" className="btn" aria-disabled={!!addBlocked || undefined} title={addBlocked ?? undefined} onClick={() => addBlocked || onAdd()}>
+        <button type="button" className="btn" data-autofocus aria-disabled={!!addBlocked || undefined} title={addBlocked ?? '용량을 줄여서 붙여요'} onClick={() => addBlocked || onAdd()}>
           + 사진 붙이기
         </button>
         <p className="tool-pop-caption">
-          {photos.length}/{PHOTO_LIMIT}장 · 서버 비용 때문에 한 페이지에 {PHOTO_LIMIT}장까지, 작게 줄여서 붙여요.
+          {photos.length}/{PHOTO_LIMIT}장
         </p>
-        <p className="tool-pop-caption">
-          위에 있는 사진이 앞에 보여요. 사진은 종이 위, 그림과 글씨 아래에 깔려요. 옮기기·크기 바꾸기는 선택·이동 도구로 해요.
-        </p>
-        <p className="tool-pop-caption">눈은 내 화면에서만 숨기고, 빼기와 순서는 모두에게 적용돼요.</p>
       </div>
     </div>
   )

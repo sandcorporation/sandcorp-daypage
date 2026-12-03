@@ -19,6 +19,9 @@
 body {
   margin: 0;
   background: var(--paper-dark);
+  /* 한글은 낱말 중간에서 줄을 바꾸지 않는다. 띄어쓰기 없는 긴 글만 어디서든 끊는다(#425-8). 선택자마다 다시 달지 않는다 */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .muted {
@@ -106,10 +109,58 @@ body {
 .top > a {
   margin-left: auto;
 }
+.tabs-wrap {
+  --tabs-arrow: 18px;
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+  padding-inline: var(--tabs-arrow);
+}
+/* 넓은 폭은 탭이 넘치지 않아 자리를 비우지 않는다 */
+@media (min-width: 601px) {
+  .tabs-wrap {
+    padding-inline: 0;
+  }
+}
 .tabs {
   display: flex;
   gap: 4px;
   overflow-x: auto;
+}
+/* 탭이 막대 밖으로 넘치면 넘친 쪽 끝에 화살표가 선다(App 의 Tabs 가 data-more 를 단다).
+   화살표 자리는 스크롤 칸 바깥에 늘 비워 둔다: 탭 글자와 겹치지 않고, 화살표가 서고 걷혀도 칸 폭이 같다(#430-7) */
+.tabs-wrap[data-more~='start']::before,
+.tabs-wrap[data-more~='end']::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: var(--tabs-arrow);
+  color: var(--accent);
+  font-size: 20px;
+  font-weight: 800;
+  pointer-events: none;
+}
+.tabs-wrap[data-more~='start']::before {
+  /* 장식 화살표라 낭독기에는 대체 글을 비운다(대체 글 문법을 모르는 브라우저는 앞 줄) */
+  content: '‹';
+  content: '‹' / '';
+  left: 0;
+}
+.tabs-wrap[data-more~='end']::after {
+  content: '›' / '';
+  right: 0;
+}
+/* 칸 끝에서 반쯤 잘린 탭 글자는 흐려지며 사라진다 */
+.tabs-wrap[data-more='start'] .tabs {
+  mask-image: linear-gradient(to right, transparent, #000 16px);
+}
+.tabs-wrap[data-more='end'] .tabs {
+  mask-image: linear-gradient(to left, transparent, #000 16px);
+}
+.tabs-wrap[data-more='start end'] .tabs {
+  mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
 }
 .tab {
   display: inline-flex;
@@ -285,6 +336,7 @@ body {
   gap: 10px;
 }
 .card {
+  min-width: 0;
   background: var(--white);
   border: 1.5px solid var(--line);
   border-radius: 12px;
@@ -293,6 +345,8 @@ body {
 .card-text {
   margin: 0;
   white-space: pre-wrap;
+  /* 띄어쓰기 없는 긴 글도 카드 안에서 줄을 바꾼다 */
+  overflow-wrap: anywhere;
   line-height: 1.6;
 }
 .card-context {
@@ -348,7 +402,12 @@ body {
 /* 표 */
 .table-wrap {
   overflow-x: auto;
-  background: var(--white);
+  background:
+    linear-gradient(to right, var(--white) 30%, transparent) 0 0 / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--white) 30%, transparent) 100% 0 / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / 38%), transparent) 0 0 / 14px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / 38%), transparent) 100% 0 / 14px 100% no-repeat scroll,
+    var(--white);
   border: 1.5px solid var(--line);
   border-radius: 14px;
 }
@@ -360,6 +419,24 @@ body {
 .table caption {
   text-align: left;
   padding: 10px 14px 0;
+  /* 표가 옆으로 길어도 설명은 화면 폭 안에서 줄을 바꾼다 */
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  max-width: calc(100vw - 35px);
+}
+.table td.wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 14em;
+}
+/* 띄어쓰기 없는 긴 이름은 두 줄까지만 보이고 말줄임한다. 전체 이름은 title 과 상세 보기에(#430-6) */
+.table .clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 .table th,
 .table td {

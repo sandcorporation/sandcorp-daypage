@@ -22,6 +22,7 @@ export function Logs() {
   }, [])
   if (error) return <p role="alert">불러오지 못했어요: {error}</p>
   if (!rows) return <p className="muted">불러오는 중…</p>
+  if (rows.length === 0) return <p className="muted">기록이 없어요.</p>
   return (
     <div className="table-wrap">
       <table className="table">
@@ -41,11 +42,15 @@ export function Logs() {
               <td>{shortTime(r.at)}</td>
               <td>{r.staffId === null ? '—' : `#${r.staffId}`}</td>
               <td>{ACTION[r.action] ?? r.action}</td>
-              <td>
-                {r.noteId && <a href={`#notes/${r.noteId}`}>{r.noteName ?? r.noteId}</a>}
+              <td className="wrap">
+                {r.noteId && (
+                  <a href={`#notes/${r.noteId}`} className="clamp" title={r.noteName ?? r.noteId}>
+                    {r.noteName ?? r.noteId}
+                  </a>
+                )}
                 {r.targetUserId !== null && <a href={`#users/${r.targetUserId}`}>사용자 #{r.targetUserId}</a>}
               </td>
-              <td>{r.detail || '—'}</td>
+              <td className="wrap">{r.detail || '—'}</td>
             </tr>
           ))}
         </tbody>

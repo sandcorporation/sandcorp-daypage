@@ -16,3 +16,11 @@ test.each([
   expect(button).toHaveFocus()
   expect(onZoom).not.toHaveBeenCalled()
 })
+
+// #443-20 배율은 화면에만 있고 이름에 없으면 화면 낭독기가 지금 배율을 모른다
+test('가운데 단추의 이름은 지금 배율을 함께 말한다', () => {
+  render(<ZoomControl scale={0.75} zoom={0.75} onZoom={() => {}} />)
+  const fit = screen.getByRole('button', { name: '75% — 폭에 맞추기' })
+  expect(fit).toHaveAttribute('title', '폭에 맞추기')
+  expect(fit).toHaveTextContent('75%')
+})

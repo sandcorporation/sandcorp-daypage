@@ -28,7 +28,7 @@ test('핀치는 두 손가락 거리 비율로 바꾼다', () => {
   expect(pinchZoom(0.5, 0, 50)).toBe(0.5)
 })
 
-test('화면에 맞추기는 폭 기준, 높이를 주면 둘 중 작은 쪽', () => {
+test('폭에 맞추기는 폭 기준, 높이를 주면 둘 중 작은 쪽', () => {
   expect(fitScaleIn(800)).toBe(0.5)
   expect(fitScaleIn(800, 600)).toBe(0.25)
   expect(fitScaleIn(4000, 4000)).toBe(1)

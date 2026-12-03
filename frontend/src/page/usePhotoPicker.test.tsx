@@ -19,11 +19,11 @@ beforeEach(() => {
   vi.mocked(uploadPhoto).mockReset().mockResolvedValue('src-1')
 })
 
-async function pick() {
+async function pick(onPlaced?: () => string | undefined) {
   const doc = new Y.Doc()
   const show = vi.fn()
   function Harness() {
-    return usePhotoPicker({ doc, noteId: 'n1', author: '졸린 수달', origin: null, scale: 1, show }).input
+    return usePhotoPicker({ doc, noteId: 'n1', author: '졸린 수달', origin: null, scale: 1, show, onPlaced }).input
   }
   const { container } = render(<Harness />)
   const input = await waitFor(() => {
@@ -54,4 +54,13 @@ test('서버가 올리기를 거절하면 서버의 말을 그대로 보인다',
   vi.mocked(uploadPhoto).mockRejectedValue(new ApiError(400, 'photo_limit', '사진이 가득 찼어요'))
   const { show } = await pick()
   expect(show).toHaveBeenCalledExactlyOnceWith('사진이 가득 찼어요')
+})
+
+// 붙인 뒤 도구가 저절로 바뀌면 같은 알림에서 말한다(#443-29)
+test.each([
+  [undefined, '사진을 붙였어요'],
+  ['선택·이동 도구로 바꿨어요', '사진을 붙였어요 · 선택·이동 도구로 바꿨어요'],
+])('붙인 뒤의 알림은 부른 쪽이 한 일(%s)을 이어 말한다', async (done, said) => {
+  const { show } = await pick(() => done)
+  expect(show).toHaveBeenCalledExactlyOnceWith(said)
 })

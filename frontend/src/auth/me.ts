@@ -7,6 +7,8 @@ export type MyNote = {
   isOwner: boolean
   memberCount: number
   memberLimit: number | null
+  /** 운영자가 닫은 노트 */
+  closed?: boolean
 }
 
 /** 운영자 정지(until이 null이면 영구) */
@@ -19,7 +21,7 @@ export function useMe() {
   const [error, setError] = useState<unknown>(null)
 
   const reload = useCallback(() => {
-    api<Me>('/api/me')
+    return api<Me>('/api/me')
       .then((m) => {
         setMe(m)
         setError(null)
@@ -27,7 +29,7 @@ export function useMe() {
       .catch(setError)
   }, [])
 
-  useEffect(reload, [reload])
+  useEffect(() => void reload(), [reload])
 
   return { me, error, reload }
 }

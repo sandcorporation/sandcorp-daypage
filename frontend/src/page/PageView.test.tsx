@@ -607,3 +607,17 @@ describe('#269 종이 칸의 접근 이름', () => {
     expect(screen.getByRole('region', { name: '종이' })).toHaveClass('page-viewport')
   })
 })
+
+// 키보드로는 그릴 수 없다(#176): 종이는 이름 있는 영역이고, 그릴 수 있는 종이에만 그 설명이 따른다
+describe('종이의 이름과 설명', () => {
+  test('그릴 수 있는 종이는 「종이」 영역이고 「키보드로는 그리거나 글 상자를 만들 수 없어요」 설명이 붙는다', () => {
+    render(<PageView doc={new Y.Doc()} tool="pen" ink="#000" widthLevel={1} author="나" />)
+    const region = screen.getByRole('region', { name: /^종이/ })
+    expect(region).toHaveAccessibleDescription('키보드로는 그리거나 글 상자를 만들 수 없어요')
+  })
+
+  test('읽기 전용 종이에는 그리기 설명이 없다', () => {
+    render(<PageView doc={new Y.Doc()} tool="pen" ink="#000" widthLevel={1} author="나" readOnly />)
+    expect(screen.getByRole('region', { name: /^종이/ })).not.toHaveAccessibleDescription()
+  })
+})

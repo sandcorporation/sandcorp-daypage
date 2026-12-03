@@ -113,10 +113,14 @@ export function ShortcutsButton({ open, onOpen }: Props) {
         <span className="news-btn-label">단축키</span>
       </button>
       {open && (
-        <ToolPopover title="단축키" anchor={ref} align="bottom" className="keys-pop" onClose={close}>
-          <p className="tool-pop-caption">
-            바꿀 단축키를 누른 뒤 새 키를 누르세요. 바꾼 키는 내 계정에 저장돼 다른 기기에서도 같아요. 글 상자에 쓰는 동안에는 단축키가 쉬어요(되돌리기 {comboLabel('Mod+Z')}·다시하기 {comboLabel('Mod+Y')}는 늘 돼요).
-          </p>
+        <ToolPopover
+          title="단축키"
+          titleHint={`글 상자에 쓰는 동안 쉼(되돌리기 ${comboLabel('Mod+Z')}·다시하기 ${comboLabel('Mod+Y')}는 돼요)`}
+          anchor={ref}
+          align="bottom"
+          className="keys-pop"
+          onClose={close}
+        >
           {announced}
           {saveFailed && (
             <p className="keys-error" role="alert">

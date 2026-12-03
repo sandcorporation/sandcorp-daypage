@@ -4,7 +4,7 @@
 연결(PageConsumer)은 인증·입장 판정과 주고받기만 한다.
 
 닫는 코드
-- 4401: 로그인하지 않았거나 노트 참여자가 아님
+- 4401: 로그인하지 않음(로그인이 있는데 참여자가 아니면 4412·4411 — member_state.connection_code)
 - 4404: 없는 노트이거나 잘못된 날짜
 - 4409: 오늘 장이 아님(지난 장, 자정이 지남, 봉인됨). 클라이언트는 오늘 장으로 다시 접속한다.
 - 4429: 노트의 동시 접속 상한을 넘음
@@ -14,6 +14,7 @@
 - 4403: 운영자가 정지한 사용자(moderation.py). 다시 접속하지 않는다.
 - 4410: 운영자가 닫은 노트. 다시 접속하지 않는다.
 - 4411: 노트를 만든 사람이 내보낸 참여자. 다시 접속하지 않는다.
+- 4412: 참여자가 스스로 노트에서 나갔다(다른 탭의 연결). 다시 접속하지 않는다. 같은 링크로 다시 들어올 수 있다.
 
 수용 인원이 차면 연결을 연 채 대기열에 세운다(admission.py). 대기자는 문서·커서 대신 메시지 101(queued)을
 받다가, 차례가 오면 같은 연결에서 평소 입장(방 참가, sync step1)이 이어진다.
@@ -38,13 +39,13 @@ from pycrdt import (
     write_message,
 )
 
-from . import admission, awareness, boundary, clock, hub, membership, moderation, pages, presence_rules, rooms
+from . import admission, awareness, boundary, clock, hub, member_state, membership, moderation, pages, presence_rules, rooms
 from .hub import EMPTY_UPDATE, db, page_group  # noqa: F401  page_group은 다른 모듈이 여기서 가져간다
 from .models import Note, NoteMember, Page, User
 
 logger = logging.getLogger(__name__)
 
-CLOSE_UNAUTHORIZED = 4401
+CLOSE_UNAUTHORIZED = member_state.CLOSE_UNAUTHORIZED  # 4401
 CLOSE_NOT_FOUND = 4404
 CLOSE_NOT_TODAY = 4409
 CLOSE_CROWDED = 4429
@@ -53,7 +54,8 @@ CLOSE_AWAY = 4408
 CLOSE_TOO_SLOW = 1013
 CLOSE_SUSPENDED = 4403
 CLOSE_CLOSED = 4410
-CLOSE_KICKED = 4411
+CLOSE_KICKED = member_state.CLOSE_KICKED  # 4411
+CLOSE_LEFT = member_state.CLOSE_LEFT  # 4412
 
 # y-websocket 메시지 종류 0(sync)·1(awareness) 외의 Daypage 전용 메시지.
 # 텍스트 프레임은 y-websocket 클라이언트가 바이너리로 읽다 깨지므로 바이너리로 보낸다.
@@ -122,32 +124,48 @@ def _block_code(note: Note, user) -> int | None:
     return None
 
 
-_blocked_code = database_sync_to_async(_block_code)
-
-
 @database_sync_to_async
-def _lookup(note_id: str, user) -> tuple[Note | None, NoteMember | None]:
+def _lookup(note_id: str, user) -> tuple[Note | None, int | None, NoteMember | None]:
+    """새 연결의 첫 판정: (노트, 닫는 코드, 멤버십). 노트가 없으면 노트가 None."""
     note = Note.objects.filter(pk=note_id).first()
     if not note:
-        return None, None
-    member = NoteMember.objects.filter(note=note, user=user).first() if user.is_authenticated else None
-    return note, member
+        return None, None, None
+    code, member = _gate_sync(note, user)
+    return note, code, member
 
 
-@database_sync_to_async
-def _recheck(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]:
+def _gate_sync(note: Note, user) -> tuple[int | None, NoteMember | None]:
+    """연결이 들어가도 되는지: 새 연결·줄 대기 뒤·열린 연결 재확인이 모두 지나는 한 판정. (닫는 코드, 지금 멤버십).
+    운영 조치(닫힘·정지·내보냄)가 먼저고, 그다음 행·차단 기록으로 member_state 가 코드를 정한다(#412)."""
+    if (code := _block_code(note, user)) is not None:
+        return code, None
+    member = NoteMember.objects.filter(note=note, user=user).first()
+    code = member_state.connection_code(authenticated=True, is_member=member is not None, is_banned=False)
+    return (code, None) if code is not None else (None, member)
+
+
+def _recheck_sync(note_id: str, user_id: int) -> tuple[int | None, NoteMember | None]:
     """들어가기 직전에 다시 본다: 들어갈 수 없으면 (닫는 코드, None), 들어가도 되면 (None, 지금 멤버십).
     사용자도 DB에서 새로 읽는다(연결의 사용자 객체는 접속할 때의 정지 상태를 들고 있다)."""
     note = Note.objects.filter(pk=note_id).first()
     user = User.objects.filter(pk=user_id).first()
     if note is None or user is None:
         return CLOSE_NOT_FOUND, None
-    if (code := _block_code(note, user)) is not None:
-        return code, None
-    member = NoteMember.objects.filter(note=note, user=user).first()
-    if member is None:
-        return CLOSE_UNAUTHORIZED, None
-    return None, member
+    return _gate_sync(note, user)
+
+
+_recheck = database_sync_to_async(_recheck_sync)
+
+
+def _page_info_sync(page_id) -> dict:
+    """지금 장의 봉인 예정 시각 알림(note_page)과 같은 모양. 끊긴 사이 주인이 바꾼 시각을 연결 때 따라잡는다(#464)."""
+    page = Page.objects.select_related("note").get(pk=page_id)
+    return {
+        "type": "note_page",
+        "key": pages.page_key(page.date, page.seq),
+        "dueAt": page.due_at.astimezone(clock.KST).isoformat(),
+        "sealHour": page.note.seal_hour,
+    }
 
 
 class PageConsumer(AsyncWebsocketConsumer):
@@ -173,6 +191,8 @@ class PageConsumer(AsyncWebsocketConsumer):
         self.waiter: admission.Waiter | None = None
         self.waiting: asyncio.Task | None = None
         self.entering = False
+        # 지난 장 키로 다시 붙은 연결(#462): 그 장(봉인됐거나 봉인 예정이 지났다). 받는 편집은 모두 boundary 행선을 지난다.
+        self.past_page: Page | None = None
         self.held: list[bytes] = []
         self.online = False
         # 자리 비움: 마지막 입력(편집·커서 변경) 시각과 저장소에 마지막으로 올린 시각
@@ -195,24 +215,26 @@ class PageConsumer(AsyncWebsocketConsumer):
         self.note_id = kwargs["note_id"]
         user = self.scope.get("user")
         if user is None or not user.is_authenticated:
-            return await self.close(code=CLOSE_UNAUTHORIZED)
+            # 거절 판정은 member_state.connection_code 한 곳을 지난다(로그인이 없으면 4401)
+            return await self.close(code=member_state.connection_code(authenticated=False, is_member=False, is_banned=False))
         key = kwargs["key"]
         try:
             pages.parse_key(key)
         except ValueError:
             return await self.close(code=CLOSE_NOT_FOUND)
 
-        note, member = await _lookup(self.note_id, user)
+        note, blocked, member = await _lookup(self.note_id, user)
         if note is None:
             return await self.close(code=CLOSE_NOT_FOUND)
-        blocked = await _blocked_code(note, user)
         if blocked is not None:
             return await self.close(code=blocked)
-        if member is None:
-            return await self.close(code=CLOSE_UNAUTHORIZED)
-        # 지금 쓰는 장만 받는다(지난 장·아직 안 열린 장은 거절)
+        # 지금 쓰는 장을 받는다. 끊긴 사이 넘어간 지난 장 키로 다시 붙은 연결도 맞추기 전에 거절하지 않는다: 끊긴 동안의
+        # 편집을 받아 boundary가 정한 행선(새 항목은 지금 장 같은 자리, 옛 항목 고침은 106 셈)으로 보내야 한다(#462).
+        # 없는 장·아직 안 열린 장은 거절한다.
         if key != await db(pages.current_key)(note):
-            return await self.close(code=CLOSE_NOT_TODAY)
+            self.past_page = await db(pages.past_page)(note, key)
+            if self.past_page is None:
+                return await self.close(code=CLOSE_NOT_TODAY)
 
         # 상한은 사람 수로 센다. 먼저 등록한 뒤 입장 순서로 판정해야 동시에 와도 상한을 넘지 않는다.
         # 이미 들어와 있는 사람의 새 탭·재연결은 그 사람의 첫 입장 순서를 따른다.
@@ -283,8 +305,8 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 그룹에 든 뒤 다시 읽어야 그 사이 조치가 이 재검사나 알림 둘 중 하나로 반드시 잡힌다(#224).
         code, member = await _recheck(self.note_id, self.member.user_id)
         if code is None:
-            page = await db(pages.open_page)(self.note)
-            if pages.page_key(page.date, page.seq) != self.key:  # 기다리는 사이 장이 바뀌었다
+            page = self.past_page or await db(pages.open_page)(self.note)
+            if self.past_page is None and pages.page_key(page.date, page.seq) != self.key:  # 기다리는 사이 장이 바뀌었다
                 code = CLOSE_NOT_TODAY
         if code is not None:
             await self.channel_layer.group_discard(note_group(self.note_id), self.channel_name)
@@ -298,6 +320,9 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 그룹에 든 뒤 지금 머리말을 보낸다. 그룹에 들기 전에 바뀐 것도 여기서 따라잡는다.
         if (info := await database_sync_to_async(membership.current_info)(self.note_id)) is not None:
             await self.send(bytes_data=note_info_message(info))
+        # 장의 봉인 예정 시각도 같은 바뀜 방송(note_page)이라 함께 따라잡는다(#464). 지난 장에는 지금 시각이 아니다.
+        if self.past_page is None:
+            await self.send(bytes_data=daypage_message(MESSAGE_NOTE_PAGE, await database_sync_to_async(_page_info_sync)(page.id)))
         self.sender = asyncio.create_task(self._send_loop())
         self.room = await hub.hub().join(page.id, self, lambda: db(pages.load_updates)(page.id))
         # 들어오는 사이 클라이언트가 떠났어도 send는 조용히 끝난다. 방에서 나가는 건 disconnect가 한다.
@@ -569,11 +594,17 @@ class PageConsumer(AsyncWebsocketConsumer):
             self.answering = asyncio.create_task(self._answer(self.answering, self.room, self.room.received, data))
             return
         update = read_message(data[2:])
+        # 지난 장에 다시 붙은 연결은 서버 step1에 답한 step2(끊긴 동안의 편집, 없으면 빈 갱신)를 받은 뒤 지금 장으로 보낸다(#462)
+        settled = self.past_page is not None and sync_type == YSyncMessageType.SYNC_STEP2
         if not update or update == EMPTY_UPDATE:
+            if settled:
+                await self._tell_current_page()
             return
         # 봉인 경계는 받은 시각(프레임이 올라온 때)으로 바로 판정한다(DB를 기다리지 않는다).
-        if self.room.sealed or boundary.past_due(received_at, self.due_at):
+        if self.past_page is not None or self.room.sealed or boundary.past_due(received_at, self.due_at):
             await self._carry_late(update, received_at)
+            if settled:
+                await self._tell_current_page()
             return
         await self.room.local_update(self, update, received_at)
         await self._note_input()
@@ -593,6 +624,14 @@ class PageConsumer(AsyncWebsocketConsumer):
             return
         await self._tell_lost(carried.lost)
         await self._tell_rolled(pages.page_key(carried.page.date, carried.page.seq))
+
+    async def _tell_current_page(self) -> None:
+        """지난 장에 다시 붙은 연결(#462): 끊긴 동안의 편집을 건넨 뒤 지금 장을 알려 화면을 옮긴다(이미 알렸으면 그대로)."""
+        if self.rolled:
+            return
+        page = await db(pages.open_page)(self.note)
+        if page.id != self.page_id:
+            await self._tell_rolled(pages.page_key(page.date, page.seq))
 
     async def _tell_lost(self, count: int) -> None:
         if count > 0:
@@ -715,6 +754,11 @@ class PageConsumer(AsyncWebsocketConsumer):
     async def user_suspended(self, event) -> None:
         """운영자가 이 사용자를 정지했다."""
         await self.close(code=CLOSE_SUSPENDED)
+
+    async def member_left(self, event) -> None:
+        """이 사용자가 스스로 노트에서 나갔다(같은 사람의 다른 탭 연결도 닫는다, 다른 노트 연결은 그대로)."""
+        if event.get("note") == self.note_id:
+            await self.close(code=CLOSE_LEFT)
 
     async def member_kicked(self, event) -> None:
         """노트를 만든 사람이 이 사용자를 내보냈다(다른 노트 연결은 그대로)."""

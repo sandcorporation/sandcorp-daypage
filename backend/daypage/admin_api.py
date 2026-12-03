@@ -247,6 +247,7 @@ def note_detail(request, note_id: str):
         "closed": moderation.closed(note),
         # 지금 쓰는 장의 키(장을 만들지는 않는다)
         "openPage": pages.current_key(note),
+        "openPageOpenedAt": pages.current_opened_at(note).astimezone(clock.KST).isoformat(),
         "sealHour": note.seal_hour,
         "members": [
             {
@@ -268,6 +269,8 @@ def note_detail(request, note_id: str):
                 "closedAt": closed.astimezone(clock.KST).isoformat(),
                 "participantCount": p.participant_count,
                 "strokeCount": p.stroke_count,
+                "textBoxCount": p.text_box_count,
+                "photoCount": p.photo_count,
                 "paper": p.paper,
             }
             for p, opened, closed in pages.recorded_pages(note)

@@ -27,7 +27,7 @@ def test_new_note_has_default_name_and_creator_is_owner_member():
     note_id = create_note(client)
     notes = client.get("/api/me").json()["notes"]
     assert notes == [
-        {"id": note_id, "name": "이름 없는 노트", "isOwner": True, "memberCount": 1, "memberLimit": None}
+        {"id": note_id, "name": "이름 없는 노트", "isOwner": True, "memberCount": 1, "memberLimit": None, "closed": False}
     ]
 
 

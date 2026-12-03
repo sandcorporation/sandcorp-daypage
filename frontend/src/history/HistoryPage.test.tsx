@@ -105,6 +105,30 @@ test('장 목록은 그 장에 쓴 사람 수를 「쓴 사람」으로 적어, 
   expect(screen.queryByText(/참여 \d+명/)).toBeNull()
 })
 
+test('기록의 개수는 있는 것만 적고, 세기 전에 보관한 장은 글 상자를 빼며, 다 0이면 쓴 사람만 보인다(#425-17, #443-26)', async () => {
+  const pass = vi.mocked(fetch).getMockImplementation()!
+  vi.mocked(fetch).mockImplementation(async (url) =>
+    String(url) === '/api/notes/n1/pages'
+      ? json([{ ...sealed[0], strokeCount: 0, textBoxCount: 2, photoCount: 0 }, { ...sealed[1], strokeCount: 7, textBoxCount: null, photoCount: 3 }, { ...sealed[1], key: 'empty', date: '2026-10-01', strokeCount: 0, textBoxCount: 0, photoCount: 0 }])
+      : pass(url),
+  )
+  open()
+  expect(await screen.findByText(/^쓴 사람 \d+명 · 글 상자 2개$/)).toBeInTheDocument()
+  expect(screen.getByText(/^쓴 사람 \d+명$/)).toBeInTheDocument()
+  expect(screen.queryByText(/ 0개/)).toBeNull()
+  // #434 사진은 있을 때만 장수를 붙인다
+  expect(screen.getByText(/획 7개 · 사진 3장$/)).toBeInTheDocument()
+})
+
+test('하루를 다 채우지 않은 장은 큰 제목 밑에 기간을, 정시가 아닌 때 보관된 장은 까닭까지 보인다(#415-4)', async () => {
+  const pass = vi.mocked(fetch).getMockImplementation()!
+  const partial = { ...sealed[0], openedAt: '2026-10-22T00:00:00+09:00', closedAt: '2026-10-22T14:07:30+09:00' }
+  vi.mocked(fetch).mockImplementation(async (url) => (String(url) === '/api/notes/n1/pages' ? json([partial, sealed[1]]) : pass(url)))
+  open()
+  expect(await screen.findByText('00:00–14:07')).toBeInTheDocument()
+  expect(screen.getByText(/새 페이지 시각을 바꾸는 순간 보관됐어요/)).toBeInTheDocument()
+})
+
 test('‘이미지로 저장’ 뒤에도 초점이 그 단추에 남는다', async () => {
   open()
   const button = await screen.findByRole('button', { name: '이미지로 저장' })
@@ -254,4 +278,51 @@ test('정원이 찬 노트에 참여하지 않은 사람에게는 노트 화면�
   expect(await screen.findByRole('status')).toHaveTextContent('정원이 찼어요')
   expect(screen.getByRole('heading')).toHaveTextContent('우리집')
   expect(screen.queryByText('노트를 찾을 수 없어요')).not.toBeInTheDocument()
+})
+
+test('기록 화면이 열리는 사이 노트가 닫히면 빈 화면이 아니라 닫힌 노트 화면을 보인다(#406)', async () => {
+  const refuse = (code: string, status = 403) =>
+    new Response(JSON.stringify({ code, message: '운영자가 닫은 노트예요' }), { status, headers: { 'Content-Type': 'application/json' } })
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => {
+      if (url === '/api/notes/n1') return refuse('note_full')
+      if (url === '/api/notes/n1/preview') return refuse('note_closed')
+      return refuse('not_member')
+    }),
+  )
+  open()
+  expect(await screen.findByText('운영자가 닫은 노트예요')).toBeInTheDocument()
+})
+
+test('들어오면 「지난 페이지」 제목에 초점이 오고, 장을 고를 때는 옮기지 않는다(#443-34)', async () => {
+  open()
+  const title = await screen.findByRole('heading', { level: 1, name: '지난 페이지' })
+  await waitFor(() => expect(title).toHaveFocus())
+  const item = document.querySelector<HTMLButtonElement>('.history-item')!
+  await userEvent.click(item)
+  expect(item).toHaveFocus()
+})
+
+test('첫 불러오기 실패는 제목만 보이고, 「다시 시도」가 또 실패하면 그때 아직 연결되지 않았다고 알린다(#449)', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new TypeError('Failed to fetch'))))
+  open()
+  const button = await screen.findByRole('button', { name: '다시 시도' })
+  expect(screen.getByRole('status')).toHaveTextContent('')
+  expect(screen.queryByText('아직 연결되지 않았어요')).not.toBeInTheDocument()
+  await userEvent.click(button)
+  expect(await screen.findByText('아직 연결되지 않았어요')).toHaveAttribute('role', 'status')
+})
+
+test.each([
+  [0, '기본 밤 12시'],
+  [23, '23:00'],
+  [7, '07:00'],
+])('빈 기록 안내는 노트의 새 페이지 시각(%i시)을 말한다(#452-18)', async (sealHour, said) => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) => (url === '/api/notes/n1' ? json({ ...note, sealHour }) : url === '/api/notes/n1/pages' ? json([]) : new Response('{}', { status: 404 }))),
+  )
+  open()
+  expect(await screen.findByText(`새 페이지가 열리는 시각(${said})이 지나면 쓰던 페이지가 이곳에 보관돼요.`)).toBeInTheDocument()
 })

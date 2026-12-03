@@ -15,7 +15,7 @@ export function AppRoutes() {
       {/* 운영자 보기(읽기 전용). 운영자가 아니면 노트를 찾을 수 없다고 보인다 */}
       <Route path="/staff/notes/:noteId" element={<StaffNotePage />} />
       <Route path="/staff/notes/:noteId/:pageKey" element={<StaffNotePage />} />
-      <Route path="*" element={<ErrorScreen kind="missing" />} />
+      <Route path="*" element={<ErrorScreen kind="nopage" />} />
     </Routes>
   )
 }

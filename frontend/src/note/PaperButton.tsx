@@ -47,9 +47,12 @@ export function PaperButton({ paper, onChange }: Props) {
           <path d="M7 7h6M7 10h6M7 13h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
         <span className="btn-label">종이</span>
+        <span className="btn-caption" aria-hidden="true">
+          종이
+        </span>
       </button>
       {open && (
-        <ToolPopover title={creating ? '종이 색 만들기' : '종이'} anchor={ref} className="paper-pop" onClose={close}>
+        <ToolPopover title={creating ? '종이 색 만들기' : '종이'} tag="모두에게 적용" anchor={ref} className="paper-pop" onClose={close}>
           {creating ? (
             <PaperColorMaker
               initial={custom ?? RECOMMENDED_PAPER_COLORS[0]}
@@ -114,7 +117,6 @@ export function PaperButton({ paper, onChange }: Props) {
                   </svg>
                 </button>
               </div>
-              <p className="tool-pop-caption paper-note">참여한 모든 사람의 화면이 같이 바뀌어요. 지난 기록은 그날의 종이 그대로 남아요.</p>
             </>
           )}
         </ToolPopover>
@@ -154,7 +156,6 @@ function PaperColorMaker({ initial, onPick, onCancel }: { initial: string; onPic
           />
         ))}
       </div>
-      <p className="tool-pop-caption">줄과 여백 선 색은 고른 색에 맞춰 정해져요. 글씨가 잘 보이게 옅은 색을 권해요.</p>
       <div className="paper-maker-actions">
         <button type="button" className="btn" onClick={onCancel}>
           취소

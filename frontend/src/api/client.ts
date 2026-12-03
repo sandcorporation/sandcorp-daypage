@@ -19,6 +19,9 @@ function csrfToken(): string {
   return match ? decodeURIComponent(match[1]) : ''
 }
 
+/** 못 불러온 까닭: fetch 가 TypeError 로 끝나면 망 실패(offline), 서버가 답한 실패면 server(#443-14) */
+export const failureKind = (e: unknown): 'offline' | 'server' => (e instanceof TypeError ? 'offline' : 'server')
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers)
   if (init.body && !headers.has('Content-Type')) headers.set('Content-Type', 'application/json')

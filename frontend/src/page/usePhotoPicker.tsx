@@ -28,8 +28,8 @@ type Options = {
   scale: number
   /** 이 탭의 보기 변환(화면 가운데를 장 좌표로 바꿀 때) */
   view?: ViewTransform
-  /** 붙인 뒤(선택·이동 도구로 바꿔 바로 옮길 수 있게) */
-  onPlaced?: () => void
+  /** 붙인 뒤(선택·이동 도구로 바꿔 바로 옮길 수 있게). 돌려준 글은 알림에 이어 말한다 */
+  onPlaced?: () => string | undefined
   show: (message: string) => void
 }
 
@@ -89,8 +89,8 @@ export function usePhotoPicker({ doc, noteId, author, origin, scale, view = VIEW
         { id: newId(), src, author, createdAt: Date.now(), order: nextPhotoOrder(doc), ...placePhoto(shrunk.width, shrunk.height, c.x, c.y) },
         origin,
       )
-      onPlaced?.()
-      show('사진을 붙였어요')
+      const done = onPlaced?.()
+      show(done ? `사진을 붙였어요 · ${done}` : '사진을 붙였어요')
     } catch (e) {
       if (e instanceof PhotoTooBig) show('사진을 충분히 줄이지 못했어요. 다른 사진으로 해 주세요.')
       else if (e instanceof ApiError) show(e.message)

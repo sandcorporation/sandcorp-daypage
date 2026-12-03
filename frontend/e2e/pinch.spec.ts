@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, nextFrames, openNote, scrollTopOf, serverDoc, zoomIn, zoomPercent } from './helpers'
 
 // #34 핀치 확대·두 손가락 스크롤
@@ -14,7 +14,7 @@ test('#34 두 손가락 벌리기로 배율이 커지고 손을 떼면 그 값�
   const after = await zoomPercent(page)
   await nextFrames(page)
   expect(await zoomPercent(page)).toBe(after)
-  await expect(page.getByRole('button', { name: '화면에 맞추기' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByRole('button', { name: '폭에 맞추기' })).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('#34 두 손가락 나란히 끌기는 확대 없이 종이를 스크롤한다', async ({ page }) => {

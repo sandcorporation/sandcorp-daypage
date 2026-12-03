@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { WebsocketProvider } from 'y-websocket'
 import * as Y from 'yjs'
 import { takePendingEdits } from '../page/pendingEdits'
-import { CARRY_START, carryAfter, editGroups, type Carry, type CarryEvent } from './carry'
+import { CARRY_START, carryAfter, editCount, type Carry, type CarryEvent } from './carry'
 import { DRAIN_MAX_MS, RETIRE_MAX_MS, rollAfter, type RollEvent, type RollPhase } from './rollover'
 
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline'
@@ -24,6 +24,7 @@ export const CLOSE = {
   closed: 4410,
   /** 노트를 만든 사람이 내보낸 참여자 */
   kicked: 4411,
+  left: 4412,
 } as const
 
 /** 서버 전용 메시지 종류(consumers.py의 MESSAGE_PAGE_ROLLED) */
@@ -59,7 +60,7 @@ export type NoteInfo = { name: string; memberCount: number; memberLimit: number 
 export type NotePageChange = { key: string; dueAt: string; sealHour: number }
 
 /** 다시 연결해도 소용없는 이유. full·away는 사람이 다시 시도할 때까지 접속하지 않는다. */
-export type FatalReason = 'unauthorized' | 'notFound' | 'crowded' | 'full' | 'away' | 'closed' | 'suspended' | 'kicked'
+export type FatalReason = 'unauthorized' | 'notFound' | 'crowded' | 'full' | 'away' | 'closed' | 'suspended' | 'kicked' | 'left'
 
 const FATAL_CODES: Record<number, FatalReason> = {
   [CLOSE.unauthorized]: 'unauthorized',
@@ -70,6 +71,7 @@ const FATAL_CODES: Record<number, FatalReason> = {
   [CLOSE.suspended]: 'suspended',
   [CLOSE.closed]: 'closed',
   [CLOSE.kicked]: 'kicked',
+  [CLOSE.left]: 'left',
 }
 
 type Options = {
@@ -107,7 +109,10 @@ export const SILENT_AFTER_MS = 15_000
 type Ledger = {
   doc: Y.Doc
   state: Carry
-  /** 지금 provider가 서버와 맞춰져 있고 브라우저가 온라인이다(이때 한 편집은 그 연결이 바로 보낸다) */
+  /**
+   * 지금 provider가 서버와 맞춰졌고 그 뒤 offline 사건이 없었다(이때 한 편집은 그 연결이 바로 보낸다).
+   * 거짓인 동안 센 편집도 서버가 받았다고 답하면 거둔다(`confirmedAll`, #443-5).
+   */
   live: boolean
   /** 물러나는 옛 연결을 놓는 함수들. 새 연결이 맞춰지면 모두 부른다. */
   retirees: Set<() => void>
@@ -144,6 +149,8 @@ export function useRealtime({
   /** 맞춰진 연결이 있었고 그 뒤로 진짜 끊김이 없었다. 이럴 때만 교체를 조용히 넘긴다. */
   const healthy = useRef(false)
   const connectedKey = useRef(pageKey)
+  /** 한 번 연결됐던 장. 같은 장에 새로 붙는 연결(provider)이 「처음 연결 중」으로 돌아가지 않게 한다(#443) */
+  const connectedPage = useRef<string | null>(null)
   // 장이 바뀌는 render에서 놓지 않은 끌기를 걷는다: effect 때는 앞 장의 손잡이가 이미 사라진 뒤다(#280)
   const shownKey = useRef(pageKey)
   const dropped = useRef(0)
@@ -185,14 +192,13 @@ export function useRealtime({
   }, [loseConnection])
   useEffect(() => () => window.clearTimeout(switchTimer.current), [])
 
-  // 맞춰진 연결 없이 한 내 편집을 묶음으로 적는다(carry.ts). 남이 보낸 것(provider가 적용)은 local이 아니다.
+  // 맞춰진 연결 없이 한 내 편집을 동작 하나씩 적는다(carry.ts). 남이 보낸 것(provider가 적용)은 local이 아니다.
   useEffect(() => {
     const book = ledger.current
     const onTransaction = (tr: Y.Transaction) => {
       if (!tr.local) return
-      const groups = editGroups(tr)
-      if (groups.length === 0) return
-      const next = carryAfter(book.state, { type: 'edit', groups, live: book.live && navigator.onLine })
+      if (editCount(tr) === 0) return
+      const next = carryAfter(book.state, { type: 'edit', live: book.live })
       book.state = next.state
       if (next.lost > 0) onEditsLostRef.current?.(next.lost)
     }
@@ -203,7 +209,8 @@ export function useRealtime({
   useEffect(() => {
     // 같은 브라우저의 다른 탭과 직접 주고받지 않고 항상 서버를 거친다(서버가 봉인·권한을 판단).
     const p = new WebsocketProvider(wsBaseUrl(noteId), pageKey, doc, { disableBc: true, maxBackoffTime: 5000 })
-    let everConnected = false
+    const here = `${noteId}/${pageKey}`
+    const again = () => connectedPage.current === here
     const book = ledger.current
     book.live = false
     const tell = (event: CarryEvent) => {
@@ -295,16 +302,16 @@ export function useRealtime({
     setProvider(p)
     setSynced(false)
     setQueuePosition(null)
-    setStatus(generation > 0 ? 'reconnecting' : 'connecting')
+    setStatus(generation > 0 || again() ? 'reconnecting' : 'connecting')
 
     const onStatus = ({ status: s }: { status: 'connected' | 'disconnected' | 'connecting' }) => {
       if (s === 'connected') {
-        everConnected = true
+        connectedPage.current = here
         setStatus('connected')
       } else if (s === 'connecting') {
         syncedHere = false
         book.live = false
-        setStatus(everConnected ? 'reconnecting' : 'connecting')
+        setStatus(again() ? 'reconnecting' : 'connecting')
       } else {
         syncedHere = false
         book.live = false
@@ -315,7 +322,7 @@ export function useRealtime({
     const onSync = (isSynced: boolean) => {
       setSynced(isSynced)
       syncedHere = isSynced
-      book.live = isSynced && navigator.onLine
+      book.live = isSynced
       if (!isSynced) return
       healthy.current = true
       endSwitch()
@@ -393,8 +400,12 @@ export function useRealtime({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId, pageKey, doc, generation])
 
+  /** 서버가 이 장의 내 편집을 모두 받았다고 답했다(unsent.ts): 맞춰진 연결 없이 했다고 센 것도 서버에 있다 */
+  const confirmedAll = useCallback(() => {
+    ledger.current.state = carryAfter(ledger.current.state, { type: 'synced' }).state
+  }, [])
   /** 지금 provider를 버리고 새로 붙는다 */
   const reconnect = useCallback(() => setGeneration((g) => g + 1), [])
 
-  return { provider, status, synced, queuePosition, reconnect, switching, abandonSwitch }
+  return { provider, status, synced, queuePosition, reconnect, switching, abandonSwitch, confirmedAll }
 }

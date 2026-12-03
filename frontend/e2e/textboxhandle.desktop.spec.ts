@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { newBoxFocused, openNote, zoomPercent } from './helpers'
 
 // #383 마우스 1280·100%: 폭 손잡이의 넓힌 누르는 영역(손가락용, #337)은 마우스 누름을 가져가지 않는다.
@@ -81,4 +81,46 @@ test('#383 1280 마우스 100%: 쓰지 않는 상자의 오른쪽 테두리 -1·
   }
   await expect(page.locator('.format-bar')).toHaveCount(0)
   expect(saved.boxes()).toHaveLength(1)
+})
+
+test('#383 1280 마우스 100%: 쓰지 않는 상자의 위 테두리 가운데를 누르고 친 글은 가장 가까운 글자 자리(글 끝)에 들어간다', async ({ page }) => {
+  const saved = await at100(page)
+  const vp = page.viewportSize()!
+  await page.mouse.click(vp.width * 0.3, vp.height * 0.4)
+  await newBoxFocused(page)
+  await page.keyboard.insertText('base')
+  await expect.poll(() => saved.boxes().length).toBe(1)
+  // 커서를 글 맨 앞에 두고 편집을 마친다: 누른 뒤 커서가 글 끝이면 누름이 옮긴 것이다
+  await page.keyboard.press('Home')
+  const box = page.locator('.textbox', { hasText: 'base' })
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await expect(textOf(box)).not.toBeFocused()
+  // 글 줄(P)의 맞는 영역이 편집기 위로 넘친다. 넘치는 높이는 글꼴·기계마다 달라(리뷰 기계에서는 몇 px) 같은 모양을 여기서 만든다
+  await page.addStyleTag({ content: '.textbox-editor p { position: relative } .textbox-editor p::before { content: ""; position: absolute; left: 0; right: 0; top: -4px; height: 4px }' })
+  // 상자 위 테두리 가운데(상자 위 +0.8px)가 편집기 밖인데 맞는 요소가 P인 때를 기다린다. 상자가 몇 px 옮겨 앉을 수 있어(머리말·보기 맞춤)
+  // 자리와 맞는 요소를 한 번에 잰다
+  const probe = () =>
+    page.evaluate(() => {
+      const frame = document.querySelector('.textbox')!.getBoundingClientRect()
+      const editorTop = document.querySelector('.textbox .textbox-editor')!.getBoundingClientRect().top
+      const x = frame.left + frame.width / 2
+      const y = frame.top + 0.8
+      return { x, y, outside: y < editorTop, tag: document.elementFromPoint(x, y)?.tagName }
+    })
+  // 두 프레임 사이에 자리가 그대로이고 편집기 밖이며 P가 맞는 때
+  const nextFrame = () => page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  await expect
+    .poll(async () => {
+      const a = await probe()
+      await nextFrame()
+      const b = await probe()
+      if (a.x !== b.x || a.y !== b.y) return '움직이는 중'
+      return b.outside ? b.tag : '편집기 안'
+    }, { intervals: [20, 50, 100] })
+    .toBe('P')
+  const press = await probe()
+  await page.mouse.click(press.x, press.y)
+  await expect(textOf(box)).toBeFocused()
+  await page.keyboard.insertText('1')
+  await expect(textOf(box)).toHaveText('base1')
 })

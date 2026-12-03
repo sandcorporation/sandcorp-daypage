@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { FakeProvider } from '../test/fakeProvider'
-import { CHECK_AFTER_MS } from './unsent'
+import { CHECK_AFTER_MS, forgetPendingGuardDrop } from './unsent'
 import { SILENT_AFTER_MS } from './useRealtime'
 import { ARRIVE_AT_TITLE, type ArrivalState } from '../components/useFocusOnArrival'
 import { NotePage } from './NotePage'
@@ -12,6 +12,9 @@ import { addStroke, addTextBox, readTextBoxes, updateTextBox } from '../page/doc
 import type { NoteDetail } from './types'
 import { addPhoto } from '../page/photos'
 import { DEFAULT_KEYMAP, resetKeymapStore, setKeymap } from '../page/shortcuts'
+
+/** 장 교체 뒤 다시 읽기(참여하지 않는 조회, ?join=false)와 처음 읽기 모두 */
+const isNoteRead = (url: string) => url.split('?')[0] === '/api/notes/n1'
 
 vi.mock('y-websocket', async () => ({ WebsocketProvider: (await import('../test/fakeProvider')).FakeProvider }))
 
@@ -49,6 +52,9 @@ function Where() {
 
 beforeEach(() => {
   FakeProvider.instances = []
+  // 앞 시험이 남긴 가드 항목·끝나지 않은 가드 걷기가 이 시험의 history 를 건드리지 않게 한다
+  forgetPendingGuardDrop()
+  window.history.replaceState(null, '', '/')
   // jsdom에는 ResizeObserver가 없다(지면이 크기를 잴 때 쓴다).
   vi.stubGlobal(
     'ResizeObserver',
@@ -192,6 +198,33 @@ test('내보내지거나 정지되면 다시 붙지 않고 그 안내를 보인�
   expect(screen.getByRole('heading', { name: '이 노트에 들어갈 수 없어요' })).toBeInTheDocument()
 })
 
+test('다른 탭에서 로그아웃한 뒤 실시간이 4401로 닫히면 로그인으로 안내한다', () => {
+  renderNote()
+  const first = latest()
+  act(() => first.emit('connection-close', [{ code: 4401 }]))
+  expect(first.shouldConnect).toBe(false)
+  expect(screen.getByRole('heading', { name: '로그인이 풀렸어요' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '카카오 로그인' })).toHaveAttribute('href', '/auth/kakao/login?next=%2Fnote%2Fn1')
+})
+
+test('장 교체 재조회가 401이면 몇 초마다 되풀이하지 않고 로그인으로 안내한다', async () => {
+  const request = vi.fn(async () => new Response('{}', { status: 401 }))
+  vi.stubGlobal('fetch', request)
+  renderNote()
+  act(() => latest().emit('connection-close', [{ code: 4409 }]))
+  expect(await screen.findByRole('heading', { name: '로그인이 풀렸어요' })).toBeInTheDocument()
+  expect(request).toHaveBeenCalledTimes(1)
+})
+
+test('같은 사람이 다른 탭에서 노트를 나가면 다시 붙지 않고 나갔다고 알린다', () => {
+  renderNote()
+  const first = latest()
+  act(() => first.emit('connection-close', [{ code: 4412 }]))
+  expect(first.shouldConnect).toBe(false)
+  expect(screen.getByRole('heading', { name: '노트에서 나갔어요' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '첫 화면으로' })).toBeInTheDocument()
+})
+
 test('끊긴 까닭을 물었는데 이유 없는 403이면 화면의 설명을 그대로 둔다', async () => {
   const request = vi.fn(async () => new Response('<h1>Forbidden</h1>', { status: 403 }))
   vi.stubGlobal('fetch', request)
@@ -213,6 +246,25 @@ test('집중 모드를 켜면 머리글·아래 칩이 숨고 전체 화면을 �
   expect(screen.queryByRole('button', { name: '링크 공유' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '새 소식' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '확대' })).toBeInTheDocument()
+  // #442 연결돼 있으면 알약도 숨고, 끊기면 알약만 돌아온다
+  const pill = () => document.querySelector('.connection-pill')
+  act(() => {
+    latest().emit('status', [{ status: 'connected' }])
+    latest().emit('sync', [true])
+  })
+  expect(pill()).not.toBeInTheDocument()
+  act(() => {
+    latest().emit('sync', [false])
+    latest().emit('status', [{ status: 'disconnected' }])
+  })
+  expect(pill()).toHaveAccessibleName('연결이 끊겼어요 · 다시 연결하는 중…')
+  expect(screen.queryByRole('button', { name: '새 소식' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '건의하기' })).not.toBeInTheDocument()
+  act(() => {
+    latest().emit('status', [{ status: 'connected' }])
+    latest().emit('sync', [true])
+  })
+  expect(pill()).not.toBeInTheDocument()
   await userEvent.keyboard('{Escape}')
   expect(screen.getByRole('button', { name: '링크 공유' })).toBeInTheDocument()
 })
@@ -241,12 +293,25 @@ describe('작은 화면 아래 알약(#395)', () => {
     expect(order.filter((n) => n !== '단축키').map((n) => n?.replace(/ \(.*\)$/, ''))).toEqual([
       '연결하는 중…',
       '새 소식',
-      '기능 건의',
+      '건의',
       '손가락으로 화면 옮기기',
       '화면 고정',
-      '돌리기',
+      '화면 돌리기',
     ])
     expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
+  })
+
+  test('화면 고정 중에는 핀치가 막히므로 「돌리기·배율」이 배율까지 펼치고, 풀면 숨긴다(#425·#428)', async () => {
+    renderNote()
+    const area = document.querySelector<HTMLElement>('.bottom-area')!
+    const lock = within(area).getByRole('button', { name: /^화면 고정/ })
+    await userEvent.click(lock)
+    expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
+    await userEvent.click(within(area).getByRole('button', { name: /^화면 돌리기·배율/ }))
+    expect(within(area).getByRole('group', { name: '확대·축소' })).toBeInTheDocument()
+    await userEvent.click(lock)
+    expect(screen.queryByRole('group', { name: '확대·축소' })).not.toBeInTheDocument()
+    expect(within(area).getByRole('button', { name: '화면 돌리기' })).toBeInTheDocument()
   })
 
   test('연결 점을 누르면 상태 문구를 알림으로 보이고, 바뀐 상태는 읽어 준다', async () => {
@@ -474,7 +539,7 @@ test('건의를 보내면 지금 도구·펜 전용 모드 같은 화면 상태�
   act(() => latest().emit('sync', [true]))
   await userEvent.click(screen.getByRole('button', { name: '글씨' }))
   await userEvent.click(screen.getByRole('button', { name: '손가락으로 화면 옮기기' }))
-  await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+  await userEvent.click(screen.getByRole('button', { name: '건의' }))
   await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), '입력창이 안 떠요')
   await userEvent.click(screen.getByRole('button', { name: '보내기' }))
   await waitFor(() => expect(screen.getByText(/고마워요/)).toBeInTheDocument())
@@ -492,9 +557,9 @@ test('만든 사람에게만 새 페이지 시각 버튼이 보이고, 봉인 �
   act(() => latest().emit('sync', [true]))
   expect(screen.getByRole('button', { name: '새 페이지 00:00' })).toBeInTheDocument()
   // 서버 시각 15:00, 봉인 예정 다음 날 00:00 → 약 9시간
-  expect(screen.getByText(/새 페이지까지 0[89]:/)).toBeInTheDocument()
+  expect(document.querySelector('.countdown')).toHaveTextContent(/새 페이지까지 0[89]:/)
   act(() => latest().receive(104, { type: 'note_page', key: '2026-10-15', dueAt: '2026-10-15T18:00:00+09:00', sealHour: 18 }))
-  expect(screen.getByText(/새 페이지까지 0[23]:/)).toBeInTheDocument()
+  expect(document.querySelector('.countdown')).toHaveTextContent(/새 페이지까지 0[23]:/)
   expect(screen.getByRole('button', { name: '새 페이지 18:00' })).toBeInTheDocument()
 })
 
@@ -504,10 +569,10 @@ const stroke = (doc: Y.Doc) =>
 const blankBox = (doc: Y.Doc) => addTextBox(doc, { id: 't1', x: 0, y: 0, width: 200, color: '#000000', fontSize: 20, author: '말랑한 고양이' })
 
 test.each([
-  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지를 기록으로 옮겼어요' },
-  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요' },
-  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요' },
-])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message }) => {
+  { name: '그린 장 보관', moved: true, draw: stroke, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00으로 바꿨어요', history: true },
+  { name: '빈 장 보관', moved: true, draw: blankBox, message: '새 페이지가 열렸어요. 새 페이지 시각을 12:00으로 바꿨어요. 빈 페이지라 기록에는 남지 않아요', history: false },
+  { name: '보관 없음', moved: false, draw: stroke, message: '새 페이지가 열리는 시각을 12:00으로 바꿨어요. 지금 페이지는 내일 12:00에 보관돼요', history: false },
+])('새 페이지 시각을 저장한 알림은 지금 장의 보관 결과를 함께 말한다: $name', async ({ moved, draw, message, history }) => {
   const page = moved ? { ...NOTE.page, key: '2026-10-15-2', seq: 2 } : { ...NOTE.page, dueAt: '2026-10-16T12:00:00+09:00' }
   const patch = vi.fn()
   vi.stubGlobal(
@@ -526,10 +591,12 @@ test.each([
   act(() => latest().emit('sync', [true]))
   act(() => draw(latest().awareness.doc))
   await userEvent.click(screen.getByRole('button', { name: '새 페이지 00:00' }))
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각' }), '12')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }), '12')
   expect(patch).not.toHaveBeenCalled()
-  await userEvent.click(screen.getByRole('button', { name: '저장' }))
+  await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
   expect(await screen.findByText(message)).toHaveAttribute('role', 'status')
+  // 기록에 남은 장을 바로 보관했을 때만 주인에게도 그 장으로 가는 단추가 있다(#425)
+  expect(screen.queryAllByRole('button', { name: '지난 페이지 보기' })).toHaveLength(history ? 1 : 0)
   // 낭독기가 두 번 읽지 않게, 이 저장을 말하는 live 영역은 하나다
   expect(screen.getAllByRole('status').filter((el) => el.textContent?.includes('바꿨어요'))).toHaveLength(1)
   expect(screen.getByRole('button', { name: '새 페이지 12:00' })).toHaveFocus()
@@ -575,7 +642,7 @@ describe('단축키', () => {
     await userEvent.keyboard('p')
     expect(screen.getByRole('button', { name: /^펜/ })).toHaveAttribute('aria-pressed', 'true')
 
-    await userEvent.click(screen.getByRole('button', { name: '기능 건의' }))
+    await userEvent.click(screen.getByRole('button', { name: '건의' }))
     await userEvent.type(screen.getByRole('textbox', { name: '건의 내용' }), 'e')
     expect(screen.getByRole('button', { name: /^펜/ })).toHaveAttribute('aria-pressed', 'true')
   })
@@ -662,8 +729,84 @@ describe('성공한 쓰기 알림', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
     await userEvent.click(screen.getByRole('button', { name: '이 노트 삭제' }))
+    expect(screen.getByRole('alertdialog', { name: '노트 지우기 — ‘우리 노트’' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: '삭제' }))
     expect(await screen.findByText('‘우리 노트’ 노트를 지웠어요')).toBeInTheDocument()
+  })
+
+  test('참여자가 노트에서 나가면 확인 뒤 홈으로 가고 나간 노트 이름을 넘긴다', async () => {
+    const calls: string[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') {
+        calls.push(`${init.method} ${url}`)
+        return new Response(null, { status: 204 })
+      }
+      return respond({})
+    })
+    function Home() {
+      return <p>{(useLocation().state as ArrivalState)?.notice}</p>
+    }
+    render(
+      <MemoryRouter initialEntries={['/note/n1']}>
+        <Routes>
+          <Route path="/note/n1" element={<NotePage initial={NOTE} />} />
+          <Route path="/" element={<Home />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.queryByRole('button', { name: '이 노트 삭제' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+    // 확인 창: 처음 초점은 「취소」, 아직 보내지 않았다
+    expect(screen.getByRole('button', { name: '취소' })).toHaveFocus()
+    expect(calls).toEqual([])
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('‘우리 노트’ 노트에서 나갔어요')).toBeInTheDocument()
+    expect(calls).toEqual(['POST /api/notes/n1/leave'])
+  })
+
+  test('나가기가 거절되면 노트에 남아 까닭을 알린다', async () => {
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) =>
+      init.method === 'POST' ? respond({ code: 'owner_cannot_leave', detail: '노트를 만든 사람은 나갈 수 없어요.' }, 400) : respond({}),
+    )
+    render(
+      <MemoryRouter>
+        <NotePage initial={NOTE} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('노트를 만든 사람은 나갈 수 없어요.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '나가기' })).not.toBeInTheDocument()
+  })
+
+  test('연결이 끊겨 나가기 요청이 닿지 못하면 다시 연결되면 누르라고 알린다(#415-9)', async () => {
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') throw new TypeError('Failed to fetch')
+      return respond({})
+    })
+    render(
+      <MemoryRouter>
+        <NotePage initial={NOTE} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(await screen.findByText('연결이 끊겨 나가지 못했어요. 다시 연결되면 눌러 주세요')).toBeInTheDocument()
+  })
+
+  test('주인에게는 나가기가 없고 삭제만 있다', async () => {
+    vi.stubGlobal('fetch', async () => respond({ members: [], kicked: [] }))
+    render(
+      <MemoryRouter>
+        <NotePage initial={{ ...NOTE, isOwner: true }} />
+      </MemoryRouter>,
+    )
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    expect(screen.queryByRole('button', { name: '노트에서 나가기' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '이 노트 삭제' })).toBeInTheDocument()
   })
 
   test.each([
@@ -689,7 +832,7 @@ describe('성공한 쓰기 알림', () => {
 // 새 장으로 바뀌면 빈 종이만 남지 않게 알린다(#208)
 describe('새 페이지 알림', () => {
   const NOTICE = '새 페이지가 열렸어요'
-  const SAVED = '새 페이지가 열리는 시각을 02:00로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
+  const SAVED = '새 페이지가 열렸어요. 새 페이지 시각을 02:00으로 바꿨어요. 빈 페이지라 기록에는 남지 않아요'
   const NEXT: NoteDetail = {
     ...NOTE,
     page: { key: '2026-10-15-2', date: '2026-10-15', seq: 2, openedAt: '2026-10-15T15:00:00+09:00', dueAt: '2026-10-16T02:00:00+09:00' },
@@ -717,8 +860,21 @@ describe('새 페이지 알림', () => {
       p.emit('status', [{ status: 'disconnected' }])
     })
 
+  // #443-16 한 번 연결됐던 뒤에는 새로 붙는 연결도 「연결 중」(3초 점)으로 돌아가지 않는다
+  test('새 연결을 만들어 다시 붙는 동안에도 「다시 연결하는 중」이 그대로다', async () => {
+    renderNote()
+    connect()
+    const before = latest()
+    drop(1006)
+    await act(async () => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(latest()).not.toBe(before))
+    expect(pill()).toBe(DOWN)
+    act(() => latest().emit('status', [{ status: 'connecting' }]))
+    expect(pill()).toBe(DOWN)
+  })
+
   test('page_rolled로 장이 바뀌면 live 영역에는 새 페이지 알림 하나만 나간다(#212)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? { ...NEXT, sealHour: 2 } : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? { ...NEXT, sealHour: 2 } : {}))
     renderNote()
     connect()
     const said: string[] = []
@@ -752,9 +908,9 @@ describe('새 페이지 알림', () => {
 
   test.each([
     ['새 장에 붙다가 끊김', () => drop(1006), DOWN],
-    ['네트워크 끊김', () => act(() => void window.dispatchEvent(new Event('offline'))), '오프라인 · 이 탭에서 다시 연결되면 맞춰져요'],
+    ['네트워크 끊김', () => act(() => void window.dispatchEvent(new Event('offline'))), '오프라인 · 탭을 닫지 마세요. 다시 연결되면 맞춰져요'],
   ])('교체 중의 진짜 실패는 숨기지 않는다: %s', async (_, fail, text) => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -770,15 +926,31 @@ describe('새 페이지 알림', () => {
     ['서버의 장이 그대로', async () => json(NOTE)],
     ['새 장을 읽지 못함', async () => Promise.reject(new TypeError('offline'))],
   ])('닫힌 뒤 새 장을 얻지 못하면 끊김을 보인다: %s', async (_, read) => {
-    vi.stubGlobal('fetch', (url: string) => (url === '/api/notes/n1' ? read() : Promise.resolve(json({}))))
+    vi.stubGlobal('fetch', (url: string) => (isNoteRead(url) ? read() : Promise.resolve(json({}))))
     renderNote()
     connect()
     drop(4409)
     await waitFor(() => expect(pill()).toBe(DOWN))
   })
 
+  test('장 교체 뒤 다시 읽기는 참여하지 않는 조회이고, 그 사이 나갔으면 나감 화면을 보인다(#404)', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      return isNoteRead(url)
+        ? new Response(JSON.stringify({ code: 'not_member', message: '이 노트에서 나갔어요.' }), { status: 403, headers: { 'Content-Type': 'application/json' } })
+        : json({})
+    })
+    renderNote()
+    connect()
+    drop(4409)
+    expect(await screen.findByText('노트에서 나갔어요')).toBeTruthy()
+    expect(urls).toContain('/api/notes/n1?join=false')
+    expect(urls).not.toContain('/api/notes/n1')
+  })
+
   test('장이 바뀌는 순간 서버가 버린 편집이 있으면 새 페이지 알림에 함께 말한다(#268)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -793,7 +965,7 @@ describe('새 페이지 알림', () => {
 
   /** 옛 장에 무언가 쓴 뒤 장을 넘긴다 */
   async function rollWritten() {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -826,6 +998,66 @@ describe('새 페이지 알림', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(`/note/n1/history/${NOTE.page.key}`)
   })
 
+  // #460 알림 단추도 링크처럼 떠나기 가드를 거친다
+  describe('「지난 페이지 보기」와 떠나기 가드(#460)', () => {
+    const HISTORY = `/note/n1/history/${NOTE.page.key}`
+    const rolledThenWrite = async (unsent: boolean) => {
+      const before = await rollWritten()
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      const button = await screen.findByRole('button', { name: '지난 페이지 보기' })
+      connect()
+      if (unsent) {
+        act(() => void window.dispatchEvent(new Event('offline')))
+        act(() => void stroke(latest().doc))
+      }
+      return button
+    }
+    const asking = () => screen.queryByRole('alertdialog', { name: '저장을 확인하지 못한 변경이 있어요' })
+
+    test('보내지 못한 변경이 있으면 떠나기 창이 뜨고, 머무르기는 주소를 그대로 둔다', async () => {
+      await userEvent.click(await rolledThenWrite(true))
+      expect(asking()).toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+      await userEvent.click(screen.getByRole('button', { name: '머무르기' }))
+      expect(asking()).not.toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+    })
+
+    test('떠나기는 기록의 그 장으로 가고 떠난 뒤 알릴 표시를 남긴다', async () => {
+      await userEvent.click(await rolledThenWrite(true))
+      await userEvent.click(screen.getByRole('button', { name: '떠나기' }))
+      await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(HISTORY))
+      expect(JSON.parse(sessionStorage.getItem('daypage:leftUnsent:n1')!)).toEqual({ pageKey: NEXT.page.key })
+    })
+
+    // #463 장 넘김 직후 새 장 연결이 맞춰지기 전(switching)에 끊긴 채 그려도 센다
+    test('새 장 연결을 맞추기 전에 그린 획도 떠나기 창·beforeunload·떠난 뒤 알림 표시에 든다', async () => {
+      const before = await rollWritten()
+      connect()
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      const button = await screen.findByRole('button', { name: '지난 페이지 보기' })
+      const next = latest()
+      expect(next).not.toBe(before)
+      // 새 장 연결은 아직 맞춰지지 않았다(switching): 그 사이 새 장 문서에 그린다
+      act(() => void stroke(next.doc))
+      const unload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(unload)
+      expect(unload.defaultPrevented).toBe(true)
+      act(() => void window.dispatchEvent(new Event('pagehide')))
+      expect(JSON.parse(sessionStorage.getItem('daypage:leftUnsent:n1')!)).toEqual({ pageKey: NEXT.page.key })
+      sessionStorage.clear()
+      await userEvent.click(button)
+      expect(asking()).toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+    })
+
+    test('보내지 못한 변경이 없으면 창 없이 기록의 그 장으로 간다', async () => {
+      await userEvent.click(await rolledThenWrite(false))
+      expect(asking()).not.toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(HISTORY)
+    })
+  })
+
   test('늦게 온 버린 수는 새 페이지 알림을 덮지 않고 붙는다(#280)', async () => {
     const before = await rollWritten()
     await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
@@ -837,7 +1069,7 @@ describe('새 페이지 알림', () => {
 
   test('빈 장이 넘어가면 볼 지난 페이지가 없어 단추를 두지 않고, 만든 사람이 시각을 바꿨으면 까닭을 말한다(#280)', async () => {
     const next = { ...NEXT, sealHour: 2 }
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? next : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? next : {}))
     renderNote()
     connect()
     await act(async () => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
@@ -891,7 +1123,7 @@ describe('새 페이지 알림', () => {
 
   // 교체 알림 뒤에도 옛 연결을 서버가 닫을 때까지 두어 늦게 온 「저장 안 됨」을 받는다(#278, rollover.ts)
   test('화면이 새 장으로 바뀐 뒤 옛 연결로 온 버린 수도 알리고, 서버가 닫으면 그때 옛 연결을 닫는다(#278)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -907,7 +1139,7 @@ describe('새 페이지 알림', () => {
   })
 
   test('옛 연결이 닫힌 뒤 옛 문서에 놓은 편집은 그 사람에게 저장 안 됨으로 알린다(#278)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -927,7 +1159,7 @@ describe('새 페이지 알림', () => {
     const BOX = { id: 't1', x: 100, y: 400, width: 200, color: '#000000', font: 'hand' as const, fontSize: 20, author: '말랑한 고양이' }
     /** 글 상자 하나를 둔 채 맞춰진 연결에서 브라우저가 오프라인이 되고, 그 상자의 서식을 두 번 바꾼다 */
     async function offlineFormat() {
-      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
       renderNote()
       connect()
       const before = latest()
@@ -997,7 +1229,7 @@ describe('새 페이지 알림', () => {
     ['포인터 입력', () => fireEvent.pointerDown(document.body)],
     ['Tab', () => fireEvent.keyDown(document.body, { key: 'Tab', code: 'Tab' })],
   ])('글 상자에 쓰던 중 장이 바뀌면 %s 전까지 글자 단축키를 받지 않는다(#272)', async (_, release) => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     HTMLElement.prototype.setPointerCapture = () => {}
     HTMLElement.prototype.releasePointerCapture = () => {}
     renderNote()
@@ -1023,7 +1255,7 @@ describe('새 페이지 알림', () => {
     press('KeyV')
     press('KeyF')
     expect(pressed('좌우 뒤집기')).toBe('false')
-    expect(screen.getByRole('group', { name: '돌리기·뒤집기' })).not.toHaveAttribute('data-changed')
+    expect(screen.getByRole('group', { name: '화면 돌리기·뒤집기' })).not.toHaveAttribute('data-changed')
     expect(pressed('집중 모드')).toBe('false')
     expect(pressed('글씨')).toBe('true')
 
@@ -1050,11 +1282,11 @@ describe('새 페이지 알림', () => {
     press('Digit0')
     said('화면에 맞췄어요')
     fireEvent.click(screen.getByRole('button', { name: '확대' }))
-    said(screen.getByRole('button', { name: '화면에 맞추기' }).textContent!)
+    said(screen.getByRole('button', { name: /폭에 맞추기$/ }).textContent!)
   })
 
   test('글 상자 밖에 있을 때 장이 바뀌면 단축키는 그대로다(#272)', async () => {
-    vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+    vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
     renderNote()
     connect()
     const before = latest()
@@ -1067,7 +1299,7 @@ describe('새 페이지 알림', () => {
   test('교체가 오래 걸리면 지금 연결 상태를 보인다', async () => {
     vi.useFakeTimers()
     try {
-      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
       renderNote()
       connect()
       await act(async () => latest().receive(100, { type: 'page_rolled', key: NEXT.page.key }))
@@ -1094,7 +1326,7 @@ describe('새 페이지 알림', () => {
   test('제 시각이 되면 서버 알림이 없어도 알린다', async () => {
     vi.useFakeTimers()
     try {
-      vi.stubGlobal('fetch', async (url: string) => json(url === '/api/notes/n1' ? NEXT : {}))
+      vi.stubGlobal('fetch', async (url: string) => json(isNoteRead(url) ? NEXT : {}))
       render(
         <MemoryRouter>
           <NotePage initial={{ ...NOTE, page: { ...NOTE.page, dueAt: new Date(Date.now() + 1000).toISOString() }, serverNow: new Date().toISOString() }} />
@@ -1111,7 +1343,7 @@ describe('새 페이지 알림', () => {
   test.each([
     ['새 장 읽기가 저장 응답보다 먼저', true],
     ['저장 응답이 새 장 읽기보다 먼저', false],
-  ])('바로 보관한 주인은 저장 결과만 듣는다: %s', async (_, readFirst) => {
+  ])('바로 보관한 주인은 새 페이지 알림 하나만 듣는다: %s', async (_, readFirst) => {
     let answerPatch = () => {}
     let answerRead = () => {}
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
@@ -1130,8 +1362,8 @@ describe('새 페이지 알림', () => {
     watcher.observe(document.body, { subtree: true, childList: true, characterData: true })
     connect()
     await userEvent.click(screen.getByRole('button', { name: /^새 페이지 \d/ }))
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각' }), '2')
-    await userEvent.click(screen.getByRole('button', { name: '저장' }))
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: '새 페이지 시각(정각)' }), '2')
+    await userEvent.click(screen.getByRole('button', { name: '시각 저장' }))
     const before = latest()
     roll() // 서버는 저장 요청을 처리하는 동안 보낸다
     for (const answer of readFirst ? [() => answerRead(), () => answerPatch()] : [() => answerPatch(), () => answerRead()]) {
@@ -1139,7 +1371,8 @@ describe('새 페이지 알림', () => {
     }
     await waitFor(() => expect(latest()).not.toBe(before))
     expect(heard(SAVED)).toHaveLength(1)
-    expect(everHeard).toEqual([])
+    // 만든 사람 아닌 이에게 하는 말은 한 번도 나가지 않는다
+    expect(everHeard.filter((t) => t !== SAVED)).toEqual([])
     watcher.disconnect()
   })
 
@@ -1205,6 +1438,21 @@ describe('떠나기 전 확인', () => {
     expect(leaving()).toBe(false)
   })
 
+  // #452 끊긴 동안 쓴 것이 있었을 때만, 다시 맞춰지면 한 번 알린다
+  test('끊긴 동안 쓴 것이 다시 맞춰지면 저장했다고 알린다', () => {
+    const saved = () => screen.queryAllByText('끊긴 동안 쓴 것을 저장했어요')
+    renderNote()
+    live()
+    offline()
+    live()
+    expect(saved()).toHaveLength(0)
+    offline()
+    draw()
+    expect(saved()).toHaveLength(0)
+    live()
+    expect(saved().length).toBeGreaterThan(0)
+  })
+
   // #258 소켓이 말없이 죽으면(오프라인 사건 없이) 곧 새로 붙고, 그동안 그린 것은 남는다
   test('맞춘 연결에서 한동안 아무것도 받지 못하면 새로 붙고, 그 사이 그린 것을 묻는다', () => {
     vi.useFakeTimers()
@@ -1246,6 +1494,56 @@ describe('떠나기 전 확인', () => {
     expect(leaving()).toBe(false)
   })
 
+  // #443-5 브라우저만 오프라인이라 하고 소켓은 산 때. 서버가 받았다고 답한 편집은 남은 것도, 잃은 것도 아니다
+  describe('offline 사건 뒤의 서버 확인', () => {
+    const refused = () =>
+      act(() => {
+        latest().emit('status', [{ status: 'connecting' }])
+        latest().emit('connection-close', [{ code: 4409 }])
+      })
+    const drawOffline = (answered: boolean) => {
+      vi.useFakeTimers()
+      renderNote()
+      live()
+      offline()
+      draw()
+      act(() => void vi.advanceTimersByTime(CHECK_AFTER_MS))
+      if (answered) act(() => latest().answerChecks())
+      vi.useRealTimers()
+    }
+
+    test('답이 오면 떠나기를 묻지 않고, 그 뒤 다시 붙기가 거절돼도 잃었다고 하지 않는다', () => {
+      drawOffline(true)
+      expect(leaving()).toBe(false)
+      refused()
+      expect(screen.queryByText(new RegExp(LOST))).not.toBeInTheDocument()
+    })
+
+    test('답이 없으면(말없이 죽은 소켓) 묻고, 거절되면 잃었다고 알린다', () => {
+      drawOffline(false)
+      expect(leaving()).toBe(true)
+      refused()
+      expect(screen.getAllByText(new RegExp(LOST)).length).toBeGreaterThan(0)
+    })
+  })
+
+  // #443-6 새로고침·브라우저 확인으로 떠나도 표시를 적어 돌아오면 알린다
+  test('문서를 떠날 때(pagehide) 확인하지 못한 변경이 있으면 표시를 적고, bfcache로 되살아나면 거둔다', () => {
+    sessionStorage.clear()
+    renderNote()
+    live()
+    const mark = () => sessionStorage.getItem('daypage:leftUnsent:n1')
+    const hide = () => act(() => void window.dispatchEvent(new Event('pagehide')))
+    hide()
+    expect(mark()).toBeNull()
+    offline()
+    draw()
+    hide()
+    expect(JSON.parse(mark()!)).toEqual({ pageKey: NOTE.page.key })
+    act(() => void window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true })))
+    expect(mark()).toBeNull()
+  })
+
   // #252 앱 안 링크(「기록」)로 노트를 떠날 때도 묻는다
   function renderRoutes() {
     render(
@@ -1265,7 +1563,9 @@ describe('떠나기 전 확인', () => {
     offline()
     draw()
     await userEvent.click(history())
-    const dialog = screen.getByRole('alertdialog', { name: '아직 보내지 못한 변경이 있어요' })
+    const dialog = screen.getByRole('alertdialog', { name: '저장을 확인하지 못한 변경이 있어요' })
+    // 제목이 무엇인지 말하니 본문은 되풀이하지 않는다(#452-27)
+    expect(within(dialog).getByText('떠나면 사라질 수 있어요')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '머무르기' })).toHaveFocus()
     await userEvent.keyboard('{Escape}')
     expect(dialog).not.toBeInTheDocument()
@@ -1280,7 +1580,60 @@ describe('떠나기 전 확인', () => {
     draw()
     await userEvent.click(history())
     await userEvent.click(screen.getByRole('button', { name: '떠나기' }))
-    expect(screen.getByText('기록 화면')).toBeInTheDocument()
+    // 가드 항목을 걷는 뒤로가 끝난 뒤에 이동한다
+    expect(await screen.findByText('기록 화면')).toBeInTheDocument()
+  })
+
+  // #443-22 창이 뜬 사이에 모두 저장되면 제목과 단추가 그에 맞게 바뀐다
+  test('묻는 창이 뜬 채 다시 맞춰 모두 저장되면 「모두 저장됐어요」와 보통 단추가 된다', async () => {
+    renderRoutes()
+    live()
+    offline()
+    draw()
+    await userEvent.click(history())
+    expect(screen.getByRole('button', { name: '떠나기' })).toHaveClass('btn-danger')
+    live()
+    const dialog = screen.getByRole('alertdialog', { name: '모두 저장됐어요' })
+    expect(dialog).not.toHaveTextContent('사라질 수 있어요')
+    expect(screen.getByRole('button', { name: '떠나기' })).toHaveClass('btn-primary')
+    expect(screen.getByRole('button', { name: '떠나기' })).not.toHaveClass('btn-danger')
+  })
+
+  const openLeave = async () => {
+    await userEvent.click(screen.getByRole('button', { name: /^참여 / }))
+    await userEvent.click(screen.getByRole('button', { name: '노트에서 나가기' }))
+  }
+
+  test('보내지 못한 변경이 있는 채 나가기 창을 열면 사라진다고 빨갛게 알린다(#407)', async () => {
+    renderRoutes()
+    live()
+    offline()
+    draw()
+    await openLeave()
+    expect(screen.getByRole('alert')).toHaveTextContent('아직 저장을 확인하지 못한 변경이 있어요. 떠나면 사라질 수 있어요')
+    // 보낸 것은 남는다고 따로 말해 사라진다는 줄과 부딪치지 않게 한다(#415-8)
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('저장을 확인한 것은 노트에 그대로 남아요')
+    // 끊긴 채 뜨는 창은 조각으로 받는 웹폰트 대신 시스템 글꼴로 그린다(#415-7)
+    expect(screen.getByRole('alertdialog')).toHaveClass('dialog-system')
+  })
+
+  test('보낸 것만 있으면 나가기 창에 사라진다는 경고를 보이지 않는다(#407)', async () => {
+    renderRoutes()
+    live()
+    drawAndConfirm()
+    await openLeave()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(screen.queryByText(/저장을 확인하지 못한 변경/)).not.toBeInTheDocument()
+    expect(screen.getByRole('alertdialog')).not.toHaveClass('dialog-system')
+  })
+
+  test('나가는 동안 확인 단추는 「나가는 중…」을 보인다(#408)', async () => {
+    vi.stubGlobal('fetch', () => new Promise<Response>(() => {}))
+    renderRoutes()
+    await openLeave()
+    await userEvent.click(screen.getByRole('button', { name: '나가기' }))
+    expect(screen.getByRole('button', { name: '나가는 중…' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByText('지우는 중…')).not.toBeInTheDocument()
   })
 
   test('온라인에서 그리고 「기록」을 누르면 묻지 않고 바로 간다', async () => {

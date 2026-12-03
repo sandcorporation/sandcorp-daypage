@@ -18,6 +18,45 @@
   padding: 12px 14px;
   text-decoration: none;
   color: var(--muted);
+  white-space: nowrap;
+}
+.home-nav .btn {
+  white-space: nowrap;
+}
+/* #420-10 좁은 폰: 로고와 이용 방법·카카오 로그인이 한 줄에 선다 */
+@media (max-width: 420px) {
+  .home-header {
+    padding: 16px 12px;
+    gap: 4px 4px;
+    flex-wrap: nowrap;
+  }
+  .home-nav {
+    gap: 0;
+    flex-shrink: 0;
+  }
+  .home-nav-link {
+    font-size: 14px;
+    padding: 12px 6px;
+  }
+  .home-nav .btn {
+    padding: 0 10px;
+    gap: 5px;
+    font-size: 13px;
+  }
+}
+/* #430-3 360: 대체 글꼴(웹 글꼴을 받기 전)은 더 넓다. 이름과 두 메뉴가 그래도 한 줄에 든다 */
+@media (max-width: 380px) {
+  .home-header .brand {
+    gap: 6px;
+    font-size: 20px;
+  }
+  .home-header .brand svg {
+    width: 28px;
+    height: 28px;
+  }
+  .home-header .home-nav-link {
+    padding-inline: 4px;
+  }
 }
 
 .landing {
@@ -33,6 +72,14 @@
   flex: 1 1 440px;
   min-width: 0;
 }
+.landing-bye {
+  margin: 0 0 18px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.landing-bye a {
+  color: var(--accent);
+}
 .landing-kicker {
   margin: 0 0 18px;
   font-size: 30px;
@@ -44,7 +91,6 @@
   line-height: 1.18;
   font-weight: 800;
   letter-spacing: -1.5px;
-  word-break: keep-all;
 }
 .landing-desc {
   margin: 24px 0 0;
@@ -52,7 +98,6 @@
   line-height: 1.7;
   color: var(--muted);
   max-width: 30em;
-  word-break: keep-all;
 }
 .landing-cta {
   margin-top: 36px;
@@ -64,7 +109,6 @@
   margin: 18px 0 0;
   font-size: 14px;
   color: var(--muted-2);
-  word-break: keep-all;
 }
 .landing-art {
   flex: 1 1 460px;
@@ -101,46 +145,38 @@
   display: inline-block;
 }
 .landing-sheet-body {
-  position: relative;
-  height: 340px;
-  overflow: hidden;
-  background-image: linear-gradient(#eef0f4 1px, transparent 1px);
-  background-size: 100% 30px;
+  display: block;
+  width: 100%;
+  height: auto;
 }
-.landing-sheet-body svg {
-  position: absolute;
-  left: 0;
-  top: 0;
+.landing-rule {
+  stroke: #eef0f4;
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+.landing-sheet-body text {
+  dominant-baseline: central;
+}
+.landing-ink {
+  fill: var(--ink-soft);
 }
 .landing-sheet-title {
-  position: absolute;
-  left: 14px;
-  top: 22px;
-  margin: 0;
+  fill: var(--ink);
   font-size: 34px;
 }
 .landing-sheet-list {
-  position: absolute;
-  left: 22px;
-  top: 76px;
-  margin: 0;
   font-size: 26px;
-  line-height: 30px;
-  color: var(--ink-soft);
 }
-.landing-cursor {
-  position: absolute;
+.landing-cursor text {
+  fill: var(--white);
   font-size: 12px;
   font-weight: 600;
-  color: var(--white);
-  padding: 3px 8px;
-  border-radius: 6px;
-  white-space: nowrap;
 }
 .landing-sticker {
   position: absolute;
+  /* 위 오른쪽에 두면 「n명 함께 쓰는 중」을 가린다 */
   right: -6px;
-  top: -18px;
+  bottom: -18px;
   background: var(--yellow);
   font-size: 24px;
   padding: 6px 14px;
@@ -157,6 +193,7 @@
   gap: 16px;
 }
 .how-card {
+  /* 낱말 중간(「긴 링/크가」)에서 줄이 바뀌지 않게 한다(#415-14) */
   background: var(--white);
   border: 1.5px solid var(--line);
   border-radius: 14px;
@@ -308,11 +345,13 @@
 }
 .note-item {
   position: relative;
+  /* 지우기 글은 화면 폭이 아니라 이 카드의 폭으로 보인다: 1280 3열처럼 넓은 화면의 좁은 카드는 아이콘만(#439) */
+  container-type: inline-size;
 }
 .note-delete {
   position: absolute;
   top: 50%;
-  right: 10px;
+  right: 8px;
   transform: translateY(-50%);
   width: 40px;
   height: 40px;
@@ -330,8 +369,38 @@
   background: #fde8e8;
   color: #b91c1c;
 }
+/* 좁은 카드(1280 3열 약 240px)에서도 이름 칸이 120px 넘게 남도록 여백·그림 칸을 줄인다(#439) */
 .note-item .note-card {
-  padding-right: 56px;
+  gap: 10px;
+  padding-right: 52px;
+}
+.note-item .note-card-thumb {
+  width: 40px;
+}
+.note-delete-label {
+  display: none;
+}
+@container (min-width: 300px) {
+  .note-delete {
+    right: 10px;
+    width: auto;
+    padding: 0 10px;
+    gap: 4px;
+    font: inherit;
+    font-size: 13px;
+  }
+  .note-delete-label {
+    display: inline;
+  }
+  .note-item .note-card {
+    gap: 14px;
+  }
+  .note-item .note-card-thumb {
+    width: 52px;
+  }
+  .note-item:has(.note-delete) .note-card {
+    padding-right: 92px;
+  }
 }
 
 /* 운영자 정지 안내 */

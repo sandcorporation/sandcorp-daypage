@@ -34,6 +34,7 @@ export function NewsButton({ entries = NEWS }: Props) {
         type="button"
         className="news-btn"
         aria-label={hasUnread ? '새 소식 (읽지 않은 소식 있음)' : '새 소식'}
+        title={hasUnread ? '새 소식 (읽지 않은 소식 있음)' : '새 소식'}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={toggle}

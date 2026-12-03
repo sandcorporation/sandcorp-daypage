@@ -8,7 +8,7 @@ test('종이 버튼을 누르면 모양·여백 선·색을 고르고, 고른 �
   render(<PaperButton paper={DEFAULT_PAPER} onChange={onChange} />)
   await userEvent.click(screen.getByRole('button', { name: '종이' }))
   const dialog = screen.getByRole('dialog', { name: '종이' })
-  expect(dialog).toHaveTextContent('참여한 모든 사람의 화면이 같이 바뀌어요')
+  expect(dialog).toHaveTextContent('모두에게 적용')
 
   expect(screen.getByRole('radio', { name: '줄 노트' })).toBeChecked()
   await userEvent.click(screen.getByRole('radio', { name: '점' }))

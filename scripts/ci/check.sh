@@ -30,6 +30,9 @@ bash deploy/deploy_test.sh
 echo "== 이미지 digest 고정 검사"
 bash scripts/ci/pinned-images.sh
 
+echo "== 밤 e2e 한도 검사"
+python3 scripts/ci/nightly-timeout.py
+
 echo "== 검사 이미지"
 DOCKER_BUILDKIT=1 docker build -f scripts/ci/check.Dockerfile -t "$image" .
 

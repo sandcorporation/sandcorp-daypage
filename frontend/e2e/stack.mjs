@@ -2,6 +2,8 @@
 // 백엔드 하나와 그 앞의 postgres·redis 중계, 그 백엔드를 보는 프런트 미리보기를 띄우고, 제어 HTTP로 중계를 끊고 잇거나 백엔드를 다시 띄운다.
 // 공유 postgres·redis 자체는 멈추지 않는다: 이 스택의 백엔드가 보는 길(중계)만 끊는다. 다른 프로젝트의 백엔드(8010)와는 DB·redis 번호가 다르다.
 import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
@@ -43,6 +45,19 @@ function relay(host, port) {
   }
 }
 
+/** 이 스택의 redis 번호만 비운다(다른 번호는 건드리지 않는다). 먼저 떠 있던 백엔드가 남긴 정원 몫이 30초 남아 정원이 무제한으로 읽히는 것을 막는다(#412). */
+async function flushRedisDb() {
+  const db = Number(redis.pathname.slice(1) || 0)
+  const cmd = (...a) => `*${a.length}\r\n${a.map((x) => `$${Buffer.byteLength(String(x))}\r\n${x}\r\n`).join('')}`
+  await new Promise((ok, fail) => {
+    const sock = net.connect(Number(redis.port || 6379), redis.hostname, () => sock.write(cmd('SELECT', db) + cmd('FLUSHDB') + cmd('QUIT')))
+    sock.on('error', fail)
+    sock.on('close', ok)
+    sock.resume()
+  })
+}
+await flushRedisDb()
+
 const pg = relay(process.env.POSTGRES_HOST ?? '127.0.0.1', Number(process.env.POSTGRES_PORT ?? 5432))
 const rd = relay(redis.hostname, Number(redis.port || 6379))
 const pgPort = await pg.listen()
@@ -71,7 +86,15 @@ function stop(child) {
   })
 }
 
+// 수용 인원 칸(#412): 백엔드는 CPU 제한 파일(cgroup cpu.max 꼴) × 코어당 인원을 정원으로 본다. 파일을 「1코어 × 1명」으로 바꾸면 정원 1,
+// 「max」로 되돌리면 제한 없음이다(접속할 때마다 다시 읽는다). 줄에서 기다리는 순번을 2초가 아니라 0.2초마다 본다.
+const cpuMax = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'daypage-e2e-')), 'cpu.max')
+fs.writeFileSync(cpuMax, 'max 100000\n')
+
 const backendEnv = {
+  CGROUP_CPU_MAX_PATH: cpuMax,
+  MAX_ONLINE_PER_CORE: '1',
+  QUEUE_POLL_EVERY: '0.2',
   E2E_POSTGRES_DB: db,
   E2E_BACKEND_PORT: String(backendPort),
   E2E_FRONT_PORT: String(frontPort),
@@ -106,6 +129,12 @@ const actions = {
   '/redis/up': async () => rd.set(true),
   '/db/down': async () => pg.set(false),
   '/db/up': async () => pg.set(true),
+  // 앞 칸의 접속이 남긴 정원 몫(30초 남는다)을 비워야 정원 1 에서 이 칸의 첫 접속이 줄에 서지 않는다
+  '/capacity/one': async () => {
+    await flushRedisDb()
+    fs.writeFileSync(cpuMax, '100000 100000\n')
+  },
+  '/capacity/free': async () => fs.writeFileSync(cpuMax, 'max 100000\n'),
   // 다시 띄우기: 마이그레이션은 처음에 했으니 건너뛴다
   '/backend/stop': async () => stop(backend),
   '/backend/start': async () => {

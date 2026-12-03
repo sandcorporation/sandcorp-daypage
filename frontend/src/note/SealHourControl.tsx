@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useDismiss } from '../components/useDismiss'
-import { dueAfterOpen, formatClock, formatUpcoming, sealsImmediately } from './time'
+import { dueAfterOpen, formatUpcoming, sealsImmediately } from './time'
 
 type Props = {
   /** 봉인 시각(KST 0~23시) */
@@ -29,10 +29,16 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
   const ref = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const savingRef = useRef(false)
+  const selectRef = useRef<HTMLSelectElement>(null)
   const warningId = useId()
 
   const close = useCallback(() => setOpen(false), [])
   useDismiss(ref, open, close)
+
+  // 열면 첫 조작 칸으로 간다(#433)
+  useEffect(() => {
+    if (open) selectRef.current?.focus()
+  }, [open])
 
   // 창을 열어 둔 사이에 고른 시각이 지나면 경고가 따라 나타난다
   useEffect(() => {
@@ -45,9 +51,14 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
 
   const archivesAt = (at: number) => draft !== sealHour && sealsImmediately(openedAt, draft, at + clockOffset)
   const warns = archivesAt(now)
-  // 바로 보관되지 않으면 저장 뒤 언제 보관되는지(서버 시각으로 본 오늘·내일)
-  const later =
-    draft !== sealHour && !warns ? formatUpcoming(dueAfterOpen(openedAt, draft), now + clockOffset) : null
+  // 결과를 먼저 말한다: 바꾸지 않았으면 지금 페이지가 언제 보관되는지, 바꿨고 바로 보관되지 않으면 저장 뒤 언제 보관되는지
+  // (서버 시각으로 본 오늘·내일·날짜)
+  const nowServer = now + clockOffset
+  const outcome = warns
+    ? '저장하면 지금 페이지가 바로 기록에 보관돼요. 되돌릴 수 없어요.'
+    : draft !== sealHour
+      ? `저장하면 지금 페이지는 ${formatUpcoming(dueAfterOpen(openedAt, draft), nowServer)}에 보관돼요.`
+      : `지금 페이지는 ${formatUpcoming(dueAfterOpen(openedAt, sealHour), nowServer)}에 보관돼요.`
 
   const toggle = () => {
     if (!open) {
@@ -99,10 +110,14 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
       </button>
       {open && (
         <div className="member-popover" role="dialog" aria-label="새 페이지 시각">
+          <p id={warningId} className={warns ? 'member-outcome member-outcome-lead member-warning' : 'member-outcome member-outcome-lead'} role="status">
+            {outcome}
+          </p>
           <label className="member-limit-row">
-            새 페이지가 열리는 시각
+            새 페이지 시각(정각)
             <select
-              aria-label="새 페이지 시각"
+              ref={selectRef}
+              aria-label="새 페이지 시각(정각)"
               value={draft}
               onChange={(e) => setDraft(Number(e.target.value))}
               onKeyDown={(e) => {
@@ -118,21 +133,13 @@ export function SealHourControl({ sealHour, openedAt, clockOffset, editable, onC
               ))}
             </select>
           </label>
-          <p className="member-help">
-            매일 이 시각에 새 페이지가 열리고, 쓰던 페이지는 기록에 보관돼요. 지금 페이지는 {formatClock(openedAt)}에
-            열렸어요. 그 뒤로 고른 시각이 이미 지났으면 바로 보관되고, 아니면 다음에 오는 그 시각에 보관돼요.
-          </p>
-          <p id={warningId} className={warns ? 'member-outcome member-warning' : 'member-outcome'} role="status">
-            {warns && '저장하면 지금 페이지가 바로 기록에 보관돼요. 되돌릴 수 없어요.'}
-            {later && `저장하면 지금 페이지는 ${later}에 보관돼요.`}
-          </p>
           <button
             type="button"
             className="btn btn-primary member-save"
             aria-describedby={warningId}
             onClick={() => void save()}
           >
-            저장
+            시각 저장
           </button>
         </div>
       )}

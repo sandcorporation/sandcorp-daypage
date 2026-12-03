@@ -68,8 +68,8 @@ export function SuggestButton({ noteId, context }: Props) {
         ref={ref}
         type="button"
         className="news-btn"
-        aria-label="기능 건의"
-        title="기능 건의"
+        aria-label="건의"
+        title="건의"
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => (open ? close() : setOpen(true))}
@@ -80,7 +80,7 @@ export function SuggestButton({ noteId, context }: Props) {
         <span className="news-btn-label">건의</span>
       </button>
       {open && (
-        <ToolPopover title="기능 건의" anchor={ref} align="bottom" className="suggest-pop" onClose={close}>
+        <ToolPopover title="기능 건의" anchor={ref} align="bottom" className="suggest-pop" focusFirst onClose={close}>
           {state === 'sent' ? (
             <div className="suggest-done" role="status">
               <p ref={thanksRef} tabIndex={-1}>
@@ -100,15 +100,14 @@ export function SuggestButton({ noteId, context }: Props) {
               }}
             >
               <p className="tool-pop-caption">
-                있었으면 하는 기능이나 불편했던 점을 적어 주세요. 문제를 찾는 데 쓰도록 지금 도구·화면 설정과 기기 정보도
-                함께 보내요.
+                문제를 찾는 데 쓰도록 지금 도구·화면 설정과 기기 정보도 함께 보내요.
               </p>
               <textarea
                 aria-label="건의 내용"
                 value={text}
                 maxLength={MAX}
                 rows={5}
-                placeholder="예: 지우개 크기를 고를 수 있으면 좋겠어요"
+                placeholder="있었으면 하는 기능이나 불편했던 점"
                 onChange={(e) => setText(e.target.value)}
               />
               <div className="suggest-foot">

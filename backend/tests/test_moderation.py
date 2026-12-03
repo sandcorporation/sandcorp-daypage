@@ -190,6 +190,14 @@ def test_staff_cannot_be_suspended_and_days_are_checked():
     assert admin.post(f"/api/admin/users/{user_id(2)}/suspend", {"days": 1, "reason": ""}, content_type="application/json").status_code == 400
 
 
+def test_home_list_marks_a_closed_note():
+    owner, guest, note_id = note_with_guest()
+    other = create_note(owner, name="열린 노트")
+    assert {n["id"]: n["closed"] for n in owner.get("/api/me").json()["notes"]} == {note_id: False, other: False}
+    Note.objects.filter(pk=note_id).update(closed_at=clock.now(), closed_reason="광고 글")
+    assert {n["id"]: n["closed"] for n in guest.get("/api/me").json()["notes"]} == {note_id: True}
+
+
 def test_admin_lists_show_closed_and_suspended_state():
     owner, guest, note_id = note_with_guest()
     admin = staff()
@@ -233,6 +241,17 @@ def test_owner_lists_members_and_kicks_one_who_cannot_come_back_until_allowed():
     assert owner.delete(f"/api/notes/{note_id}/kicked/{bans[0]['id']}").status_code == 204
     assert guest.get(f"/api/notes/{note_id}").status_code == 200
     assert not NoteBan.objects.exists()
+
+
+def test_member_and_kicked_entries_carry_no_memo_even_for_the_owner():
+    owner, _, note_id = note_with_guest()
+    target = owner.get(f"/api/notes/{note_id}/members").json()["members"][1]
+    assert set(target) == {"id", "nickname", "color", "isOwner", "lastVisitedAt"}
+    res = owner.put(f"/api/notes/{note_id}/members/{target['id']}/memo", {"memo": "x"}, content_type="application/json")
+    assert res.status_code == 404
+    owner.post(f"/api/notes/{note_id}/members/{target['id']}/kick")
+    ban = owner.get(f"/api/notes/{note_id}/members").json()["kicked"][0]
+    assert set(ban) == {"id", "nickname", "color", "at"}
 
 
 def test_only_owner_kicks_and_not_themselves():

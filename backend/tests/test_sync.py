@@ -5,7 +5,7 @@ from asgiref.sync import sync_to_async
 from pycrdt import Doc, Map
 
 from daypage import clock
-from daypage.models import Page, PageUpdate
+from daypage.models import NoteMember, Page, PageUpdate
 from tests.helpers import create_note, login_as
 from tests.ws import expect_close, join, open_ws
 
@@ -73,11 +73,22 @@ async def test_content_survives_reconnect_like_a_server_restart():
     await again.close()
 
 
-async def test_non_member_is_closed_with_4401():
+async def test_logged_in_non_member_is_closed_with_left_not_unauthorized():
+    """로그인이 살아 있는데 행이 없으면 4401(로그인이 풀렸어요)이 아니라 나감(4412)이다(#412)."""
     note_id, _, _ = await setup_note()
     stranger = await sync_to_async(login_as)(9)
     ws = await open_ws(stranger, note_id, "2026-10-15")
-    assert await expect_close(ws) == 4401
+    assert await expect_close(ws) == 4412
+
+
+async def test_new_connection_of_a_person_who_left_or_was_kicked_gets_left_or_kicked():
+    note_id, owner, (guest,) = await setup_note(2)
+    assert (await sync_to_async(guest.post)(f"/api/notes/{note_id}/leave")).status_code == 204
+    assert await expect_close(await open_ws(guest, note_id, "2026-10-15")) == 4412
+    await sync_to_async(guest.get)(f"/api/notes/{note_id}")  # 링크로 다시 들어옴
+    member = await sync_to_async(NoteMember.objects.get)(note_id=note_id, user__kakao_id=2)
+    assert (await sync_to_async(owner.post)(f"/api/notes/{note_id}/members/{member.id}/kick")).status_code == 200
+    assert await expect_close(await open_ws(guest, note_id, "2026-10-15")) == 4411
 
 
 async def test_anonymous_is_closed_with_4401():

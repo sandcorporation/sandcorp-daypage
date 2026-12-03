@@ -4,10 +4,12 @@
  */
 export type PenOnlyMode = 'auto' | 'on' | 'off'
 
+// 저장 값(id)은 옛 설정이 그대로 읽히도록 auto/on/off 를 유지하고, 보이는 글(name)만 손가락 기준으로 쓴다.
+
 export const PEN_ONLY_MODES: { id: PenOnlyMode; name: string; desc: string }[] = [
   { id: 'auto', name: '자동', desc: '펜을 쓰면 손가락은 스크롤만 해요' },
-  { id: 'on', name: '켬', desc: '손가락은 늘 스크롤만' },
-  { id: 'off', name: '끔', desc: '손가락으로도 그려요' },
+  { id: 'on', name: '스크롤만', desc: '손가락은 늘 스크롤만' },
+  { id: 'off', name: '그리기', desc: '손가락으로도 그려요' },
 ]
 
 export const DEFAULT_PEN_ONLY: PenOnlyMode = 'auto'

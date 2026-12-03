@@ -3,6 +3,7 @@ import * as Y from 'yjs'
 import { strokesMap, textboxesMap } from './doc'
 import { layersMap } from './layers'
 import { photosMap } from './photos'
+import { ownStepPending } from './undoStep'
 
 /**
  * 내 작업만 되돌리는 UndoManager. `origin`을 붙인 변경과, 이 연결의 글 상자 편집기가 쓴 내용·서식
@@ -44,12 +45,7 @@ export function createUndoManager(doc: Y.Doc, origin: unknown): Y.UndoManager {
   return manager
 }
 
-const ownStepPending = new WeakSet<Y.Doc>()
-
-/** 이 문서의 다음 편집기 변경을 앞뒤와 합치지 않는 한 단계로 쌓는다(서식 바꾸기). */
-export function startOwnUndoStep(doc: Y.Doc): void {
-  ownStepPending.add(doc)
-}
+export { startOwnUndoStep } from './undoStep'
 
 /**
  * 편집기 기본과 같이: 되돌리기가 글이 남은 문단·글 조각을 지우지 않게 한다

@@ -18,6 +18,11 @@ function setup(over: Partial<Parameters<typeof PhotoPanel>[0]> = {}) {
     onHighlight: vi.fn(),
     onAdd: vi.fn(),
     addBlocked: null,
+    onRemoved: vi.fn(),
+    inStep: vi.fn((_prev, change: () => void) => {
+      change()
+      return null
+    }),
     ...over,
   }
   return { doc, props, rerender: () => render(<PhotoPanel {...props} />) }
@@ -27,7 +32,10 @@ test('사진이 없으면 안내하고, 붙이기를 누르면 파일을 고른�
   const { props, rerender } = setup()
   rerender()
   expect(screen.getByText('이 페이지에는 아직 사진이 없어요.')).toBeInTheDocument()
-  expect(screen.getByText(`0/${PHOTO_LIMIT}장`, { exact: false })).toBeInTheDocument()
+  // 첫 줄은 값만 두고, 용량 줄이기는 단추 툴팁이다(#441)
+  expect(screen.getByText(`0/${PHOTO_LIMIT}장`)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '+ 사진 붙이기' })).toHaveAttribute('title', '용량을 줄여서 붙여요')
+  expect(screen.queryByText(/요\. 사진은 종이 위|서버 비용|눈은 내 화면/)).not.toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: '+ 사진 붙이기' }))
   expect(props.onAdd).toHaveBeenCalled()
 })
@@ -47,7 +55,7 @@ test('빼면 문서에서 빠진다(모두에게)', async () => {
   const { doc, rerender } = setup()
   addPhoto(doc, photo('a', 1))
   rerender()
-  await userEvent.click(screen.getByRole('button', { name: '사진 1 빼기' }))
+  await userEvent.click(screen.getByRole('button', { name: '사진 1 모두에게서 빼기' }))
   expect(readPhotos(doc)).toEqual([])
   expect(await screen.findByText('이 페이지에는 아직 사진이 없어요.')).toBeInTheDocument()
 })
@@ -57,15 +65,15 @@ test('숨기기는 내 화면 설정으로 넘긴다', async () => {
   addPhoto(doc, photo('a', 1))
   rerender()
   expect(screen.getByText('내 화면에서 숨김', { exact: false })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: '사진 1 보이기', pressed: false }))
+  await userEvent.click(screen.getByRole('button', { name: '사진 1 내 화면에서만 숨기기', pressed: true }))
   expect(props.onToggleHidden).toHaveBeenCalledWith('a')
 })
 
-test('보이는 사진의 보이기 단추는 눌림이다', () => {
+test('보이는 사진의 숨기기 단추는 눌리지 않았다', () => {
   const { doc, rerender } = setup()
   addPhoto(doc, photo('a', 1))
   rerender()
-  expect(screen.getByRole('button', { name: '사진 1 보이기', pressed: true })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '사진 1 내 화면에서만 숨기기', pressed: false })).toBeInTheDocument()
 })
 
 test('Alt+↑로 앞으로 보낸다', async () => {
@@ -106,8 +114,8 @@ test('아이패드: 손잡이를 손가락으로 끌어 맨 앞으로 놓는다'
   expect(readPhotos(doc).map((p) => p.id)).toEqual([...before].reverse())
 })
 
-test('순서를 바꾸고 빼면 한 일을 알린다', async () => {
-  const { doc, rerender } = setup()
+test('순서를 바꾸면 알리고, 빼면 노트의 알림에 맡긴다(#443-12)', async () => {
+  const { doc, props, rerender } = setup()
   addPhoto(doc, photo('a', 1))
   addPhoto(doc, photo('b', 2))
   rerender()
@@ -115,6 +123,20 @@ test('순서를 바꾸고 빼면 한 일을 알린다', async () => {
   screen.getByRole('button', { name: '사진 2 순서 바꾸기' }).focus()
   await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
   expect(said).toHaveTextContent('사진 2 순서를 바꿨어요')
-  await userEvent.click(screen.getByRole('button', { name: '사진 1 빼기' }))
-  expect(said).toHaveTextContent('사진을 뺐어요: 사진 1')
+  await userEvent.click(screen.getByRole('button', { name: '사진 1 모두에게서 빼기' }))
+  expect(props.inStep).toHaveBeenCalledOnce()
+  expect(props.onRemoved).toHaveBeenCalledOnce()
+})
+
+// #452 줄을 누르면 손잡이가 뜨는 도구로 고른다. 내 화면에서 숨긴 사진은 고를 것이 없다.
+test.each([
+  { name: '보이는 사진', hidden: new Set<string>(), picks: 1 },
+  { name: '숨긴 사진', hidden: new Set(['a']), picks: 0 },
+])('줄 누르기: $name', async ({ hidden, picks }) => {
+  const onPick = vi.fn()
+  const { doc, rerender } = setup({ hidden, onPick })
+  addPhoto(doc, photo('a', 1))
+  rerender()
+  await userEvent.click(screen.getByRole('button', { name: '사진 1, 붙인 사람 졸린 수달' }))
+  expect(onPick).toHaveBeenCalledTimes(picks)
 })

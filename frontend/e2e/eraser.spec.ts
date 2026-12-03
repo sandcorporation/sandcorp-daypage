@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { addStroke } from '../src/page/doc'
 import { createNote, Hands, nextFrames, openNote, penEraserStroke, savedStrokes, watchNote, zoomIn, type Pt } from './helpers'
 
@@ -68,6 +68,8 @@ test('#344 이 장 모두 지우기는 남의 획까지 지우고, 되돌리면 
     const box = (await page.locator('.page-frame').boundingBox())!
     await (await Hands.on(page)).mouseStroke([{ x: box.x + 100, y: box.y + 200 }, { x: box.x + 200, y: box.y + 240 }])
     await expect.poll(() => seen.strokes(), { intervals: [20, 50, 100] }).toBe(2)
+    // 확인 창은 화면 쪽 획 수를 센다: A의 획 a1이 화면 쪽 문서에 닿아 그려진 것(내 획과 둘)을 사건으로 기다린다(#456)
+    await expect(page.locator('canvas[data-strokes]')).toHaveAttribute('data-strokes', '2')
     await page.getByRole('button', { name: /^지우개/ }).first().click()
     await page.locator('button[aria-haspopup="dialog"]').filter({ has: page.locator('.width-name') }).click()
     await page.getByRole('button', { name: '이 장 모두 지우기' }).click()

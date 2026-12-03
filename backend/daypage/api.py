@@ -14,7 +14,7 @@ from ninja import Field, NinjaAPI, Schema
 from ninja.security import django_auth
 
 from . import health as health_checks
-from . import broadcast, clock, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
+from . import broadcast, clock, member_state, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
 from .models import Note, NoteBan, NoteMember, Page, Photo, Suggestion
 
 
@@ -73,6 +73,11 @@ def page_info(page: Page) -> dict:
     }
 
 
+def open_page_info(note: Note, page: Page) -> dict:
+    """지금 쓰는 장: page_info에 실제로 열린 때를 더한다. 앞 장을 바로 보관했으면 openedAt(지난 경계)보다 늦다(#443-33)."""
+    return {**page_info(page), "startedAt": pages.current_opened_at(note).astimezone(clock.KST).isoformat()}
+
+
 @api.get("/health", auth=None)
 def health(request, scope: Literal["ready"] | None = None):
     """외부 감시(전체)와 compose healthcheck·배포 스모크(scope=ready: db·redis만)가 본다.
@@ -118,6 +123,8 @@ def me(request):
             "isOwner": m.note.owner_id == request.user.id,
             "memberCount": m.member_count,
             "memberLimit": m.note.member_limit,
+            # 운영자가 닫은 노트: 홈 카드가 닫힘을 알린다
+            "closed": m.note.closed_at is not None,
         }
         for m in memberships
     ]
@@ -188,6 +195,8 @@ MAX_MEMBER_LIMIT = 1000
 class CreateNoteIn(Schema):
     name: str | None = None
     memberLimit: int | None = None
+    # 새 페이지 시각(KST 0~23시, 봉인 시각). 없으면 0시
+    sealHour: int | None = None
 
 
 def clean_limit(limit: int | None) -> int | None:
@@ -198,6 +207,15 @@ def clean_limit(limit: int | None) -> int | None:
     if limit > MAX_MEMBER_LIMIT:
         raise ApiError(400, "invalid_limit", f"정원은 {MAX_MEMBER_LIMIT}명까지예요.")
     return limit
+
+
+def clean_seal_hour(hour: int | None) -> int:
+    """봉인 시각(KST 0~23시). 없으면 0시."""
+    if hour is None:
+        return 0
+    if not 0 <= hour <= 23:
+        raise ApiError(400, "bad_seal_hour", "봉인 시각은 0시부터 23시 사이예요.")
+    return hour
 
 
 def clean_name(name: str | None) -> str:
@@ -211,7 +229,10 @@ def clean_name(name: str | None) -> str:
 def create_note(request, body: CreateNoteIn):
     moderation.check_user(request.user)
     note = Note.objects.create(
-        name=clean_name(body.name), owner=request.user, member_limit=clean_limit(body.memberLimit)
+        name=clean_name(body.name),
+        owner=request.user,
+        member_limit=clean_limit(body.memberLimit),
+        seal_hour=clean_seal_hour(body.sealHour),
     )
     membership.join(note, request.user)
     return {"id": note.id, "url": share_url(note.id)}
@@ -225,20 +246,28 @@ def preview(request, note_id: str):
 
 
 @api.get("/notes/{note_id}")
-def note_detail(request, note_id: str):
+def note_detail(request, note_id: str, join: bool = True):
+    """노트 읽기. 기본은 링크로 처음 여는 길이라 참여자가 아니면 참여시킨다. join=false 는 열어 둔 화면이 다시 읽는 길
+    (장 교체 뒤)이라 참여시키지 않는다: 그 사이 나간 사람이 다시 참여자가 되면 안 된다(#404)."""
     note = get_object_or_404(Note, pk=note_id)
     moderation.check_note(note, request.user)
-    try:
-        member = membership.join(note, request.user)
-    except membership.NoteFull:
-        raise ApiError(403, "note_full", "이 노트는 정원이 찼어요.")
+    if join:
+        try:
+            member = membership.join(note, request.user)
+        except membership.NoteFull:
+            raise ApiError(403, "note_full", "이 노트는 정원이 찼어요.")
+    else:
+        member = membership.membership(note.id, request.user)
+        state = member_state.state_of(is_member=member is not None, is_banned=False, was_member=True)
+        if (refusal := member_state.read_refusal(state)) is not None:
+            raise ApiError(403, refusal, "이 노트에서 나갔어요.")
     page = pages.open_page(note)
     return {
         "id": note.id,
         "name": note.name,
         "url": share_url(note.id),
         "isOwner": note.owner_id == request.user.id,
-        "page": page_info(page),
+        "page": open_page_info(note, page),
         "sealHour": note.seal_hour,
         # 옛 번들(봉인 시각 배포 전)을 띄워 둔 탭이 페이지 교체 때 다시 읽어도 죽지 않게 당분간 같이 준다(GlitchTip #102).
         # 2026-11 이후 지워도 된다.
@@ -307,9 +336,7 @@ def update_note(request, note_id: str, body: UpdateNoteIn):
             note.member_limit = limit
         rescheduled = None
         if body.sealHour is not None:
-            if not 0 <= body.sealHour <= 23:
-                raise ApiError(400, "bad_seal_hour", "봉인 시각은 0시부터 23시 사이예요.")
-            note.seal_hour = body.sealHour
+            note.seal_hour = clean_seal_hour(body.sealHour)
             rescheduled = pages.reschedule_open_page(note)
         note.save()
         if body.name is not None or "memberLimit" in body.model_fields_set:
@@ -334,7 +361,7 @@ def update_note(request, note_id: str, body: UpdateNoteIn):
         "name": note.name,
         "memberLimit": note.member_limit,
         "sealHour": note.seal_hour,
-        "page": page_info(pages.open_page(note)),
+        "page": open_page_info(note, pages.open_page(note)),
     }
 
 
@@ -415,6 +442,8 @@ def sealed_pages(request, note_id: str):
             "closedAt": closed.astimezone(clock.KST).isoformat(),
             "participantCount": p.participant_count,
             "strokeCount": p.stroke_count,
+            "textBoxCount": p.text_box_count,
+            "photoCount": p.photo_count,
             # 그날 쓰던 종이(종이 설정 전에 봉인한 장은 기본 줄 노트)
             "paper": paper.normalize(p.paper),
         }
@@ -542,10 +571,20 @@ def note_members(request, note_id: str):
             for m in members
         ],
         "kicked": [
-            {"id": b.id, "nickname": b.nickname, "at": b.created_at.isoformat()}
+            {"id": b.id, "nickname": b.nickname, "color": b.color, "at": b.created_at.isoformat()}
             for b in NoteBan.objects.filter(note=note).order_by("-created_at")
         ],
     }
+
+
+@api.post("/notes/{note_id}/leave")
+def leave_note(request, note_id: str):
+    """참여자가 스스로 노트에서 나간다. 같은 링크로 다시 들어올 수 있다. 만든 사람은 나갈 수 없다(노트 지우기만)."""
+    note = member_note(request, note_id)
+    if note.owner_id == request.user.id:
+        raise ApiError(400, "owner_cannot_leave", "노트를 만든 사람은 나갈 수 없어요. 노트를 지우면 모두에게서 사라져요.")
+    membership.leave(note, NoteMember.objects.get(note=note, user=request.user))
+    return HttpResponse(status=204)
 
 
 @api.post("/notes/{note_id}/members/{member_id}/kick")
@@ -562,9 +601,10 @@ def kick_member(request, note_id: str, member_id: int):
 
 @api.delete("/notes/{note_id}/kicked/{ban_id}")
 def allow_again(request, note_id: str, ban_id: int):
-    """내보낸 사람을 다시 들어올 수 있게 한다(다시 들어오면 새 닉네임을 받는다)."""
+    """내보낸 사람을 다시 들어올 수 있게 한다. 내보내기 전의 닉네임·색으로 참여자에 되돌린다(정원이 찼거나 그 닉네임을
+    다른 참여자가 쓰면 차단만 풀고, 다시 들어올 때 새로 받는다)."""
     note = owned_note(request, note_id)
-    get_object_or_404(NoteBan, pk=ban_id, note=note).delete()
+    membership.readmit(get_object_or_404(NoteBan, pk=ban_id, note=note))
     # 참여 수는 그대로지만, 열어 둔 참여자 창이 「내보낸 사람」 목록을 다시 읽게 한다
     membership.announce_info(note.id)
     return HttpResponse(status=204)

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
-import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused, rotateButton } from './helpers'
+import { expect, test, type Page } from './fixtures'
+import { caretAtEnd, editorFocusSettled, openNote, newBoxFocused, rotateButton, lockView } from './helpers'
 
 // #325 글 상자를 쓰다가 보기 단추(돌리기·확대·잉크 색)를 누르면 단추 동작만 하고 그 상자에 계속 쓴다.
 // 「편집 중으로 보이는데 키가 단축키로 가는」 상태가 없다(R 보기 돌리기·E 지우개·F 집중이 먹히지 않는다).
@@ -22,7 +22,7 @@ test.describe('#325 1280 마우스', () => {
     await newBoxFocused(page)
     await page.keyboard.insertText('hello')
     await expect.poll(() => saved.boxes().length).toBe(1)
-    await page.getByRole('button', { name: '시계 방향으로 돌리기', exact: true }).click()
+    await page.getByRole('button', { name: '화면 시계 방향으로 돌리기', exact: true }).click()
     await expect(page.locator('.rotate-control')).toHaveAttribute('data-changed', 'true')
     await page.getByRole('button', { name: '확대', exact: true }).click()
     await expectStillWriting(page)
@@ -119,7 +119,7 @@ test.describe('#336 1280 키보드', () => {
 test.describe('#325 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#325 390 쓰다가 돌리기·뒤집기를 누르고 「abc r」을 치면 상자에 들어가고 보기는 그대로다', async ({ page }) => {
+  test('#325 390 쓰다가 돌리기·뒤집기를 누르고 「abc r」을 치면 상자에 들어가고 보기는 그대로다', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
@@ -127,7 +127,7 @@ test.describe('#325 폰 터치 390', () => {
     await newBoxFocused(page)
     await page.keyboard.type('시험 상자')
     await expect.poll(() => saved.boxes().length).toBe(1)
-    await (await rotateButton(page, '시계 방향으로 돌리기')).tap()
+    await (await rotateButton(page, '화면 시계 방향으로 돌리기')).tap()
     await (await rotateButton(page, '좌우 뒤집기')).tap()
     await expectStillWriting(page)
     await page.keyboard.type('abc r')
@@ -194,8 +194,9 @@ test.describe('#343 1280 마우스', () => {
 test.describe('#343 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어간다', async ({ page }) => {
+  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어간다', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
+    await lockView(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
     await page.touchscreen.tap(frame.x + frame.width * 0.2, frame.y + frame.height / 4)

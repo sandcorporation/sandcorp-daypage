@@ -1,10 +1,11 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
+import { nightlyFor } from './nightly'
 import { Hands, newBoxFocused, nextFrames, openNote, zoomPercent } from './helpers'
 
 // #326 태블릿 터치: ⠿ 손잡이는 누른 상자에만 뜨고, 그 손잡이로 건 서식은 그 상자에만 들어간다.
 test.use({ viewport: { width: 820, height: 1180 } })
 
-test('#326 820 터치: 상자 둘 중 누른 상자에만 ⠿가 뜨고, 그 ⠿로 건 굵게는 다른 상자에 들어가지 않는다', async ({ page }) => {
+test('#326 820 터치: 상자 둘 중 누른 상자에만 ⠿가 뜨고, 그 ⠿로 건 굵게는 다른 상자에 들어가지 않는다', { tag: '@nightly' }, async ({ page }) => {
   const saved = await openNote(page)
   // 숨길 때 늦추는 전환(마우스가 잠깐 벗어날 때를 위한 0.5초)은 기다리지 않는다
   await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
@@ -39,7 +40,7 @@ test('#326 820 터치: 상자 둘 중 누른 상자에만 ⠿가 뜨고, 그 ⠿
 for (const width of [820, 390]) {
   test.describe(`${width}`, () => {
     test.use({ viewport: { width, height: width === 820 ? 1180 : 844 } })
-    test(`#337 ${width} 터치: 폭 손잡이를 손가락으로 끌면 그 상자의 폭이 바뀐다`, async ({ page }) => {
+    test(`#337 ${width} 터치: 폭 손잡이를 손가락으로 끌면 그 상자의 폭이 바뀐다`, nightlyFor(width), async ({ page }) => {
       await openNote(page)
       await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
       const hands = await Hands.on(page)
@@ -93,7 +94,7 @@ test.describe('#357 펜 감지 뒤 손가락 × 손잡이', () => {
     }],
   ]
   for (const [name, setView] of views) {
-    test(`${name}: 폭 손잡이·⠿를 손가락으로 끌어도 폭·자리는 그대로다`, async ({ page }) => {
+    test(`${name}: 폭 손잡이·⠿를 손가락으로 끌어도 폭·자리는 그대로다`, { tag: '@nightly' }, async ({ page }) => {
       const saved = await openNote(page)
       await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
       const hands = await Hands.on(page)

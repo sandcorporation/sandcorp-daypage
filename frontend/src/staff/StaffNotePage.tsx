@@ -3,7 +3,8 @@ import { useNavigate, useParams } from 'react-router'
 import { api, ApiError } from '../api/client'
 import { SealedPageView } from '../history/HistoryPage'
 import { photoBase } from '../page/photos'
-import { formatPageKey, formatShortDate, seqSuffix } from '../note/time'
+import { pageCounts } from '../history/pageCounts'
+import { formatShortDate, parsePageKey, seqTail } from '../note/time'
 import { normalizePaper } from '../page/paper'
 import { ErrorScreen } from '../pages/ErrorScreen'
 import '../note/note.css'
@@ -16,15 +17,28 @@ type StaffNote = {
   paper: unknown
   /** 지금 쓰는 장의 키 */
   openPage: string
+  /** 지금 쓰는 장이 열린 때 */
+  openPageOpenedAt: string
   closed: { at: string; reason: string } | null
   members: { id: number; userId: number; nickname: string; color: string }[]
-  pages: { key: string; date: string; seq: number; participantCount: number; strokeCount: number; paper: unknown }[]
+  pages: { key: string; date: string; seq: number; openedAt: string; closedAt: string; participantCount: number; strokeCount: number; textBoxCount: number | null; photoCount?: number; paper: unknown }[]
 }
 
 /**
  * 운영자 보기: 노트 하나의 오늘 페이지와 지난 페이지를 읽기 전용으로 본다.
  * 참여자가 되지 않고, 열 때마다 운영자 기록에 남는다. 닫기·정지는 운영자 페이지(/admin)에서 한다.
  */
+/** 페이지 키를 「12월 3일 (목) 2번째 장」 꼴로(「2번째」만으로는 무엇의 순번인지 안 읽힌다) */
+function pageName(key: string): string {
+  const { date, seq } = parsePageKey(key)
+  return dayName(date, seq)
+}
+
+/** 좁은 폭에서 줄은 날짜와 순번 사이에서 바뀐다: 「2번째 장」은 한 덩어리다(「장」만 다음 줄로 가지 않게, #430-5) */
+function dayName(date: string, seq: number): string {
+  return formatShortDate(date) + seqTail(seq).replace('번째 장', '번째\u00a0장')
+}
+
 export function StaffNotePage() {
   const { noteId = '', pageKey } = useParams()
   const navigate = useNavigate()
@@ -49,12 +63,14 @@ export function StaffNotePage() {
   if (!note) return <div className="grid-bg" />
 
   const days = [
-    { key: note.openPage, label: '열린 페이지', meta: '지금 쓰는 중', paper: note.paper },
+    // 열린 장은 끝이 없다: 저장한 때가 기간의 끝이 된다
+    { key: note.openPage, label: '열린 페이지', meta: '지금 쓰는 중', paper: note.paper, span: { openedAt: note.openPageOpenedAt } },
     ...note.pages.map((p) => ({
       key: p.key,
-      label: formatShortDate(p.date) + seqSuffix(p.seq),
-      meta: `쓴 사람 ${p.participantCount}명 · 획 ${p.strokeCount}개`,
+      label: dayName(p.date, p.seq),
+      meta: pageCounts(p.participantCount, p.strokeCount, p.textBoxCount, p.photoCount),
       paper: p.paper,
+      span: { openedAt: p.openedAt, closedAt: p.closedAt },
     })),
   ]
   const selected = days.find((d) => d.key === pageKey) ?? days[0]
@@ -106,8 +122,9 @@ export function StaffNotePage() {
           noteId={noteId}
           noteName={note.name}
           pageKey={selected.key}
-          label={selected.key === note.openPage ? `열린 페이지 · ${formatPageKey(selected.key)}` : undefined}
+          label={selected.key === note.openPage ? `열린 페이지 · ${pageName(selected.key)}` : pageName(selected.key)}
           paper={normalizePaper(selected.paper)}
+          span={selected.span}
           src={`/api/admin/notes/${noteId}/pages/${selected.key}`}
           photos={photoBase(noteId, true)}
         />
