@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { nightlyFor } from './nightly'
 import { Hands, openNote } from './helpers'
 
 // #415-13 390 도구 막대는 옆으로 밀다 멈추면 단추가 반쯤 잘린 채 서지 않고 칸 경계에 선다.
@@ -6,7 +7,7 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 
 // #420-6 처음 연 자리에서 오른쪽 끝 칸이 반쯤 걸치지 않고, 탭만 할 때는 스냅(data-swipe)을 켜지 않는다.
 for (const width of [360, 390]) {
-  test(`${width} 도구 막대는 처음 연 자리에서 끝 칸이 걸치지 않고 탭으로는 스냅이 켜지지 않는다`, async ({ page }) => {
+  test(`${width} 도구 막대는 처음 연 자리에서 끝 칸이 걸치지 않고 탭으로는 스냅이 켜지지 않는다`, nightlyFor(width), async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await openNote(page)
     const bar = page.getByRole('navigation', { name: '도구' })
@@ -36,7 +37,7 @@ for (const width of [360, 390]) {
   })
 }
 
-test('390 도구 막대를 중간까지 밀면 가장 가까운 단추 경계로 붙는다', async ({ page }, testInfo) => {
+test('390 도구 막대를 중간까지 밀면 가장 가까운 단추 경계로 붙는다', { tag: '@nightly' }, async ({ page }, testInfo) => {
   await openNote(page)
   const bar = page.getByRole('navigation', { name: '도구' })
   const box = (await bar.boundingBox())!

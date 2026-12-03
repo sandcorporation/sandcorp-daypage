@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { openNote, newBoxFocused } from './helpers'
 
 // #82 더해 고르기는 터치 기기에서만 보인다(마우스 기기에서는 shift+누르기를 쓴다)
@@ -69,7 +69,7 @@ test('#89 R·Shift+R·M·Shift+0 단축키와 버튼, 90도에서 맞춤 배율�
   expect(await matrixOf(page)).toBe('none')
 })
 
-test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 줄로 모이고, 펼친 돌리기 알약은 화면 안에서 겹치지 않으며 Esc로 닫힌다', async ({ page }) => {
+test('#89·#395 폰 폭 390px: 아래 도구가 왼쪽 아래 48px 알약 한 줄로 모이고, 펼친 돌리기 알약은 화면 안에서 겹치지 않으며 Esc로 닫힌다', { tag: '@nightly' }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await openNote(page)
   await page.keyboard.press('r')

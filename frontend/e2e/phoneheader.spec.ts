@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
+import { nightlyFor } from './nightly'
 import { fakePeers, openNote } from './helpers'
 
 // #420-7 #420-15 폰 머리: 360·390 에서 단추 줄이 한 줄이고, 아이콘 단추는 눈에 보이는 40px(#443-23) 이고 누르는 자리는 그보다 넓다(위아래 44px).
@@ -6,7 +7,7 @@ for (const width of [360, 390]) {
   test.describe(`${width}`, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: true, isMobile: true })
 
-    test(`${width} 머리는 이름 줄과 단추 줄 두 줄이고 아이콘 단추의 누르는 자리가 44px 이다`, async ({ page }, testInfo) => {
+    test(`${width} 머리는 이름 줄과 단추 줄 두 줄이고 아이콘 단추의 누르는 자리가 44px 이다`, nightlyFor(width), async ({ page }, testInfo) => {
       // 접속자가 여럿이어도(얼굴 + 「+n」) 단추 줄이 한 줄이다. 390 은 앞의 얼굴 둘만(spec S38a)
       const setPeers = await fakePeers(page)
       await openNote(page)

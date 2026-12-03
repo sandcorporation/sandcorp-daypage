@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { createNote, freshKakaoId, Hands, sealedPage, sealNow, todayPage } from './helpers'
 import { asksOnUnload, connected, dialogOf } from './leavehistory'
 

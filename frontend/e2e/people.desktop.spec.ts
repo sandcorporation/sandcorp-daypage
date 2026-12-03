@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
+import { nightlyFor } from './nightly'
 import * as decoding from 'lib0/decoding'
 import * as encoding from 'lib0/encoding'
 import { fakePeers, nextFrames, openNote } from './helpers'
@@ -21,7 +22,7 @@ for (const size of [
 ]) {
   // 1280에서는 얼굴 6개라 「+N」이 서려면 7명이 넘어야 한다
   const others = size.width >= 1280 ? 8 : 4
-  test(`#220 ${size.width} 폭에서 ${others + 1}명: 「+N」을 눌러 모두 보고, 머리글과 지면은 그대로다`, async ({ page }) => {
+  test(`#220 ${size.width} 폭에서 ${others + 1}명: 「+N」을 눌러 모두 보고, 머리글과 지면은 그대로다`, nightlyFor(size.width), async ({ page }) => {
     await page.setViewportSize(size)
     const setPeers = await fakePeers(page)
     await openNote(page)
@@ -105,7 +106,7 @@ const touchTarget = (button: Locator) =>
 test.describe('#246 터치', () => {
   test.use({ hasTouch: true })
   for (const [width, height] of [[390, 844], [768, 1024]]) {
-    test(`#246 ${width} 터치: 얼굴을 누르면 두 사람 이름이 보인다`, async ({ page }) => {
+    test(`#246 ${width} 터치: 얼굴을 누르면 두 사람 이름이 보인다`, nightlyFor(width), async ({ page }) => {
       const { button, list } = await twoPeople(page, width, height)
       const target = await touchTarget(button)
       expect(target.width).toBeGreaterThanOrEqual(44)
@@ -151,7 +152,7 @@ function withMemberCount(message: Buffer, memberCount: number): Buffer {
 
 // #220 「참여 N명」 배지의 자릿수가 바뀌어도 머리글 줄은 그대로다
 for (const width of [390, 768, 1024, 1280]) {
-  test(`#220 ${width} 폭: 참여 인원이 9명이든 10명이든 배지 폭과 머리글 높이가 같다`, async ({ page }) => {
+  test(`#220 ${width} 폭: 참여 인원이 9명이든 10명이든 배지 폭과 머리글 높이가 같다`, nightlyFor(width), async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     let memberCount = 9
     // 머리말은 REST로 한 번, 웹소켓에 연결하면 note_info로 한 번 더 온다(#222). 둘 다 같은 수로 바꾼다.

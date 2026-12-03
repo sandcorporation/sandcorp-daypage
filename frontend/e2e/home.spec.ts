@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Browser, type Locator, type Page } from './fixtures'
 import { apiAs, freshKakaoId, STAFF_KAKAO_ID } from './helpers'
 
 // #171 운영 조치로 막힌 삭제 글이 확인 창 안·화면 안에 뜬다, 정지된 사람의 홈 알림(390). 키보드로 노트 만들기, 이름 없는 단추.
@@ -24,7 +24,7 @@ const inView = (l: Locator) => l.evaluate((el) => {
 })
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)
 
-test('#171 390 닫힌 노트를 지우려 하면 운영 사유가 확인 창 안·화면 안에 뜨고, Tab은 창 안에서 돌고 Esc는 휴지통으로 돌아간다', async ({ page, browser }) => {
+test('#171 390 닫힌 노트를 지우려 하면 운영 사유가 확인 창 안·화면 안에 뜨고, Tab은 창 안에서 돌고 Esc는 휴지통으로 돌아간다', { tag: '@nightly' }, async ({ page, browser }) => {
   const id = await ownerWithNote(page, 'e2e 닫힌 노트')
   const { staff, close } = await asStaff(browser)
   await staff('POST', `/api/admin/notes/${id}/close`, { reason: 'e2e 신고 접수' })
@@ -55,7 +55,7 @@ test('#171 390 닫힌 노트를 지우려 하면 운영 사유가 확인 창 안
   expect(await noSideScroll(page)).toBe(true)
 })
 
-test('#171 390 정지된 사람: 홈 알림이 화면 안에 있고, 자기 노트를 지우려 하면 정지 사유가 창 안에 뜬다', async ({ page, browser }) => {
+test('#171 390 정지된 사람: 홈 알림이 화면 안에 있고, 자기 노트를 지우려 하면 정지 사유가 창 안에 뜬다', { tag: '@nightly' }, async ({ page, browser }) => {
   const id = await ownerWithNote(page, 'e2e 정지된 사람 노트')
   const { staff, close } = await asStaff(browser)
   const { ownerId } = (await staff('GET', `/api/admin/notes/${id}`)) as { ownerId: number }
@@ -76,7 +76,7 @@ test('#171 390 정지된 사람: 홈 알림이 화면 안에 있고, 자기 노�
   expect(await inView(dialog.getByRole('alert'))).toBe(true)
 })
 
-test('키보드만으로 홈에서 노트를 만들면 노트 제목에 초점이 오고, 머리글을 Tab으로 지나 링크 공유까지 간다', async ({ page }) => {
+test('키보드만으로 홈에서 노트를 만들면 노트 제목에 초점이 오고, 머리글을 Tab으로 지나 링크 공유까지 간다', { tag: '@nightly' }, async ({ page }) => {
   await apiAs(page.context(), freshKakaoId())
   await page.goto('/')
   const input = page.getByRole('textbox')
@@ -96,7 +96,7 @@ test('키보드만으로 홈에서 노트를 만들면 노트 제목에 초점�
   await expect(share).toBeFocused()
 })
 
-test('390 홈·노트·기록·없는 노트에 이름 없는 단추·링크가 없고 옆으로 밀리지 않는다', async ({ page }) => {
+test('390 홈·노트·기록·없는 노트에 이름 없는 단추·링크가 없고 옆으로 밀리지 않는다', { tag: '@nightly' }, async ({ page }) => {
   const id = await ownerWithNote(page, 'e2e 이름 시험')
   const unnamed = () =>
     page.evaluate(() =>

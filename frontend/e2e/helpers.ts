@@ -60,6 +60,36 @@ export async function openNote(page: Page, { kakaoId = 9001 }: { kakaoId?: numbe
   }
 }
 
+/**
+ * 크기마다 같은 흐름을 도는 칸을 한 시험으로 묶는다(#437). 첫 크기에서 노트를 열고, 다음 크기부터는 같은 노트를 그 크기로 새로 읽는다
+ * (브라우저 문맥·로그인·노트 만들기를 크기마다 되풀이하지 않는다. 저장소는 비워서 크기마다 새 방문과 같게 읽는다).
+ * 호출 전에 route·addInitScript 를 걸어 두면 모든 크기에 적용된다. 한 시험 3초 한도 때문에 한 번에 3크기 안팎으로 묶는다.
+ */
+export async function eachSize<S extends { width: number; height: number }>(page: Page, sizes: readonly S[], body: (size: S) => Promise<void>): Promise<Saved> {
+  await page.setViewportSize(sizes[0])
+  const saved = await openNote(page)
+  for (const [i, size] of sizes.entries()) {
+    if (i > 0) {
+      // 집중 모드는 전체 화면이라 크기를 바꾸려면 먼저 나온다
+      await page.evaluate(() => document.fullscreenElement && document.exitFullscreen())
+      await page.setViewportSize(size)
+      await page.evaluate(() => {
+        localStorage.clear()
+        sessionStorage.clear()
+      })
+      await page.reload()
+      await page.locator('.page-frame').waitFor()
+    }
+    await body(size)
+  }
+  return saved
+}
+
+/** 목록을 n개씩 묶는다(크기 행렬을 한 시험 몇 크기씩으로 나눌 때) */
+export function chunks<T>(xs: readonly T[], n: number): T[][] {
+  return Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n))
+}
+
 /** 저장된 획이 n개가 될 때까지 기다린다(고정 대기 없이 사건을 폴링). */
 export async function savedStrokes(_page: Page, saved: Saved, n: number): Promise<SavedStroke[]> {
   await expect.poll(() => saved.strokes().length, { timeout: 2_000, intervals: [20, 50, 100] }).toBe(n)

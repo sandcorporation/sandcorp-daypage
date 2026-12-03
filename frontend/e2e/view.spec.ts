@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { Hands, nextFrames, openNote, zoomIn, zoomPercent, type Pt, type Saved } from './helpers'
 
 // #89 보기 돌리기(90도)·좌우 뒤집기: 어느 상태에서도 입력이 손끝 자리에 맞고, 저장되는 점은 원래 장 좌표다.

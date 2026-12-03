@@ -1,4 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
+import { nightlyFor } from './nightly'
 import { openNote } from './helpers'
 
 // #172 폰 너비(390px) 터치: 아래 단추들이 겹치지 않고, 이름 입력칸과 참여 팝오버가 화면 안에 보인다
@@ -31,7 +32,7 @@ const blockedBy = async (target: Locator) => (await blockedAll(target))[0].reaso
 
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= 390)
 
-test('#172 아래 단추들이 모두 화면 안에 있고 서로 덮지 않는다', async ({ page }) => {
+test('#172 아래 단추들이 모두 화면 안에 있고 서로 덮지 않는다', { tag: '@nightly' }, async ({ page }) => {
   await openNote(page)
   // 선택 도구에서는 손가락·화면 묶음에 '더해 고르기'가 더해져 가장 넓다
   await page.getByRole('button', { name: '선택·이동' }).click()
@@ -44,7 +45,7 @@ test('#172 아래 단추들이 모두 화면 안에 있고 서로 덮지 않는�
   expect(await noSideScroll(page)).toBe(true)
 })
 
-test('#172 이름 입력칸이 보이고 머리말 팝오버가 화면 안에 있다', async ({ page }) => {
+test('#172 이름 입력칸이 보이고 머리말 팝오버가 화면 안에 있다', { tag: '@nightly' }, async ({ page }) => {
   await openNote(page)
   await page.getByRole('button', { name: /^노트 이름 바꾸기/ }).click()
   const input = page.getByRole('textbox', { name: '노트 이름' })
@@ -67,7 +68,7 @@ test('#172 이름 입력칸이 보이고 머리말 팝오버가 화면 안에 �
 
 // #287 폰의 도구 막대는 가로 스크롤 상자라 그 안의 창은 잘린다. 글꼴 목록은 보이고 탭으로 골라져야 한다.
 for (const width of [375, 390, 412]) {
-  test(`#287 ${width} 폭에서 글꼴 목록이 보이고 탭으로 글꼴이 바뀐다`, async ({ page }) => {
+  test(`#287 ${width} 폭에서 글꼴 목록이 보이고 탭으로 글꼴이 바뀐다`, nightlyFor(width), async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await openNote(page)
     await page.getByRole('button', { name: '글씨', exact: true }).tap()
@@ -100,7 +101,7 @@ test('#425·#428 360 화면 고정 중에는 「돌리기·배율」로 펼쳐 �
 
 for (const width of [360, 390]) {
   for (const locked of [false, true]) {
-    test(`#428 ${width} 화면 고정 ${locked ? '켬' : '끔'} + 오프라인: 아래 막대는 한 줄이다`, async ({ page }) => {
+    test(`#428 ${width} 화면 고정 ${locked ? '켬' : '끔'} + 오프라인: 아래 막대는 한 줄이다`, nightlyFor(width), async ({ page }) => {
       await page.setViewportSize({ width, height: 780 })
       await openNote(page)
       if (locked) await page.getByRole('button', { name: /^화면 고정/ }).tap()

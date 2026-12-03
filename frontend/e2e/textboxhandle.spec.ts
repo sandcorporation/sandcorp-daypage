@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { Hands, newBoxFocused, openNote } from './helpers'
 
 // #383 펜·손가락: 폭 손잡이의 넓힌 누르는 영역(#337)으로 끄는 길은 그대로, 끌지 않고 뗀 톡이 보이는 손잡이 밖이면 그 자리에 새 상자가 생긴다.
@@ -6,7 +6,7 @@ for (const width of [820, 390]) {
   test.describe(`${width}`, () => {
     test.use({ viewport: { width, height: width === 820 ? 1180 : 844 } })
     for (const input of ['finger', 'pen'] as const) {
-      test(`#383 ${width} ${input === 'pen' ? '펜' : '손가락'}: 넓힌 영역을 끌면 폭이 바뀌고, 톡 누르면 그 자리에 새 상자가 생긴다`, async ({ page }) => {
+      test(`#383 ${width} ${input === 'pen' ? '펜' : '손가락'}: 넓힌 영역을 끌면 폭이 바뀌고, 톡 누르면 그 자리에 새 상자가 생긴다`, { tag: '@nightly' }, async ({ page }) => {
         const saved = await openNote(page)
         await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
         const hands = await Hands.on(page)

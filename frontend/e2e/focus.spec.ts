@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, openNote, savedStrokes } from './helpers'
 
 // #173 확인 창의 초점 가둠·돌려주기. 지워지거나 disabled가 된 요소의 초점은 실제 브라우저에서만 드러난다.

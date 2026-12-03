@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { createNote, freshKakaoId } from './helpers'
 
 // #185 참여자가 스스로 나간다: 확인 뒤 홈으로 가고, 같은 링크로 다시 들어올 수 있다. 주인에게는 나가기가 없다.

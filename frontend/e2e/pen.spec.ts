@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { Hands, frameScale, nextFrames, openNote, savedStrokes, scrollTopOf, zoomIn } from './helpers'
 
 // #34 펜 전용 모드·팜 리젝션, 펜 압력, #67 잘린 좌표 펴기

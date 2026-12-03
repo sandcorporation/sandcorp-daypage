@@ -1,0 +1,121 @@
+# PR 검사 e2e 에서 빠진 폭·기기 칸을 main 에서 매일 밤 돈다(#437). 칸을 지운 것이 아니다: `@nightly` 태그가 달린 칸(frontend/e2e/nightly.ts)만 `pnpm e2e:nightly` 로 돈다.
+# 한 잡·일꾼 1(쪼개기 없음). 실패하면 마지막 단계가 GITHUB_TOKEN·gh 로 라벨 `nightly-fail` 이슈에 알린다: 열린 이슈가 있으면 댓글만, 없으면 새로 연다.
+# 실패한 칸 이름은 Playwright json 리포터 결과(frontend/test-results/report.json, playwright.config.ts)에서 뽑는다. 따로 쓰는 알림 길(웹훅·secret)은 없다.
+#
+# 보안 규칙(공개 저장소): pull_request·pull_request_target 없음, GitHub 호스팅 실행기만, 액션은 SHA 고정, 사용자 secret 없음(기본 GITHUB_TOKEN 만), 권한은 contents: read·issues: write.
+name: e2e-nightly
+
+on:
+  schedule:
+    - cron: "17 18 * * *" # 매일 03:17 KST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write # 실패 알림 이슈(마지막 단계)
+
+jobs:
+  e2e-nightly:
+    # main 에서만(workflow_dispatch 는 다른 갈래에서도 누를 수 있어 ref 로 막는다)
+    if: github.ref == 'refs/heads/main'
+    # PR 검사와 같은 3분 규칙(#437): 쪼개지 않고 한 잡·일꾼 1 로 4분 안에 든다
+    timeout-minutes: 4
+    # PR 검사 e2e(pr-check.yml)에서 빠진 폭·기기 칸(`@nightly` 태그, frontend/e2e/nightly.ts)만 돈다. 환경은 그 잡과 같다.
+    # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+        env:
+          POSTGRES_DB: daypage
+          POSTGRES_USER: daypage
+          POSTGRES_PASSWORD: daypage
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U daypage -d daypage"
+          --health-interval 1s --health-timeout 5s --health-retries 20
+      redis:
+        image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s --health-timeout 5s --health-retries 20
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: daypage
+      POSTGRES_PASSWORD: daypage
+      UV_LINK_MODE: copy
+      UV_PYTHON_DOWNLOADS: never
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        with:
+          python-version-file: backend/.python-version
+      - run: pip install 'uv>=0.9,<0.10'
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - run: uv sync --frozen
+        working-directory: backend
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm install -g pnpm@10.33.0 # package.json의 packageManager와 맞춘다
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.local/share/pnpm/store
+          key: pnpm-${{ runner.os }}-frontend-${{ hashFiles('frontend/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-frontend-
+      - run: pnpm install --frozen-lockfile
+      # 브라우저는 playwright 판별로 캐시한다(#421). 적중이면 받기를 건너뛰고 시스템 의존성만 깐다.
+      - id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      # 적중이면 러너 이미지에 시스템 라이브러리가 이미 있는지 먼저 본다. 모자랄 때만 apt로 깐다.
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: |
+          # 헤드리스 셸과 전체 Chromium(bfcache 같은 것은 전체에서만 돈다)을 둘 다 본다
+          missing=0
+          for bin in ~/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell ~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome; do
+            [ -x "$bin" ] && ldd "$bin" | grep -q 'not found' && missing=1
+          done
+          if [ "$missing" = 1 ]; then pnpm exec playwright install-deps chromium; fi
+      - run: pnpm e2e:nightly
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: e2e-nightly-results
+          path: frontend/test-results/
+          retention-days: 7
+      # 실패 알림(#437): 라벨 `nightly-fail`(저장소에 미리 만들어 둠)의 열린 이슈가 있으면 댓글만, 없으면 새로 연다.
+      # 실패한 칸 이름은 json 리포터 결과에서 뽑고, 뽑기가 실패해도 run 링크만으로 알린다.
+      - if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body="$RUN_URL"
+          names=$(jq -r '[.suites[]? | recurse(.suites[]?) | .specs[]? | select(.ok == false) | "- \(.file): \(.title) [\(.tests[0].projectName // "-")]"] | unique | .[]' test-results/report.json 2>/dev/null) || names=""
+          if [ -n "$names" ]; then
+            body=$(printf '%s\n\n실패한 칸:\n%s' "$RUN_URL" "$names")
+          fi
+          printf '%s\n' "$body" > "$RUNNER_TEMP/nightly-fail.md"
+          open=$(gh issue list --label nightly-fail --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file "$RUNNER_TEMP/nightly-fail.md"
+          else
+            gh issue create --label nightly-fail --title "밤 e2e 실패 $(date -u +%F)" --body-file "$RUNNER_TEMP/nightly-fail.md"
+          fi

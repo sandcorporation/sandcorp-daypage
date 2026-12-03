@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { askingBack, asksOnUnload, type Before, dialogOf, leaveWhileOffline, WIDTHS } from './leavehistory'
 
 /**
@@ -11,11 +11,12 @@ test.use({ channel: 'chromium', launchOptions: { ignoreDefaultArgs: ['--disable-
 const OTHER: Before = { kind: 'document', path: '/robots.txt' }
 type Marked = Window & { kept?: boolean; persisted?: boolean }
 
-for (const { width, use } of WIDTHS) {
+// bfcache 는 폰 브라우저에서 더 흔해 390 하나로 본다(1280 판은 같은 단언의 되풀이였다, #437).
+for (const { width, use } of WIDTHS.filter((w) => w.width === 390)) {
   test.describe(`${width}`, () => {
     test.use(use)
 
-    test(`#426 ${width} 앞 다른 문서 × 떠나기 × bfcache 복귀: 다시 무장해 뒤로에 묻고, 「떠나기」가 또 앞 문서에 닿는다`, async ({ page }) => {
+    test(`#426 ${width} 앞 다른 문서 × 떠나기 × bfcache 복귀: 다시 무장해 뒤로에 묻고, 「떠나기」가 또 앞 문서에 닿는다`, { tag: '@nightly' }, async ({ page }) => {
       const { noteUrl } = await askingBack(page, OTHER)
       await page.evaluate(() => {
         const w = window as Marked
