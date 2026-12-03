@@ -520,11 +520,13 @@ export async function todayPage(request: APIRequestContext, noteId: string): Pro
 /**
  * 이 노트에서 마지막으로 봉인한 장. 화면은 교체 알림으로 먼저 바뀌어 그때 봉인한 장이 아직 기록에 없을 수 있다: 기록에 오를 때까지 기다린다.
  * 봉인 직후에는 늦게 받은 편집이 더 합쳐질 수 있어 부를 때마다 새로 읽는다.
+ * 기다리는 사건은 「장이 기록에 오른다」이다: 서버가 모아 두던 편집이 저장되며(0.3초마다) 합쳐지는 데 걸리는 시간은 붐비는 실행기에서 1초를 넘기도 해서(#437)
+ * 따로 한도를 두지 않고 시험 한도(3초)까지 사건을 기다린다.
  */
 export async function sealedPage(request: APIRequestContext, noteId: string): Promise<PageDoc> {
   let list: { key: string }[] = []
   await expect
-    .poll(async () => (list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]).length, { timeout: 1_000, intervals: [20, 50, 100] })
+    .poll(async () => (list = (await (await request.get(`/api/notes/${noteId}/pages`)).json()) as { key: string }[]).length, { intervals: [20, 50, 100] })
     .toBeGreaterThan(0)
   const res = await request.get(`/api/notes/${noteId}/pages/${list[list.length - 1].key}`)
   expect(res.ok(), `GET sealed page → ${res.status()}`).toBe(true)
