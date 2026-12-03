@@ -56,7 +56,7 @@ def leave(note: Note, member: NoteMember) -> None:
 
 
 def readmit(ban: NoteBan) -> NoteMember | None:
-    """다시 허용한 사람을 내보내기 전의 닉네임·색·메모 그대로 참여자로 되돌린다(#192). 차단 기록은 지운다.
+    """다시 허용한 사람을 내보내기 전의 닉네임·색 그대로 참여자로 되돌린다(#192). 차단 기록은 지운다.
     정원이 찼거나 그 닉네임을 지금 다른 참여자가 쓰면 되돌리지 못한다(None): 차단만 풀리고 다시 들어올 때 새로 받는다."""
     with transaction.atomic():
         locked = Note.objects.select_for_update().get(pk=ban.note_id)
@@ -73,7 +73,6 @@ def readmit(ban: NoteBan) -> NoteMember | None:
             user_id=ban.user_id,
             nickname=ban.nickname,
             color=ban.color or pick_color([c for _, c in taken]),
-            memo=ban.memo,
         )
 
 

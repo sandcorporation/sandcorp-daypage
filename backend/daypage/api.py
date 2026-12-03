@@ -567,7 +567,6 @@ def note_members(request, note_id: str):
                 "color": m.color,
                 "isOwner": m.user_id == note.owner_id,
                 "lastVisitedAt": m.last_visited_at.isoformat(),
-                "memo": m.memo,
             }
             for m in members
         ],
@@ -576,23 +575,6 @@ def note_members(request, note_id: str):
             for b in NoteBan.objects.filter(note=note).order_by("-created_at")
         ],
     }
-
-
-class MemberMemoIn(Schema):
-    memo: str
-
-
-@api.put("/notes/{note_id}/members/{member_id}/memo")
-def set_member_memo(request, note_id: str, member_id: int, body: MemberMemoIn):
-    """참여자에게 붙이는 메모(#435). 만든 사람만 쓰고, 참여자 목록(만든 사람만)으로만 읽는다. 빈 글이면 지운다."""
-    note = owned_note(request, note_id)
-    member = get_object_or_404(NoteMember, pk=member_id, note=note)
-    memo = " ".join(body.memo.split())
-    limit = NoteMember._meta.get_field("memo").max_length
-    if len(memo) > limit:
-        raise ApiError(400, "memo_too_long", f"메모는 {limit}자까지 쓸 수 있어요.")
-    NoteMember.objects.filter(pk=member.pk).update(memo=memo)
-    return {"memo": memo}
 
 
 @api.post("/notes/{note_id}/leave")

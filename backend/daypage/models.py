@@ -79,8 +79,6 @@ class NoteMember(models.Model):
     color = models.CharField(max_length=7)
     joined_at = models.DateTimeField(auto_now_add=True)
     last_visited_at = models.DateTimeField(auto_now_add=True)
-    # 노트를 만든 사람만 보는 메모(#435). 빈 값이면 없음. 만든 사람 밖의 어떤 응답에도 싣지 않는다.
-    memo = models.CharField(max_length=40, blank=True, default="", db_default="")
 
     class Meta:
         constraints = [
@@ -184,8 +182,6 @@ class NoteBan(models.Model):
     nickname = models.CharField(max_length=40)
     # 내보낼 때의 색. 이 열을 더하기 전에 내보낸 사람은 없다(null): 다시 허용하면 색을 새로 받는다
     color = models.CharField(max_length=7, null=True, blank=True, default=None)
-    # 내보낼 때의 참여자 메모(#435). 다시 허용하면 참여 기록으로 돌아간다
-    memo = models.CharField(max_length=40, blank=True, default="", db_default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

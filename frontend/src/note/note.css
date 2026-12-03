@@ -2774,7 +2774,7 @@
   padding-inline: 4px;
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
-  max-height: 340px;
+  max-height: 280px;
   overflow-y: auto;
   /* 목록 끝 여백과, 더 내려갈 데가 있으면 가장자리에 그림자(스크롤 그림자): 아래 줄이 가장자리에 반쯤 잘린 채 끝난 듯 보이지 않게 한다(#420-9) */
   padding-bottom: 12px;
@@ -2806,26 +2806,9 @@
 
 .member-row {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   min-height: 40px;
-}
-/* 줄 아래 한 칸(색 동그라미만큼 들여서). 16px보다 작으면 iOS가 칸을 누를 때 화면을 키운다 */
-.member-memo {
-  order: 1;
-  flex: 1 0 calc(100% - 18px);
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 32px;
-  margin: 0 0 6px 18px;
-  padding: 2px 8px;
-  border: 1px solid var(--line-soft);
-  border-radius: 8px;
-  background: var(--white);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 16px;
 }
 .member-dot {
   flex: 0 0 10px;
