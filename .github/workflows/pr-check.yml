@@ -148,7 +148,7 @@ jobs:
     if: github.ref != 'refs/heads/staging'
     # 임시 — #437 줄이면 4로
     timeout-minutes: 8
-    # Playwright e2e 전체(#344): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
+    # Playwright e2e(#344, PR 폭 360·768·1280·iPad 만 — 나머지 폭·기기 칸은 e2e-nightly.yml, #437): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
     services:
