@@ -82,7 +82,7 @@ export function ConnectionPill({ status, synced, newVersion = false, onShow, qui
   return (
     <span className={`connection-status${hidden ? ' is-quiet' : ''}`}>
       {!hidden && (
-        <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}${slow && status === "connecting" ? " pill-slow" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
+        <button type="button" className={`connection-pill${alert ? " pill-alert" : ""}${slow && status === "connecting" ? " pill-slow" : ""}${quiet ? " pill-quiet" : ""}`} aria-label={label} title={label} onClick={() => onShow?.(label)}>
           <span className={`status-dot${tone}`} aria-hidden="true" />
           <Label
             long={label}

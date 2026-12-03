@@ -89,3 +89,19 @@ for (const width of [360, 390]) {
     expect((await pill.boundingBox())!.width).toBe(first)
   })
 }
+
+test('#452 1280 집중 모드의 끊김 알약은 짧은 말만 보이고 종이를 덮지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await openNote(page)
+  const pill = page.locator('.connection-pill')
+  await expect(pill).toContainText('실시간 연결됨 · 자동 저장')
+  await page.getByRole('button', { name: '집중 모드' }).click()
+  await expect(pill).toHaveCount(0)
+  await page.context().setOffline(true)
+  await expect(pill.locator('.pill-short')).toBeVisible()
+  expect(await pill.locator('.pill-short').innerText()).toMatch(/^(오프라인|다시 연결 중…)$/)
+  const box = (await pill.boundingBox())!
+  const paper = (await page.locator('.page-frame').boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(paper.x)
+  await page.context().setOffline(false)
+})

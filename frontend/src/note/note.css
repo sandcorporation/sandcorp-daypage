@@ -2344,6 +2344,19 @@
     display: inline;
   }
 }
+/* 집중 모드의 알약은 종이를 덮지 않게 어느 폭에서든 짧은 말만 보인다. 전체 말은 이름으로 읽히고 눌러서 본다(#452) */
+.connection-pill.pill-quiet {
+  gap: 6px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.connection-pill.pill-quiet .pill-long,
+.connection-pill.pill-quiet .pill-tail {
+  display: none;
+}
+.connection-pill.pill-quiet .pill-short {
+  display: inline;
+}
 
 /* 지우개 동그라미: 포인터(펜) 자리에 지우개 크기로 보인다. 흰 테두리를 덧대 어두운 그림 위에서도 보인다. */
 .eraser-ring {
