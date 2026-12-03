@@ -220,7 +220,10 @@ jobs:
             [ -x "$bin" ] && ldd "$bin" | grep -q 'not found' && missing=1
           done
           if [ "$missing" = 1 ]; then pnpm exec playwright install-deps chromium; fi
+      # #437 CI 측정 — 이득 없으면 되돌림
       - run: pnpm e2e
+        env:
+          E2E_REUSE: "1"
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
