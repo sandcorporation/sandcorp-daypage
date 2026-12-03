@@ -1,6 +1,8 @@
 import { Editor } from '@tiptap/core'
-import { addTextBox, createPageDoc, deleteTextBox, readTextBoxes, textBoxContent } from './doc'
+import type { ChainedCommands } from '@tiptap/core'
+import { addTextBox, createPageDoc, deleteSelection, deleteTextBox, readTextBoxes, textBoxContent } from './doc'
 import { textBoxExtensions } from './editorExtensions'
+import { applyInScope } from './formatScope'
 import { createUndoManager } from './undo'
 
 // #465 글자 크기·색·굵게를 바꾼 글 상자를 지웠다가 되돌리면 그 서식 그대로 돌아온다. 서식 바꾸기는 지우기와 합쳐지지 않는 따로의 되돌리기 단계다.
@@ -33,6 +35,18 @@ function world(quick: boolean) {
     size: () => step(() => void open().chain().selectAll().setFontSize('40px').run()),
     color: () => step(() => void open().chain().selectAll().setColor('#e5484d').run()),
     bold: () => step(() => void open().chain().selectAll().toggleBold().run()),
+    /** 상자로 고른 채(커서가 접힌 채) 서식 막대 단추: 상자 글 전체에 건다(FormatBar 의 applyInScope) */
+    whole: (cmd: (c: ChainedCommands) => ChainedCommands) =>
+      step(() => {
+        const e = open()
+        e.commands.setTextSelection(1)
+        applyInScope(e, cmd)
+      }),
+    /** 고른 것 지우기 단추(deleteSelection) */
+    removePicked: () => {
+      step(() => deleteSelection(doc, [], [ID], mine))
+      close()
+    },
     remove: () => {
       step(() => deleteTextBox(doc, ID, mine))
       close()
@@ -51,6 +65,10 @@ const FORMATS: Record<string, (w: World) => void> = {
   크기: (w) => w.size(),
   색: (w) => w.color(),
   굵게: (w) => w.bold(),
+  // 리뷰어가 밟은 길: 글을 고르지 않고 상자로 고른 채 막대 단추(상자 단위)
+  '상자 단위 크기': (w) => w.whole((c) => c.setFontSize('1.15em')),
+  '상자 단위 색': (w) => w.whole((c) => c.setColor('#e5484d')),
+  '상자 단위 굵게': (w) => w.whole((c) => c.toggleBold()),
 }
 
 describe.each(Object.keys(FORMATS))('%s', (name) => {
@@ -70,7 +88,8 @@ describe.each(Object.keys(FORMATS))('%s', (name) => {
     // 서식 바꾸기는 따로 되돌릴 단계다
     expect(w.um.undoStack.length).toBe(base + 1)
 
-    w.remove()
+    if (name.startsWith('상자 단위')) w.removePicked()
+    else w.remove()
     expect(w.boxes()).toBe(0)
     expect(w.um.undoStack.length).toBe(base + 2)
 
