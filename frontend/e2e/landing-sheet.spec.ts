@@ -1,10 +1,11 @@
 import { expect, type Locator, test } from './fixtures'
+import { nightlyFor } from './nightly'
 
 // #423 랜딩 견본 종이는 어느 폭에서나 종이 줄·글·형광펜·동그라미가 한 좌표계로 맞는다. 한 폭만 보면 회귀를 놓친다.
 const box = async (l: Locator) => (await l.boundingBox())!
 
 for (const width of [360, 390, 768, 1280]) {
-  test(`#423 ${width} 견본 종이: 형광펜은 「(우유, 계란)」 위, 체크는 동그라미 안, 줄 간격은 글줄 높이`, async ({ page }) => {
+  test(`#423 ${width} 견본 종이: 형광펜은 「(우유, 계란)」 위, 체크는 동그라미 안, 줄 간격은 글줄 높이`, nightlyFor(width), async ({ page }) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/')
     // 기울인 종이의 상자는 가로세로가 섞인다. 바로 세워 잰다

@@ -6,7 +6,7 @@ for (const width of [820, 390]) {
   test.describe(`${width}`, () => {
     test.use({ viewport: { width, height: width === 820 ? 1180 : 844 } })
     for (const input of ['finger', 'pen'] as const) {
-      test(`#383 ${width} ${input === 'pen' ? '펜' : '손가락'}: 넓힌 영역을 끌면 폭이 바뀌고, 톡 누르면 그 자리에 새 상자가 생긴다`, async ({ page }) => {
+      test(`#383 ${width} ${input === 'pen' ? '펜' : '손가락'}: 넓힌 영역을 끌면 폭이 바뀌고, 톡 누르면 그 자리에 새 상자가 생긴다`, { tag: '@nightly' }, async ({ page }) => {
         const saved = await openNote(page)
         await page.addStyleTag({ content: '.textbox-grip, .textbox-handle { transition: none !important }' })
         const hands = await Hands.on(page)

@@ -119,7 +119,7 @@ test.describe('#336 1280 키보드', () => {
 test.describe('#325 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#325 390 쓰다가 돌리기·뒤집기를 누르고 「abc r」을 치면 상자에 들어가고 보기는 그대로다', async ({ page }) => {
+  test('#325 390 쓰다가 돌리기·뒤집기를 누르고 「abc r」을 치면 상자에 들어가고 보기는 그대로다', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
@@ -194,7 +194,7 @@ test.describe('#343 1280 마우스', () => {
 test.describe('#343 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어간다', async ({ page }) => {
+  test('#343 390 A에 쓰다가 B의 폭 손잡이를 누르고 「Y」를 치면 A가 아니라 B에 들어간다', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
     await lockView(page)
     const frame = (await page.locator('.page-frame').boundingBox())!

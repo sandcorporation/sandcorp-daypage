@@ -16,7 +16,7 @@ for (const { width, use } of WIDTHS.filter((w) => w.width === 390)) {
   test.describe(`${width}`, () => {
     test.use(use)
 
-    test(`#426 ${width} 앞 다른 문서 × 떠나기 × bfcache 복귀: 다시 무장해 뒤로에 묻고, 「떠나기」가 또 앞 문서에 닿는다`, async ({ page }) => {
+    test(`#426 ${width} 앞 다른 문서 × 떠나기 × bfcache 복귀: 다시 무장해 뒤로에 묻고, 「떠나기」가 또 앞 문서에 닿는다`, { tag: '@nightly' }, async ({ page }) => {
       const { noteUrl } = await askingBack(page, OTHER)
       await page.evaluate(() => {
         const w = window as Marked

@@ -1,9 +1,10 @@
 import { expect, test } from './fixtures'
+import { nightlyFor } from './nightly'
 
 // #415-14 랜딩 3단계 카드의 한글은 낱말 중간(「긴 링/크가」)에서 줄이 바뀌지 않는다.
 test.use({ viewport: { width: 390, height: 844 } })
 
-test('390 랜딩 3단계 카드 글은 낱말 단위로 줄을 바꾼다', async ({ page }) => {
+test('390 랜딩 3단계 카드 글은 낱말 단위로 줄을 바꾼다', { tag: '@nightly' }, async ({ page }) => {
   await page.goto('/')
   for (const p of await page.locator('.how-card p:last-child').all()) {
     await expect(p).toHaveCSS('word-break', 'keep-all')
@@ -13,7 +14,7 @@ test('390 랜딩 3단계 카드 글은 낱말 단위로 줄을 바꾼다', async
 
 // #420-10 #420-11 좁은 폰(360)에서도 머리는 한 줄이고, 견본 종이의 글·동그라미·형광펜·이름표가 같은 비율로 줄어 어긋나지 않는다.
 for (const width of [360, 390]) {
-  test(`${width} 랜딩 머리는 한 줄이고 견본 종이는 폭에 맞춰 통째로 줄어든다`, async ({ page }, testInfo) => {
+  test(`${width} 랜딩 머리는 한 줄이고 견본 종이는 폭에 맞춰 통째로 줄어든다`, nightlyFor(width), async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 844 })
     await page.goto('/')
     const header = (await page.locator('.home-header').boundingBox())!

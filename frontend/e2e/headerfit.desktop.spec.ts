@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures'
+import { nightlyFor } from './nightly'
 import { openNote } from './helpers'
 
 // 서버가 주는 닉네임 중 가장 긴 꼴(가장 긴 형용사 + 가장 긴 이름씨 + 번호, backend/daypage/nicknames.py)
@@ -31,7 +32,7 @@ test('#192 1280: 머리말이 닉네임 길이와 상관없이 한 줄 높이다
 test.describe('#430 1024', () => {
   test.use({ viewport: { width: 1024, height: 768 } })
 
-  test('머리말이 한 줄이고 접속 수가 보인다', async ({ page }) => {
+  test('머리말이 한 줄이고 접속 수가 보인다', { tag: '@nightly' }, async ({ page }) => {
     await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
       if (route.request().method() !== 'GET') return route.fallback()
       const res = await route.fetch()
@@ -75,7 +76,7 @@ for (const width of [768, 820]) {
   test.describe(`#438 ${width}`, () => {
     test.use({ viewport: { width, height: 1024 } })
 
-    test('둘째 장의 부제가 접속 단추 밑으로 들어가지 않는다', async ({ page }) => {
+    test('둘째 장의 부제가 접속 단추 밑으로 들어가지 않는다', nightlyFor(width), async ({ page }) => {
       await page.route(/\/api\/notes\/[^/?]+(\?.*)?$/, async (route) => {
         if (route.request().method() !== 'GET') return route.fallback()
         const res = await route.fetch()

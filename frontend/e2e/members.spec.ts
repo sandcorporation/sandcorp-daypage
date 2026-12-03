@@ -1,4 +1,5 @@
 import { expect, request, test } from './fixtures'
+import { nightlyFor } from './nightly'
 import { fakePeers, openNote } from './helpers'
 
 // #182 정원은 저장으로만 바뀌고, 참여자 내보내기는 초점을 잃지 않는다.
@@ -80,7 +81,7 @@ for (const size of [
   { width: 640, height: 400 },
   { width: 800, height: 450 },
 ]) {
-  test(`#236 ${size.width}×${size.height} 참여자·내보낸 사람이 여럿이어도 창 안에서 스크롤해 「이 노트 삭제」를 누른다`, async ({
+  test(`#236 ${size.width}×${size.height} 참여자·내보낸 사람이 여럿이어도 창 안에서 스크롤해 「이 노트 삭제」를 누른다`, nightlyFor(size.width), async ({
     page,
     baseURL,
   }) => {
@@ -142,7 +143,7 @@ for (const size of [
   })
 }
 
-test('#236 800×340 「새 페이지 시각」 창과 「+N」 목록도 화면 안에 들어오고 끝까지 닿는다', async ({ page }) => {
+test('#236 800×340 「새 페이지 시각」 창과 「+N」 목록도 화면 안에 들어오고 끝까지 닿는다', { tag: '@nightly' }, async ({ page }) => {
   const size = { width: 800, height: 340 }
   await page.setViewportSize(size)
   const setPeers = await fakePeers(page)

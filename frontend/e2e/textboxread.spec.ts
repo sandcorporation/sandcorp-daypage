@@ -8,7 +8,7 @@ test.use({ viewport: { width: 390, height: 844 } })
 const shownFont = (box: Locator) =>
   box.evaluate((el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize) * (el.getBoundingClientRect().width / el.offsetWidth))
 
-test('#443-11 390 글 상자를 고치는 동안 글자가 14px 이상으로 가운데에 보이고, 마치면 앞 배율로 돌아온다', async ({ page }) => {
+test('#443-11 390 글 상자를 고치는 동안 글자가 14px 이상으로 가운데에 보이고, 마치면 앞 배율로 돌아온다', { tag: '@nightly' }, async ({ page }) => {
   const saved = await openNote(page)
   const before = await frameScale(page)
   const frame = (await page.locator('.page-frame').boundingBox())!

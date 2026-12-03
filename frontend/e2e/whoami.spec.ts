@@ -5,7 +5,7 @@ import { openNote } from './helpers'
 
 test.use({ viewport: { width: 390, height: 844 } })
 
-test('#203 390 폭에서 자기 닉네임이 잘리지 않고 보인다', async ({ page }) => {
+test('#203 390 폭에서 자기 닉네임이 잘리지 않고 보인다', { tag: '@nightly' }, async ({ page }) => {
   await openNote(page)
   const noteId = new URL(page.url()).pathname.split('/')[2]
   const { me } = (await (await page.context().request.get(`/api/notes/${noteId}`)).json()) as { me: { nickname: string } }

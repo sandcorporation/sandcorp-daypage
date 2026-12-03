@@ -16,6 +16,9 @@ const workers = ci ? 1 : Number(process.env.E2E_WORKERS ?? 2)
 // 칸 사이에 브라우저 문맥을 이어 쓴다(#437, e2e/fixtures.ts). E2E_REUSE=1 일 때만 켠다(기본은 칸마다 새 문맥).
 // 로컬 일꾼 1 에서 켜도 본문 초는 같고 CPU 는 늘었다(MOVED.md 6절). CI 에서 같은지는 측정 PR 로 본다.
 const reuse = process.env.E2E_REUSE === '1'
+// 폭·기기 행렬 중 PR 폭(360·768·1280·iPad) 밖의 칸은 `@nightly` 태그로 밤 잡(.github/workflows/e2e-nightly.yml)에서만 돈다(#437, e2e/nightly.ts).
+// E2E_NIGHTLY=1(pnpm e2e:nightly)이면 그 칸만 돌고, 아니면 그 칸을 뺀 나머지가 돈다.
+const nightly = process.env.E2E_NIGHTLY === '1'
 // 브라우저 gpu 인자(#437). 기본값은 GPU_ARGS, E2E_CHROMIUM_ARGS(공백으로 나눈 인자들, 빈 문자열이면 없음)로 바꾼다. 비교는 e2e/GPU-AB.md.
 const GPU_ARGS: string[] = []
 const gpuArgs = process.env.E2E_CHROMIUM_ARGS === undefined ? GPU_ARGS : process.env.E2E_CHROMIUM_ARGS.split(/\s+/).filter(Boolean)
@@ -26,6 +29,8 @@ export default defineConfig({
   // 시험 하나 3초(앞뒤 걸이 포함), 재시도 없음. 넘으면 한도를 올리지 않고 원인을 줄인다(test-speed-budget).
   timeout: 3_000,
   retries: 0,
+  grep: nightly ? /@nightly/ : undefined,
+  grepInvert: nightly ? undefined : /@nightly/,
   workers,
   fullyParallel: true,
   reporter: [['list'], ['json', { outputFile: 'test-results/report.json' }]],

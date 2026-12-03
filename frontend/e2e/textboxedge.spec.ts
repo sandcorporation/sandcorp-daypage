@@ -6,7 +6,7 @@ import { Hands, openNote } from './helpers'
 // 초점이 새 편집기로 넘어가야 한다: 다음 일(task)까지 proxy에 남으면 그사이 친 글은 proxy에 들어가 사라진다.
 test.describe('390 터치', () => {
   test.use({ viewport: { width: 390, height: 844 } })
-  test('#377 390 터치: 첫 톡 직후 바로 친 「톡」이 새 상자에 들어간다', async ({ page }) => {
+  test('#377 390 터치: 첫 톡 직후 바로 친 「톡」이 새 상자에 들어간다', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
     const hands = await Hands.on(page)
     await page.getByRole('button', { name: /^글씨/ }).first().tap()
@@ -80,7 +80,7 @@ async function typedIntoQ(page: Page, { saved, p, q }: Awaited<ReturnType<typeof
 
 test.describe('820 펜', () => {
   test.use({ viewport: { width: 820, height: 1180 } })
-  test('#377 820 펜, 쓰지 않을 때: Q 테두리를 펜으로 누르고 친 Z가 Q에 들어간다', async ({ page }) => {
+  test('#377 820 펜, 쓰지 않을 때: Q 테두리를 펜으로 누르고 친 Z가 Q에 들어간다', { tag: '@nightly' }, async ({ page }) => {
     const hands = await Hands.on(page)
     const boxes = await twoBoxes(page, hands)
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from './fixtures'
-import { chunks, eachSize, fakePeers, nextFrames, openNote, zoomIn } from './helpers'
+import { eachSize, fakePeers, nextFrames, openNote, zoomIn } from './helpers'
+import { nightlyFor, sizeGroups } from './nightly'
 
 const PHOTOS = async (page: Page) =>
   page.route('**/api/client-config', async (route) => {
@@ -56,10 +57,11 @@ async function startCurve(page: Page) {
 
 // 크기 셋을 한 시험에서 차례로 새로 읽어 본다(#437: 크기마다 시험을 따로 열던 것을 묶었다)
 for (const tool of ['펜', '글씨']) {
-  test(`#207 ${tool} 도구 ${SIZES.map((s) => `${s.width}×${s.height}`).join('·')}: 막대의 모든 단추를 누를 수 있고 떠 있는 칩과 겹치지 않는다`, async ({ page }) => {
+  for (const [sizes, opts] of sizeGroups(SIZES, 3)) {
+  test(`#207 ${tool} 도구 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')}: 막대의 모든 단추를 누를 수 있고 떠 있는 칩과 겹치지 않는다`, opts, async ({ page }) => {
     // 사진 저장소가 있는 서버처럼 「사진」 단추까지 있는 가장 긴 막대로 본다
     await PHOTOS(page)
-    await eachSize(page, SIZES, async (size) => {
+    await eachSize(page, sizes, async (size) => {
       const at = `${size.width}×${size.height}`
       await expect(page.getByRole('button', { name: '사진', exact: true })).toBeVisible()
       if (tool === '글씨') {
@@ -75,6 +77,7 @@ for (const tool of ['펜', '글씨']) {
       expect(await overlaps(page), at).toEqual([])
     })
   })
+  }
 }
 
 test('#207 곡선 막대는 아래 칩과도, 아래에 붙인 도구 막대와도 겹치지 않는다', async ({ page }) => {
@@ -104,7 +107,7 @@ test('#207 좁은 창에서 위·아래에 붙인 막대는 줄을 바꿔 모든
 })
 
 // #214 아래 막대가 한 줄이든 두 줄이든 곡선 막대는 그 위에 뜬다
-for (const sizes of chunks(
+for (const [sizes, opts] of sizeGroups(
   [
     { width: 768, height: 1024 },
     { width: 721, height: 900 },
@@ -116,7 +119,7 @@ for (const sizes of chunks(
   ],
   3,
 )) {
-  test(`#214 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')} 아래 막대로 곡선을 그리는 동안 도구 막대와 곡선 막대의 모든 단추를 누를 수 있다`, async ({ page }) => {
+  test(`#214 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')} 아래 막대로 곡선을 그리는 동안 도구 막대와 곡선 막대의 모든 단추를 누를 수 있다`, opts, async ({ page }) => {
     await PHOTOS(page)
     // 휴대폰에는 옮기기 손잡이가 없어, 넓은 화면에서 골라 둔 자리를 저장해 둔다
     await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
@@ -133,24 +136,25 @@ for (const sizes of chunks(
 }
 
 // 집중 모드의 아래 막대는 휴대폰 폭에서도 아래에 뜬다
-test('#214 390×844·768×1024 집중 모드 아래 막대에서도 곡선 막대는 막대·배율 칩과 겹치지 않는다', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
-  await eachSize(
-    page,
-    [
-      { width: 390, height: 844 },
-      { width: 768, height: 1024 },
-    ],
-    async (size) => {
+for (const [sizes, opts] of sizeGroups(
+  [
+    { width: 390, height: 844 },
+    { width: 768, height: 1024 },
+  ],
+  2,
+)) {
+  test(`#214 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')} 집중 모드 아래 막대에서도 곡선 막대는 막대·배율 칩과 겹치지 않는다`, opts, async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
+    await eachSize(page, sizes, async (size) => {
       const at = `${size.width}×${size.height}`
       await page.getByRole('button', { name: '집중 모드' }).click()
       await startCurve(page)
       expect(await covered(page), at).toEqual([])
       expect(await covered(page, '곡선'), at).toEqual([])
       expect(await overlaps(page), at).toEqual([])
-    },
-  )
-})
+    })
+  })
+}
 
 /** 도구 막대·곡선 막대·보기 칸·아래 칩의 단추 가운데 화면 밖이거나 다른 것에 덮여 누를 수 없는 것. 옆으로 밀어 보는 막대(휴대폰)의 단추는 밀어 놓고 본다. */
 const unpressable = (page: Page) =>
@@ -174,7 +178,7 @@ test.describe('#216', () => {
   test.use({ hasTouch: true })
   for (const mode of ['보통', '집중']) {
     for (const [dock, dockName] of [['left', '왼쪽'], ['bottom', '아래']]) {
-      for (const sizes of chunks(
+      for (const [sizes, opts] of sizeGroups(
         [
           { width: 360, height: 740 },
           { width: 390, height: 844 },
@@ -184,7 +188,7 @@ test.describe('#216', () => {
         ],
         3,
       )) {
-        test(`#216 ${mode} 모드 ${dockName} 막대 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')}: 곡선 중 모든 단추가 화면 안에서 눌린다`, async ({ page }) => {
+        test(`#216 ${mode} 모드 ${dockName} 막대 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')}: 곡선 중 모든 단추가 화면 안에서 눌린다`, opts, async ({ page }) => {
           await PHOTOS(page)
           await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
           await eachSize(page, sizes, async (size) => {
@@ -206,7 +210,7 @@ test.describe('#216', () => {
 })
 
 // #218 그리는 중에 사람이 들고 나도 지면은 움직이지 않는다
-for (const sizes of chunks(
+for (const [sizes, opts] of sizeGroups(
   [
     { width: 390, height: 844 },
     { width: 768, height: 1024 },
@@ -215,7 +219,7 @@ for (const sizes of chunks(
   ],
   2,
 )) {
-  test(`#218 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')} 접속자가 1→3→5→9→1로 바뀌어도 지면은 그대로다`, async ({ page }) => {
+  test(`#218 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')} 접속자가 1→3→5→9→1로 바뀌어도 지면은 그대로다`, opts, async ({ page }) => {
     const setPeers = await fakePeers(page)
     await eachSize(page, sizes, async (size) => {
       await expect(page.getByRole('button', { name: /^참여 / })).toBeVisible()
@@ -265,7 +269,7 @@ const hiddenSpots = (page: Page) =>
 // #218 떠 있는 것 밑의 지면은 스크롤해서 꺼내 그릴 수 있다. 집중 모드에서는 네 자리의 막대가 모두 지면 위에 뜬다
 for (const mode of ['보통', '집중']) {
   for (const [dock, dockName] of [['left', '왼쪽'], ['bottom', '아래'], ...(mode === '집중' ? [['right', '오른쪽'], ['top', '위']] : [])]) {
-    for (const sizes of chunks(
+    for (const [sizes, opts] of sizeGroups(
       [
         { width: 390, height: 844 },
         { width: 768, height: 1024 },
@@ -274,7 +278,7 @@ for (const mode of ['보통', '집중']) {
       ],
       2,
     )) {
-      test(`#218 ${mode} 모드 ${dockName} 막대 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')}: 지면 끝까지 스크롤하면 모서리·가장자리가 가리지 않는다`, async ({ page }) => {
+      test(`#218 ${mode} 모드 ${dockName} 막대 ${sizes.map((s) => `${s.width}×${s.height}`).join('·')}: 지면 끝까지 스크롤하면 모서리·가장자리가 가리지 않는다`, opts, async ({ page }) => {
         await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
         await eachSize(page, sizes, async (size) => {
           if (mode === '집중') await page.getByRole('button', { name: '집중 모드' }).click()
@@ -303,7 +307,7 @@ for (const size of [
   { width: 844, height: 390 },
 ]) {
   for (const dock of ['top', 'bottom']) {
-    test(`#324 ${size.width}×${size.height} ${dock} 막대: Tab으로 끝 단추까지 가도 초점 단추가 화면 안에 있다`, async ({ page }) => {
+    test(`#324 ${size.width}×${size.height} ${dock} 막대: Tab으로 끝 단추까지 가도 초점 단추가 화면 안에 있다`, nightlyFor(size.width), async ({ page }) => {
       await page.setViewportSize(size)
       await page.route('**/api/client-config', async (route) => {
         const res = await route.fetch()

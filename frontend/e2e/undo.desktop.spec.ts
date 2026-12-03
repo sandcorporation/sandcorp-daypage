@@ -83,7 +83,7 @@ test.describe('1280 마우스', () => {
 test.describe('390 터치', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#309 390: ⠿ → 굵게 → 도구 막대 되돌리기면 상자는 남고 굵게만 풀린다', async ({ page }) => {
+  test('#309 390: ⠿ → 굵게 → 도구 막대 되돌리기면 상자는 남고 굵게만 풀린다', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
     const frame = (await page.locator('.page-frame').boundingBox())!
     await page.getByRole('button', { name: /^글씨/ }).first().tap()

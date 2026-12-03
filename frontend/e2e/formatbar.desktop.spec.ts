@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures'
+import { nightlyFor } from './nightly'
 import { caretAtEnd, editorFocusSettled, openNote, rotateButton, zoomIn, type Saved, newBoxFocused } from './helpers'
 
 // #291 글자 서식 막대: 바닥에 떠 있는 칩·보기 칸에 가리지 않고, 키보드로 닿고, 편집 중 Shift+화살표는 글을 고른다.
@@ -64,7 +65,7 @@ for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ viewport: size.viewport, deviceScaleFactor: size.deviceScaleFactor })
 
-    test(`#291 ${size.name}: 바닥 칩 높이의 상자에서 연 서식 막대는 칩·보기 칸·도구 막대에 가리지 않는다`, async ({ page }) => {
+    test(`#291 ${size.name}: 바닥 칩 높이의 상자에서 연 서식 막대는 칩·보기 칸·도구 막대에 가리지 않는다`, nightlyFor(size.viewport.width), async ({ page }) => {
       await boxAtFloor(page)
       await page.getByRole('button', { name: /글 상자 옮기기/ }).click()
       await page.getByRole('toolbar', { name: '글자 서식' }).waitFor()
@@ -129,7 +130,7 @@ for (const viewport of PHONES) {
 
     // 상자를 만들 자리: 지면 폭에 대한 비율
     for (const at of [0.04, 0.4, 0.8]) {
-      test(`#294 ${viewport.width} 맞추기 배율, 지면 ${at} 자리의 상자: 서식 막대 단추가 모두 화면 안`, async ({ page }) => {
+      test(`#294 ${viewport.width} 맞추기 배율, 지면 ${at} 자리의 상자: 서식 막대 단추가 모두 화면 안`, nightlyFor(viewport.width), async ({ page }) => {
         const saved = await openNote(page)
         const frame = (await page.locator('.page-frame').boundingBox())!
         await page.getByRole('button', { name: /^글씨/ }).first().tap()
@@ -151,7 +152,7 @@ for (const viewport of PHONES) {
 test.describe('#301 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#301 390 왼쪽 끝 상자: ⠿ → 굵게면 쓴 글이 굵어지고 다른 사람에게도 굵게 보이며, 손잡이는 글과 겹치지 않는다', async ({ page, browser, baseURL }) => {
+  test('#301 390 왼쪽 끝 상자: ⠿ → 굵게면 쓴 글이 굵어지고 다른 사람에게도 굵게 보이며, 손잡이는 글과 겹치지 않는다', { tag: '@nightly' }, async ({ page, browser, baseURL }) => {
     const saved = await openNote(page)
     const noteId = new URL(page.url()).pathname.split('/')[2]
     const frame = (await page.locator('.page-frame').boundingBox())!
@@ -201,7 +202,7 @@ test.describe('#301 폰 터치 390', () => {
 test.describe('#306 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#306 390 왼쪽 아래 구석 상자: 손잡이 → 막대가 열리고, 섞인 크기의 +는 조각마다 2px', async ({ page }) => {
+  test('#306 390 왼쪽 아래 구석 상자: 손잡이 → 막대가 열리고, 섞인 크기의 +는 조각마다 2px', { tag: '@nightly' }, async ({ page }) => {
     const saved = await openNote(page)
     await page.locator('.page-viewport').evaluate((el) => (el.scrollTop = el.scrollHeight))
     // 장 아래 끝(바닥 칩에 가리면 그 바로 위)의 왼쪽 끝
@@ -294,7 +295,7 @@ for (const size of LANDSCAPE) {
 
     for (const [dock, dockName] of [['left', '왼쪽'], ['top', '위']] as const) {
       // 같은 준비(크기·막대 자리)의 두 단언을 한 시험으로 묶었다(#437): 단추마다 닿을 수 있다 → 글꼴 목록이 막대에 잘리지 않고 눌린다
-      test(`#299 ${size.name} ${dockName} 도구 막대: 단추마다 막대를 밀어 닿을 수 있고, 글꼴 목록이 막대에 잘리지 않고 눌린다`, async ({ page }) => {
+      test(`#299 ${size.name} ${dockName} 도구 막대: 단추마다 막대를 밀어 닿을 수 있고, 글꼴 목록이 막대에 잘리지 않고 눌린다`, nightlyFor(size.viewport.width), async ({ page }) => {
         await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
         await openNote(page)
         await page.screenshot({ path: `test-results/shots-299/toolbar-${dock}-${size.name}.png` })
@@ -329,7 +330,7 @@ for (const size of LANDSCAPE) {
       })
 
       for (const turns of [0, 1, 2, 3]) {
-        test(`#299 ${size.name} ${dockName} 도구 막대, 보기 ${turns * 90}°: 서식 막대 단추가 모두 화면 안에서 눌린다`, async ({ page }) => {
+        test(`#299 ${size.name} ${dockName} 도구 막대, 보기 ${turns * 90}°: 서식 막대 단추가 모두 화면 안에서 눌린다`, nightlyFor(size.viewport.width), async ({ page }) => {
           await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
           const saved = await openNote(page)
           for (let i = 0; i < turns; i++) await (await rotateButton(page, '화면 시계 방향으로 돌리기')).tap()
@@ -390,7 +391,7 @@ const turnRight = async (page: Page) => (await rotateButton(page, '화면 시계
 test.describe('#308 낮은 화면 터치 844x390', () => {
   test.use({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
-  test('#308 아래 도구 막대: 단추가 모두 눌리고 보기 칸·칩과 겹치지 않는다', async ({ page }) => {
+  test('#308 아래 도구 막대: 단추가 모두 눌리고 보기 칸·칩과 겹치지 않는다', { tag: '@nightly' }, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
     await openNote(page)
     await page.screenshot({ path: 'test-results/shots-308/toolbar-bottom-844x390.png' })
@@ -412,7 +413,7 @@ test.describe('#308 낮은 화면 터치 844x390', () => {
     for (const f of r.floating) expect(overlaps(r.toolbar, f)).toBe(false)
   })
 
-  test('#308 위 도구 막대, 가운데 상자: 서식 막대가 글·손잡이·보기 칸을 가리지 않는다', async ({ page }) => {
+  test('#308 위 도구 막대, 가운데 상자: 서식 막대가 글·손잡이·보기 칸을 가리지 않는다', { tag: '@nightly' }, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'top'))
     const saved = await openNote(page)
     await boxAt(page, saved, 0.5, 0.5)
@@ -424,7 +425,7 @@ test.describe('#308 낮은 화면 터치 844x390', () => {
     expect(await barButtonsBlocked(page)).toBe(0)
   })
 
-  test('#308 위 도구 막대, 보기 270°: 막대를 연 뒤 손잡이를 다시 누르면 손잡이가 눌려 막대가 닫힌다', async ({ page }) => {
+  test('#308 위 도구 막대, 보기 270°: 막대를 연 뒤 손잡이를 다시 누르면 손잡이가 눌려 막대가 닫힌다', { tag: '@nightly' }, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'top'))
     const saved = await openNote(page)
     for (let i = 0; i < 3; i++) await turnRight(page)
@@ -438,7 +439,7 @@ test.describe('#308 낮은 화면 터치 844x390', () => {
     await expect(page.getByRole('toolbar', { name: '글자 서식' })).toHaveCount(0)
   })
 
-  test('#308 왼쪽 도구 막대가 넘쳐 스크롤되면 넘친 끝을 흐리게 보인다', async ({ page }) => {
+  test('#308 왼쪽 도구 막대가 넘쳐 스크롤되면 넘친 끝을 흐리게 보인다', { tag: '@nightly' }, async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'left'))
     await openNote(page)
     const toolbar = page.locator('.toolbar')
@@ -453,7 +454,7 @@ test.describe('#308 폰 터치 390', () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
 
   for (const fy of [0.02, 0.5, 0.98]) {
-    test(`#308 보기 90°, 왼쪽 끝 상자(${fy}): 손잡이가 화면 안에서 눌리고 막대가 열린다`, async ({ page }) => {
+    test(`#308 보기 90°, 왼쪽 끝 상자(${fy}): 손잡이가 화면 안에서 눌리고 막대가 열린다`, { tag: '@nightly' }, async ({ page }) => {
       const saved = await openNote(page)
       await turnRight(page)
       await boxAt(page, saved, 0, fy)
@@ -478,7 +479,7 @@ test.describe('#319 844x390 아래 붙임 → 390 세로', () => {
     [0, '왼쪽 아래', 0, 1],
     [0, '가운데', 0.5, 0.5],
   ] as const) {
-    test(`#319 보기 ${turns * 90}° ${spot} 상자: 서식 막대가 상자 곁에 서고 손잡이·글·도구 막대·보기 칸을 가리지 않는다`, async ({ page }) => {
+    test(`#319 보기 ${turns * 90}° ${spot} 상자: 서식 막대가 상자 곁에 서고 손잡이·글·도구 막대·보기 칸을 가리지 않는다`, { tag: '@nightly' }, async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('daypage:toolbar-dock', 'bottom'))
       const saved = await openNote(page)
       await expect(page.locator('.toolbar')).toHaveAttribute('data-dock', 'bottom')
@@ -507,7 +508,7 @@ for (const touch of [false, true]) {
     test.use({ viewport: { width: 844, height: 390 }, hasTouch: touch, isMobile: touch, deviceScaleFactor: 2 })
 
     for (const dock of ['bottom', 'top'] as const) {
-      test(`#319 ${dock} 막대는 한 줄이고 단추마다 막대를 밀어 닿는다`, async ({ page }) => {
+      test(`#319 ${dock} 막대는 한 줄이고 단추마다 막대를 밀어 닿는다`, { tag: '@nightly' }, async ({ page }) => {
         await page.addInitScript((d) => localStorage.setItem('daypage:toolbar-dock', d), dock)
         // 사진 단추까지 켠 막대(리뷰 화면)
         await page.route('**/api/client-config', async (route) => {
@@ -681,7 +682,7 @@ for (const via of ['tab', 'click'] as const) {
     { text: 'hello world', at: '끝', left: 0, pick: 5 },
     { text: 'hello world', at: '가운데', left: 3, pick: 5 },
   ]) {
-    test(`#358 1440 ${via}로 들어간 상자: 「${c.text}」 ${c.at}의 ${c.pick}글자를 Shift+←로 고르고 Ctrl+B 한 번 → 고른 글자 전체가 굵고 선택이 남는다`, async ({ page }) => {
+    test(`#358 1440 ${via}로 들어간 상자: 「${c.text}」 ${c.at}의 ${c.pick}글자를 Shift+←로 고르고 Ctrl+B 한 번 → 고른 글자 전체가 굵고 선택이 남는다`, { tag: '@nightly' }, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height: 900 })
       const saved = await openNote(page)
       const vp = (await page.locator('.page-viewport').boundingBox())!
