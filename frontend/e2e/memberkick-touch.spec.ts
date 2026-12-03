@@ -1,8 +1,8 @@
-import { expect, request, test } from '@playwright/test'
+import { expect, request, test } from './fixtures'
 import { createNote, freshKakaoId } from './helpers'
 
 // #451 터치는 pointerup 뒤에 초점·click이 온다. 그 차례는 실제 브라우저의 탭에서만 나온다.
-test('#451 390 터치: 내보내기 확인을 연 채 다른 줄 「내보내기」를 한 번 누르면 그 줄 확인으로 옮겨 간다', async ({ page, baseURL }) => {
+test('#451 390 터치: 내보내기 확인을 연 채 다른 줄 「내보내기」를 한 번 누르면 그 줄 확인으로 옮겨 간다', { tag: '@nightly' }, async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const ownerId = freshKakaoId()
   const noteId = await createNote(page.context().request, { kakaoId: ownerId, memberLimit: 3 })

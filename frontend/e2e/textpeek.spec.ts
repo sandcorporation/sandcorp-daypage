@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { openNote } from './helpers'
 
 // #452 폰: 손가락이 화면만 옮기는 동안에는 펜 도구를 든 채로도 글 상자를 두 번 두드려 읽을 만하게 키우고, 밖을 두드리면 되돌린다.
