@@ -18,11 +18,12 @@ jobs:
   e2e-nightly:
     # main 에서만(workflow_dispatch 는 다른 갈래에서도 누를 수 있어 ref 로 막는다)
     if: github.ref == 'refs/heads/main'
-    # PR 검사와 같은 3분 규칙(#437): 쪼개지 않고 한 잡·일꾼 1 로 4분 안에 든다
+    # 예외: 항목 123 대표 허락 — 밤 e2e 170칸이 4분에 안 든다. 4분 안에 두 번 연속 들면 4로(#437)
+    # 쪼개지 않고 한 잡·일꾼 1 로 6분 안에 든다(#473)
     # 잡 한도를 넘기면 잡이 failure 가 아니라 cancelled 로 끝나 아래 failure() 단계(artifact·알림)가 돌지 않는다(#458).
-    # 그래서 시험이 이 안에서 실패로 끝나게 playwright 밤 설정에 globalTimeout 185초를 둔다(frontend/playwright.config.ts).
-    # 준비 약 30초 + 185초 + 정리·알림 약 20초가 240초에 든다. 둘 사이 여유는 scripts/ci/nightly-timeout.py 가 deploy-test 잡에서 본다.
-    timeout-minutes: 4
+    # 그래서 시험이 이 안에서 실패로 끝나게 playwright 밤 설정에 globalTimeout 300초를 둔다(frontend/playwright.config.ts).
+    # 준비 약 30초 + 300초 + 정리·알림 약 20초가 360초에 든다. 둘 사이 여유는 scripts/ci/nightly-timeout.py 가 deploy-test 잡에서 본다.
+    timeout-minutes: 6
     # PR 검사 e2e(pr-check.yml)에서 빠진 폭·기기 칸(`@nightly` 태그, frontend/e2e/nightly.ts)만 돈다. 환경은 그 잡과 같다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
