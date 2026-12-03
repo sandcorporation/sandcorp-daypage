@@ -29,9 +29,9 @@ check() {
 }
 
 check '지금 저장소는 통과' 0 '통과'
-check '시험 한도가 잡 한도(360초)와 같으면 실패' 1 '작아야 한다' "$cfg" 's/(NIGHTLY_GLOBAL_TIMEOUT = )[0-9_]+/\1360_000/'
-check '여유가 45초보다 작으면 실패' 1 '작아야 한다' "$cfg" 's/(NIGHTLY_GLOBAL_TIMEOUT = )[0-9_]+/\1320_000/'
-check '잡 한도를 줄여 시험 한도가 넘으면 실패' 1 '작아야 한다' "$wf" 's/^    timeout-minutes: 6$/    timeout-minutes: 5/'
+check '시험 한도가 잡 한도(240초)와 같으면 실패' 1 '작아야 한다' "$cfg" 's/(NIGHTLY_GLOBAL_TIMEOUT = )[0-9_]+/\1240_000/'
+check '여유가 45초보다 작으면 실패' 1 '작아야 한다' "$cfg" 's/(NIGHTLY_GLOBAL_TIMEOUT = )[0-9_]+/\1200_000/'
+check '잡 한도를 줄여 시험 한도가 넘으면 실패' 1 '작아야 한다' "$wf" 's/^    timeout-minutes: 4$/    timeout-minutes: 3/'
 check 'globalTimeout 을 밤 설정에서 빼면 실패' 1 'globalTimeout' "$cfg" 's/^  globalTimeout:.*$//'
 check '알림 단계가 always() 면 실패' 1 'always()' "$wf" 's/^      - if: failure\(\)$/      - if: always()/'
 check 'cancelled() 를 쓰면 실패' 1 'cancelled()' "$wf" 's/^      - if: failure\(\)$/      - if: failure() || cancelled()/'
