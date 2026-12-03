@@ -5,6 +5,7 @@ import * as awarenessProtocol from 'y-protocols/awareness'
 import * as syncProtocol from 'y-protocols/sync'
 import * as Y from 'yjs'
 import { decodePoints } from '../src/page/pointCodec'
+import { loginAs } from './auth'
 
 export type Pt = { x: number; y: number }
 export type SavedStroke = { id: string; tool: string; width: number; points: number[] }
@@ -32,9 +33,9 @@ export async function openNote(page: Page, { kakaoId = 9001 }: { kakaoId?: numbe
       syncProtocol.readSyncMessage(decoder, encoding.createEncoder(), doc, 'e2e')
     })
   })
-  // 로그인·노트 만들기는 화면을 거치지 않고 API로(시험 시간 한도)
+  // 로그인·노트 만들기는 화면을 거치지 않고 API로(시험 시간 한도). 로그인은 전역 준비가 적어 둔 쿠키를 얹는다(e2e/auth.ts)
   const api = page.context().request
-  await api.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
+  await loginAs(page.context(), kakaoId)
   const csrf = (await page.context().cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   const res = await api.post('/api/notes', { data: { name: 'e2e', memberLimit: 2 }, headers: { 'X-CSRFToken': csrf } })
   const { id } = (await res.json()) as { id: string }
@@ -355,7 +356,7 @@ export const freshKakaoId = () => 100_000 + Math.floor(Math.random() * 1_000_000
 
 /** 이 컨텍스트로 개발 로그인하고, CSRF 머리를 실어 API를 부르는 함수를 돌려준다. */
 export async function apiAs(context: BrowserContext, kakaoId: number) {
-  await context.request.get(`/auth/dev-login?kakao_id=${kakaoId}&next=/api/me`)
+  await loginAs(context, kakaoId)
   const csrf = (await context.cookies()).find((c) => c.name === 'csrftoken')?.value ?? ''
   return async (method: 'GET' | 'POST', url: string, data?: object) => {
     const res = await context.request.fetch(url, { method, data, headers: { 'X-CSRFToken': csrf } })

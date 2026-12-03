@@ -12,3 +12,4 @@ staticfiles/
 dist-e2e/
 test-results/
 playwright-report/
+frontend/e2e/.auth/
