@@ -16,7 +16,7 @@ const DOWN: UnsentEvent = { type: 'live', live: false }
 const LOCAL: UnsentEvent = { type: 'local' }
 const REMOTE: UnsentEvent = { type: 'remote' }
 const ack = (upTo: number): UnsentEvent => ({ type: 'confirmed', upTo })
-const NOTE = { switching: false, readOnly: false, blocked: false }
+const NOTE = { readOnly: false, blocked: false }
 
 const run = (events: UnsentEvent[]): Unsent => events.reduce(unsentAfter, UNSENT_START)
 
@@ -48,8 +48,12 @@ test('보내지 못한 변경은 개수로 센다: 끊긴 채 낸 갱신 수, �
   expect(unsentCount(run([LIVE, DOWN, LOCAL, LOCAL]), { ...NOTE, readOnly: true })).toBe(0)
 })
 
+test('장 교체 중이어도 새 장 문서의 보내지 못한 변경을 센다(#463): 화면 사실에 switching 이 없다', () => {
+  expect(Object.keys(NOTE)).not.toContain('switching')
+  expect(unsentCount(run([LIVE, DOWN, LOCAL]), NOTE)).toBe(1)
+})
+
 test.each<[string, Partial<typeof NOTE>]>([
-  ['장 교체 중', { switching: true }],
   ['읽기 전용', { readOnly: true }],
   ['막힘 화면', { blocked: true }],
 ])('남은 변경이 있어도 %s이면 경고하지 않는다', (_, screen) => {

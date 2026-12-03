@@ -1030,6 +1030,27 @@ describe('새 페이지 알림', () => {
       expect(JSON.parse(sessionStorage.getItem('daypage:leftUnsent:n1')!)).toEqual({ pageKey: NEXT.page.key })
     })
 
+    // #463 장 넘김 직후 새 장 연결이 맞춰지기 전(switching)에 끊긴 채 그려도 센다
+    test('새 장 연결을 맞추기 전에 그린 획도 떠나기 창·beforeunload·떠난 뒤 알림 표시에 든다', async () => {
+      const before = await rollWritten()
+      connect()
+      await act(async () => before.receive(100, { type: 'page_rolled', key: NEXT.page.key }))
+      const button = await screen.findByRole('button', { name: '지난 페이지 보기' })
+      const next = latest()
+      expect(next).not.toBe(before)
+      // 새 장 연결은 아직 맞춰지지 않았다(switching): 그 사이 새 장 문서에 그린다
+      act(() => void stroke(next.doc))
+      const unload = new Event('beforeunload', { cancelable: true })
+      window.dispatchEvent(unload)
+      expect(unload.defaultPrevented).toBe(true)
+      act(() => void window.dispatchEvent(new Event('pagehide')))
+      expect(JSON.parse(sessionStorage.getItem('daypage:leftUnsent:n1')!)).toEqual({ pageKey: NEXT.page.key })
+      sessionStorage.clear()
+      await userEvent.click(button)
+      expect(asking()).toBeInTheDocument()
+      expect(screen.getByTestId('where')).toHaveTextContent(/^\/$/)
+    })
+
     test('보내지 못한 변경이 없으면 창 없이 기록의 그 장으로 간다', async () => {
       await userEvent.click(await rolledThenWrite(false))
       expect(asking()).not.toBeInTheDocument()

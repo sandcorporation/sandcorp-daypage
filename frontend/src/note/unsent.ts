@@ -26,8 +26,11 @@ export type UnsentEvent =
   /** 서버가 내 갱신 `upTo`개째까지를 받았다(그 뒤에 보낸 sync step1에 답했다) */
   | { type: 'confirmed'; upTo: number }
 
-/** 화면이 지금 문서를 쓰는 노트인지. 장 교체·읽기 전용·막힘(오류·대기열) 화면에서는 경고하지 않는다. */
-export type UnsentScreen = { switching: boolean; readOnly: boolean; blocked: boolean }
+/**
+ * 화면이 지금 문서를 쓰는 노트인지. 읽기 전용·막힘(오류·대기열) 화면에서는 경고하지 않는다.
+ * 장 교체(#212 `switching`) 중에는 연결 표시만 가리고, 새 장 문서에는 이미 쓸 수 있으니 센다(#463).
+ */
+export type UnsentScreen = { readOnly: boolean; blocked: boolean }
 
 export const UNSENT_START: Unsent = { live: false, edits: 0, confirmed: 0 }
 
@@ -50,7 +53,7 @@ export function unsentAfter(state: Unsent, event: UnsentEvent): Unsent {
 
 /** 서버에 닿았다고 확인되지 않은 내 변경 수. 화면이 노트를 쓰는 중이 아니면 0 */
 export function unsentCount(state: Unsent, screen: UnsentScreen): number {
-  return !screen.switching && !screen.readOnly && !screen.blocked ? Math.max(0, state.edits - state.confirmed) : 0
+  return !screen.readOnly && !screen.blocked ? Math.max(0, state.edits - state.confirmed) : 0
 }
 
 /** 탭을 떠나려 할 때 확인을 받을지 */

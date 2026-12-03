@@ -709,7 +709,6 @@ export function NotePage({ initial }: Props) {
     provider,
     status === "connected" && synced,
     {
-      switching,
       readOnly: false,
       blocked: fatal !== null || queuePosition !== null,
     },
