@@ -237,7 +237,7 @@ test('#200 마우스로 연 도구 창을 Esc로 닫아도 Space+끌기는 화�
   expect(saved.strokes()).toHaveLength(0)
 })
 
-test('#286 알림 단추에 초점이 있을 때 시간 끝에 알림이 사라져도 초점이 body로 빠지지 않는다', async ({ page }) => {
+test('#452 알림 단추에 초점이 있는 동안에는 알림이 남고, 벗어나면 다시 센 뒤 사라진다', async ({ page }) => {
   await page.clock.install()
   const saved = await openNote(page)
   const box = (await page.locator('.page-frame').boundingBox())!
@@ -249,11 +249,11 @@ test('#286 알림 단추에 초점이 있을 때 시간 끝에 알림이 사라�
   await page.getByRole('button', { name: '이 장 모두 지우기' }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: /지우기/ }).click()
   const undo = page.locator('.toast').getByRole('button', { name: '되돌리기' })
-  // 돌아갈 자리가 없게 body에서 알림 단추로 온다
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
   await undo.focus()
+  await page.clock.fastForward(6_100)
   await expect(undo).toBeFocused()
+  await undo.blur()
+  // 초점이 안에 있을 때 다시 센 시간이 끝날 때까지
   await page.clock.fastForward(6_100)
   await expect(undo).toHaveCount(0)
-  await expect(page.getByRole('region', { name: /^종이/ })).toBeFocused()
 })
