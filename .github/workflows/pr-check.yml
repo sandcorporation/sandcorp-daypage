@@ -72,6 +72,7 @@ jobs:
       # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
       - name: 첫 실패 때 실행 취소
         if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
@@ -98,6 +99,7 @@ jobs:
       # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
       - name: 첫 실패 때 실행 취소
         if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
@@ -162,6 +164,7 @@ jobs:
       # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
       - name: 첫 실패 때 실행 취소
         if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
@@ -202,6 +205,7 @@ jobs:
       # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
       - name: 첫 실패 때 실행 취소
         if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
@@ -217,7 +221,6 @@ jobs:
       run:
         working-directory: admin
     steps:
-      - run: exit 1 # 시험
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
@@ -230,6 +233,7 @@ jobs:
           path: ~/.local/share/pnpm/store
           key: pnpm-${{ runner.os }}-admin-${{ hashFiles('admin/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-admin-
+      - run: exit 1 # 시험
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - if: needs.plan.outputs.light != 'true'
@@ -324,12 +328,14 @@ jobs:
       # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
       - name: 첫 실패 때 실행 취소
         if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
       # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
       - name: 첫 실패 때 실행 취소
         if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
