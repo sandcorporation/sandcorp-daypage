@@ -76,7 +76,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-
   deploy-test:
     runs-on: ubuntu-latest
     permissions:
@@ -103,7 +102,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-
   backend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
@@ -168,7 +166,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-
   frontend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
@@ -209,7 +206,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-
   admin:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
@@ -243,6 +239,13 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm exec vitest run --changed "origin/$BASE_REF" --passWithNoTests
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   e2e:
     # staging push 에서는 건너뛴다. workflow_call 은 event_name 이 부른 쪽의 push 라 이름이 아니라 ref 로 가른다(PR 은 refs/pull/…, main push 는 refs/heads/main).
@@ -332,14 +335,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
-
   # 결과를 모으는 잡(#484): failure·cancelled 가 하나라도 있으면 실패, skipped 는 통과. 잡을 더하면 needs 에 넣는다.
   pr-check:
     needs: [plan, migrate-guard, deploy-test, backend, frontend, admin, e2e]
