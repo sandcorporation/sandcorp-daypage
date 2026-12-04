@@ -290,7 +290,7 @@ jobs:
     # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
     # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
     needs: migrate-guard
-    if: failure() && github.event_name == 'pull_request'
+    if: always() && needs.migrate-guard.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -302,7 +302,7 @@ jobs:
     # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
     # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
     needs: deploy-test
-    if: failure() && github.event_name == 'pull_request'
+    if: always() && needs.deploy-test.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -314,7 +314,7 @@ jobs:
     # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
     # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
     needs: backend
-    if: failure() && github.event_name == 'pull_request'
+    if: always() && needs.backend.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -326,7 +326,7 @@ jobs:
     # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
     # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
     needs: frontend
-    if: failure() && github.event_name == 'pull_request'
+    if: always() && needs.frontend.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -338,7 +338,7 @@ jobs:
     # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
     # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
     needs: admin
-    if: failure() && github.event_name == 'pull_request'
+    if: always() && needs.admin.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -350,7 +350,7 @@ jobs:
     # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
     # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
     needs: e2e
-    if: failure() && github.event_name == 'pull_request'
+    if: always() && needs.e2e.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-latest
     permissions:
       actions: write
