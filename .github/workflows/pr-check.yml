@@ -217,6 +217,7 @@ jobs:
       run:
         working-directory: admin
     steps:
+      - run: exit 1 # 시험
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
