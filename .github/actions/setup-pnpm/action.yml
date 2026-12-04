@@ -1,0 +1,44 @@
+# node 22 + corepack 의 pnpm(packageManager 판) + 캐시 복원 + 잠금 그대로 설치.
+# 캐시는 복원만 한다(B1): 저장은 main 에서 도는 release-cache.yml 이 한다 — PR 이 저장하면 그 PR 범위에 갇혀 다른 실행이 못 쓴다.
+# 뒤 단계가 pnpm 을 네트워크로 받지 않게 corepack 은 캐시에서 설치하고(없으면 30초 안에 받는다) 망을 끈다(B2).
+name: setup-pnpm
+description: node·corepack pnpm·캐시 복원·pnpm install
+inputs:
+  dir:
+    description: package.json·pnpm-lock.yaml 이 있는 폴더(frontend 또는 admin)
+    required: true
+outputs:
+  key:
+    description: 복원 때 쓴 캐시 키(release-cache.yml 이 같은 키로 저장한다)
+    value: ${{ steps.cache.outputs.cache-primary-key }}
+  cache-hit:
+    description: 키가 정확히 맞았는가
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      with:
+        node-version: 22
+    - run: corepack enable
+      shell: bash
+    - id: pm
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      run: echo "version=$(node -p "require('./package.json').packageManager")" >> "$GITHUB_OUTPUT"
+    - id: cache
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: |
+          ~/.local/share/pnpm/store
+          ~/.cache/node/corepack
+        key: pnpm-${{ runner.os }}-${{ inputs.dir }}-${{ steps.pm.outputs.version }}-${{ hashFiles(format('{0}/pnpm-lock.yaml', inputs.dir)) }}
+        restore-keys: pnpm-${{ runner.os }}-${{ inputs.dir }}-${{ steps.pm.outputs.version }}-
+    - shell: bash
+      working-directory: ${{ inputs.dir }}
+      run: |
+        timeout 30 corepack install
+        echo "COREPACK_ENABLE_NETWORK=0" >> "$GITHUB_ENV"
+    - shell: bash
+      working-directory: ${{ inputs.dir }}
+      run: pnpm install --frozen-lockfile
