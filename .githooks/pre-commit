@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# 커밋 앞 검사(F9): 워크플로 파일이 바뀌었으면 actionlint 로 문법을 본다. 켜기: git config core.hooksPath .githooks
+if git diff --cached --name-only | grep -qE '^\.github/(workflows|actions)/'; then
+  bash "$(git rev-parse --show-toplevel)/scripts/ci/actionlint.sh" || exit 1
+fi
