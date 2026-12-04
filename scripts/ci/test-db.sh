@@ -6,12 +6,20 @@
 set -euo pipefail
 image=postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
 log="${RUNNER_TEMP:-/tmp}/ci-db.log"
+flags=(-c fsync=off -c synchronous_commit=off -c full_page_writes=off -c jit=off)
 
 case "${1:-}" in
   start)
-    nohup docker run -d --name ci-db -p 5432:5432 --tmpfs /var/lib/postgresql/data \
-      -e POSTGRES_DB=daypage -e POSTGRES_USER=daypage -e POSTGRES_PASSWORD=daypage "$image" \
-      -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c jit=off >"$log" 2>&1 &
+    nohup bash "$0" _start >/dev/null 2>&1 &
+    ;;
+  _start)
+    # CI_DB_IMAGE(A10): 마이그레이션까지 구운 DB 이미지(scripts/ci/e2e-db-image.sh). 자료가 이미지 안(PGDATA=/pgdata)에 있어 tmpfs 를 얹지 않는다.
+    # 받지 못하면(키가 아직 없음·권한 없음) 보통 이미지로 돌아간다 — 시험은 약해지지 않는다(e2e 스택의 migrate 가 한다).
+    if [ -z "${CI_DB_IMAGE:-}" ] || ! docker run -d --name ci-db -p 5432:5432 "$CI_DB_IMAGE" "${flags[@]}" >"$log" 2>&1; then
+      docker rm -f ci-db >/dev/null 2>&1 || true
+      docker run -d --name ci-db -p 5432:5432 --tmpfs /var/lib/postgresql/data \
+        -e POSTGRES_DB=daypage -e POSTGRES_USER=daypage -e POSTGRES_PASSWORD=daypage "$image" "${flags[@]}" >>"$log" 2>&1
+    fi
     ;;
   wait)
     for _ in $(seq 300); do
