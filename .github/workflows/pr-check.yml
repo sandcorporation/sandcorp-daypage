@@ -20,6 +20,13 @@ on:
 permissions:
   contents: read
 
+env:
+  # 측정용 스위치(#500): 기법을 켜고 끈 run 을 견주려고 둔다. 결론이 나면 이 블록과 `# 측정용` 단계를 걷는다.
+  CI_A3: "1"
+  CI_B3: "1"
+  CI_A10: "1"
+  CI_D9: "1"
+
 concurrency:
   # PR은 번호마다 새 push가 옛 실행을 끊는다. main(workflow_call)은 커밋마다 따로 — 끊기면 그 sha의 승격 실행이 취소로 끝난다.
   group: pr-check-${{ github.event.pull_request.number || github.sha }}
@@ -144,12 +151,34 @@ jobs:
           restore-keys: uv-${{ runner.os }}-
       - run: uv sync --frozen
       - run: uv run ruff check
+      # 마이그레이션 적용본 덤프(A3): 복원만 — 저장은 main 의 release-cache.yml. 있으면 test_daypage 를 덤프로 만들고 pytest 는 --reuse-db.
+      - id: pgtpl-cache
+        if: env.CI_A3 == '1'
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pgtpl
+          key: pgtpl-${{ hashFiles('backend/daypage/migrations/*.py', 'backend/uv.lock', 'backend/.python-version') }}
+      - id: pgtpl
+        if: env.CI_A3 == '1' && steps.pgtpl-cache.outputs.cache-hit == 'true'
+        run: |
+          bash ../scripts/ci/test-db.sh wait
+          bash ../scripts/ci/pgtpl.sh load ~/pgtpl/test_daypage.sql
+      # 측정용(#500): PR 범위에 덤프를 한 번 채워 다음 run 이 적중하게 한다.
+      - if: env.CI_A3 == '1' && steps.pgtpl-cache.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
+        run: |
+          bash ../scripts/ci/test-db.sh wait
+          bash ../scripts/ci/pgtpl.sh build ~/pgtpl/test_daypage.sql
+      - if: env.CI_A3 == '1' && steps.pgtpl-cache.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pgtpl
+          key: ${{ steps.pgtpl-cache.outputs.cache-primary-key }}
       # --assert=plain: assert 재작성 비용을 뺀다(E2). --random-order: 시험끼리 상태가 새는지 순서를 바꿔 본다(시드는 로그 머리에 찍힌다 —
       # 실패하면 --random-order-seed=<값> 으로 재현). junit 은 느린 시험 요약용(E3).
       - if: needs.plan.outputs.light != 'true'
         run: |
           bash ../scripts/ci/test-db.sh wait
-          uv run pytest -q --assert=plain --random-order --junitxml=junit.xml
+          uv run pytest -q --assert=plain --random-order --junitxml=junit.xml ${{ steps.pgtpl.outputs.reuse }}
       - if: always() && needs.plan.outputs.light != 'true' && hashFiles('backend/junit.xml') != ''
         run: python3 ../scripts/ci/junit_report.py junit.xml 10 >> "$GITHUB_STEP_SUMMARY"
       - name: pytest(초안 — 바뀐 부분)
@@ -162,7 +191,7 @@ jobs:
           if [ -z "$tests" ]; then echo "바뀐 부분에 걸리는 시험 없음"; exit 0; fi
           bash ../scripts/ci/test-db.sh wait
           # shellcheck disable=SC2086 # 시험 경로 목록을 낱말로 나눠 넘긴다
-          uv run pytest -q --assert=plain $tests
+          uv run pytest -q --assert=plain ${{ steps.pgtpl.outputs.reuse }} $tests
   frontend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
@@ -227,6 +256,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write # 측정용(#500): A10 이미지를 PR 범위에서 한 번 올려 본다. 결론 뒤 read 로 낮춘다
     services:
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
@@ -248,7 +278,20 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      # A10: 마이그레이션까지 구운 DB 이미지(ghcr). 못 받으면 보통 postgres 이미지로 돌아간다(test-db.sh).
+      - if: env.CI_A10 == '1'
+        continue-on-error: true
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # D9: 이미지 받기를 설치 단계와 겹친다
+      - if: env.CI_D9 == '1'
+        run: nohup bash ../scripts/ci/e2e-in-image.sh pull >"$RUNNER_TEMP/pw-pull.log" 2>&1 &
       - run: bash ../scripts/ci/test-db.sh start
+        env:
+          CI_DB_IMAGE: ${{ env.CI_A10 == '1' && format('ghcr.io/sandcorporation/daypage-ci-db:{0}', hashFiles('backend/daypage/migrations/*.py', 'backend/uv.lock')) || '' }}
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
         with:
           python-version-file: backend/.python-version
@@ -261,21 +304,34 @@ jobs:
           restore-keys: uv-${{ runner.os }}-
       - run: uv sync --frozen
         working-directory: backend
+      # 측정용(#500): 이미지가 없으면 PR 에서 한 번 굽고 올려 다음 run 이 적중하게 한다(키가 같으면 건너뜀)
+      - if: env.CI_A10 == '1' && github.event_name == 'pull_request'
+        env:
+          REF: ${{ format('ghcr.io/sandcorporation/daypage-ci-db:{0}', hashFiles('backend/daypage/migrations/*.py', 'backend/uv.lock')) }}
+        working-directory: .
+        run: |
+          if docker manifest inspect "$REF" >/dev/null 2>&1; then exit 0; fi
+          docker rm -f ci-db >/dev/null 2>&1 || true
+          bash scripts/ci/e2e-db-image.sh build "$REF"
+          docker push "$REF"
+          CI_DB_IMAGE="$REF" bash scripts/ci/test-db.sh start
       - uses: ./.github/actions/setup-pnpm
         with:
           dir: frontend
       # 브라우저는 playwright 판별로 캐시한다(#421). 적중이면 받기를 건너뛰고 시스템 의존성만 깐다. 저장은 main 의 release-cache.yml(B1).
       - id: playwright
+        if: env.CI_D9 != '1'
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - id: playwright-cache
+        if: env.CI_D9 != '1'
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
-      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+      - if: env.CI_D9 != '1' && steps.playwright-cache.outputs.cache-hit != 'true'
         run: pnpm exec playwright install --with-deps chromium
       # 적중이면 러너 이미지에 시스템 라이브러리가 이미 있는지 먼저 본다. 모자랄 때만 apt로 깐다.
-      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+      - if: env.CI_D9 != '1' && steps.playwright-cache.outputs.cache-hit == 'true'
         run: |
           # 헤드리스 셸과 전체 Chromium(bfcache 같은 것은 전체에서만 돈다)을 둘 다 본다
           missing=0
@@ -284,7 +340,11 @@ jobs:
           done
           if [ "$missing" = 1 ]; then pnpm exec playwright install-deps chromium; fi
       - run: bash ../scripts/ci/test-db.sh wait
-      - run: pnpm e2e
+      - if: env.CI_D9 != '1'
+        run: pnpm e2e
+      # D9: 공식 Playwright 이미지에서 시험 프로세스를 돈다(scripts/ci/e2e-in-image.sh)
+      - if: env.CI_D9 == '1'
+        run: bash ../scripts/ci/e2e-in-image.sh
       # e2e 요약(D8): 통과·실패 수와 느린 칸 상위를 단계 요약에 남긴다
       - if: always() && hashFiles('frontend/test-results/report.json') != ''
         run: python3 ../scripts/ci/playwright_report.py test-results/report.json >> "$GITHUB_STEP_SUMMARY"

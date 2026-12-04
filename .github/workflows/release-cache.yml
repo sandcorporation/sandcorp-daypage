@@ -1,6 +1,7 @@
 # 캐시 저장(B1·B4): main 에서만 저장하고 PR 검사(pr-check.yml)는 복원만 한다. PR 이 저장한 캐시는 그 PR 범위에 갇혀 다른 실행이 못 쓴다.
 # main push 의 release.yml 은 같은 tree 가 PR 에서 통과했으면 검사를 건너뛰어 거기서는 저장이 안 되므로, 잠금 파일이 바뀐 push·매주·수동으로 따로 채운다.
-# 캐시: uv(+ `uv cache prune --ci`), pnpm 저장소·corepack(frontend·admin), Playwright 브라우저.
+# 캐시: uv(+ `uv cache prune --ci`), pnpm 저장소·corepack·node_modules(frontend·admin), Playwright 브라우저, 마이그레이션 적용 시험 DB 덤프(A3).
+# 이미지: e2e 용 DB 이미지(A10, ghcr daypage-ci-db:<마이그레이션 해시>) — 시험 전용이고 배포 이미지(image.yml)와 무관하다.
 #
 # 보안 규칙(공개 저장소): push(main)·schedule·workflow_dispatch 만, 읽기 권한, secrets 없음, 액션은 SHA 고정.
 name: release-cache
@@ -11,6 +12,10 @@ on:
     paths:
       - backend/uv.lock
       - backend/.python-version
+      - backend/daypage/migrations/*.py
+      - scripts/ci/pgtpl.sh
+      - scripts/ci/e2e-db-image.sh
+      - scripts/ci/test-db.sh
       - frontend/pnpm-lock.yaml
       - frontend/package.json
       - admin/pnpm-lock.yaml
@@ -23,6 +28,9 @@ on:
 
 permissions:
   contents: read
+
+env:
+  CI_B3: "1" # 측정용(#500) — pr-check.yml 의 같은 이름 스위치와 함께 걷는다
 
 concurrency:
   group: release-cache
@@ -82,6 +90,12 @@ jobs:
             ~/.local/share/pnpm/store
             ~/.cache/node/corepack
           key: ${{ steps.setup.outputs.key }}
+      # node_modules 통째(B3) — 키가 잠금·package.json 이라 install 이 실제로 돈 이 run 에서만 저장한다
+      - if: steps.setup.outputs.nm-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ${{ matrix.dir }}/node_modules
+          key: ${{ steps.setup.outputs.nm-key }}
 
   playwright:
     if: github.ref == 'refs/heads/main'
@@ -110,3 +124,84 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # 마이그레이션이 적용된 시험 DB 덤프(A3, scripts/ci/pgtpl.sh) — backend 잡이 복원해 test_daypage 를 만든다
+  pgtpl:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: daypage
+      POSTGRES_USER: daypage
+      POSTGRES_PASSWORD: daypage
+      REDIS_URL: redis://localhost:6379/0
+      UV_LINK_MODE: copy
+      UV_PYTHON_DOWNLOADS: never
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pgtpl
+          key: pgtpl-${{ hashFiles('backend/daypage/migrations/*.py', 'backend/uv.lock', 'backend/.python-version') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: bash ../scripts/ci/test-db.sh start
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        with:
+          python-version-file: backend/.python-version
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: pip install 'uv>=0.9,<0.10' && uv sync --frozen
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          bash ../scripts/ci/test-db.sh wait
+          bash ../scripts/ci/pgtpl.sh build ~/pgtpl/test_daypage.sql
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pgtpl
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # e2e 용 DB 이미지(A10, scripts/ci/e2e-db-image.sh) — 같은 태그가 이미 있으면 건너뛴다
+  e2e-db:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      packages: write
+    env:
+      UV_LINK_MODE: copy
+      UV_PYTHON_DOWNLOADS: never
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: ref
+        run: echo "ref=ghcr.io/sandcorporation/daypage-ci-db:${{ hashFiles('backend/daypage/migrations/*.py', 'backend/uv.lock') }}" >> "$GITHUB_OUTPUT"
+      - id: exists
+        run: if docker manifest inspect "${{ steps.ref.outputs.ref }}" >/dev/null 2>&1; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.exists.outputs.found != 'true'
+        uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        with:
+          python-version-file: backend/.python-version
+      - if: steps.exists.outputs.found != 'true'
+        run: pip install 'uv>=0.9,<0.10' && (cd backend && uv sync --frozen)
+      - if: steps.exists.outputs.found != 'true'
+        env:
+          REF: ${{ steps.ref.outputs.ref }}
+        run: |
+          bash scripts/ci/e2e-db-image.sh build "$REF"
+          docker push "$REF"
