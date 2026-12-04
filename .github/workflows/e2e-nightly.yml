@@ -50,28 +50,21 @@ jobs:
         with:
           python-version-file: backend/.python-version
       - run: pip install 'uv>=0.9,<0.10'
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/uv
           key: uv-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
           restore-keys: uv-${{ runner.os }}-
       - run: uv sync --frozen
         working-directory: backend
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+      - uses: ./.github/actions/setup-pnpm
         with:
-          node-version: 22
-      - run: npm install -g pnpm@10.33.0 # package.json의 packageManager와 맞춘다
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.local/share/pnpm/store
-          key: pnpm-${{ runner.os }}-frontend-${{ hashFiles('frontend/pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-frontend-
-      - run: pnpm install --frozen-lockfile
+          dir: frontend
       # 브라우저는 playwright 판별로 캐시한다(#421). 적중이면 받기를 건너뛰고 시스템 의존성만 깐다.
       - id: playwright
         run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - id: playwright-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}

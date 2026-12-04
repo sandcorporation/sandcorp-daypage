@@ -1,0 +1,112 @@
+# 캐시 저장(B1·B4): main 에서만 저장하고 PR 검사(pr-check.yml)는 복원만 한다. PR 이 저장한 캐시는 그 PR 범위에 갇혀 다른 실행이 못 쓴다.
+# main push 의 release.yml 은 같은 tree 가 PR 에서 통과했으면 검사를 건너뛰어 거기서는 저장이 안 되므로, 잠금 파일이 바뀐 push·매주·수동으로 따로 채운다.
+# 캐시: uv(+ `uv cache prune --ci`), pnpm 저장소·corepack(frontend·admin), Playwright 브라우저.
+#
+# 보안 규칙(공개 저장소): push(main)·schedule·workflow_dispatch 만, 읽기 권한, secrets 없음, 액션은 SHA 고정.
+name: release-cache
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/uv.lock
+      - backend/.python-version
+      - frontend/pnpm-lock.yaml
+      - frontend/package.json
+      - admin/pnpm-lock.yaml
+      - admin/package.json
+      - .github/actions/setup-pnpm/action.yml
+      - .github/workflows/release-cache.yml
+  schedule:
+    - cron: "43 18 * * 0" # 일 03:43 KST — 7일 안 쓴 캐시가 지워지기 전에 다시 채운다
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cache
+  cancel-in-progress: false
+
+jobs:
+  uv:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        with:
+          python-version-file: backend/.python-version
+      - run: pip install 'uv>=0.9,<0.10'
+      - id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('backend/uv.lock') }}
+          restore-keys: uv-${{ runner.os }}-
+      - run: uv sync --frozen
+        working-directory: backend
+        env:
+          UV_LINK_MODE: copy
+          UV_PYTHON_DOWNLOADS: never
+      - run: uv cache prune --ci
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/uv
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  pnpm:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        dir: [frontend, admin]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup-pnpm
+        with:
+          dir: ${{ matrix.dir }}
+      - if: steps.setup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ~/.local/share/pnpm/store
+            ~/.cache/node/corepack
+          key: ${{ steps.setup.outputs.key }}
+
+  playwright:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          dir: frontend
+      - id: playwright
+        working-directory: frontend
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.cache.outputs.cache-primary-key }}

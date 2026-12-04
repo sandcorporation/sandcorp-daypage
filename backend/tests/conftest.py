@@ -78,3 +78,26 @@ def _load_urlconf_before_any_test():
     from django.urls import get_resolver
 
     assert get_resolver().url_patterns
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _preload_heavy_modules():
+    # 시험 본문이 처음 import 하며 내는 CPU(boto3·celery·pycrdt·ninja 등 0.1~0.3초)를 준비 단계에서 치른다.
+    # 어느 시험이 먼저 닿을지는 실행마다 달라 빌드마다 다른 시험이 CPU 한도에 걸리던 것을 막는다.
+    import importlib
+
+    for name in (
+        "boto3",
+        "celery",
+        "channels.layers",
+        "channels_redis.core",
+        "httpx",
+        "ninja",
+        "pycrdt",
+        "pycrdt.websocket",
+        "sentry_sdk",
+        "daypage.api",
+        "daypage.consumers",
+        "daypage.photos",
+    ):
+        importlib.import_module(name)
