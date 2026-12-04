@@ -229,7 +229,6 @@ jobs:
           path: ~/.local/share/pnpm/store
           key: pnpm-${{ runner.os }}-admin-${{ hashFiles('admin/pnpm-lock.yaml') }}
           restore-keys: pnpm-${{ runner.os }}-admin-
-      - run: exit 1 # 시험
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - if: needs.plan.outputs.light != 'true'
