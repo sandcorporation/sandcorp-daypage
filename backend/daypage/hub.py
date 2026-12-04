@@ -30,6 +30,10 @@ from .models import Page
 
 logger = logging.getLogger(__name__)
 
+# 프로세스 채널 읽기가 실패했을 때 다시 읽기까지 기다리는 시간(초)과, 계속 실패하는 동안 경고를 남기는 간격(번)
+READ_RETRY_DELAY = 1.0
+READ_FAIL_LOG_EVERY = 30
+
 # 커서를 모아 보내는 간격(초). 방마다 초당 최대 20번만 보낸다.
 AWARENESS_EVERY = 0.05
 # 편집을 모았다가 저장하는 간격(초). 실시간 전달과 저장을 떼어 DB가 밀려도 전달이 멈추지 않게 한다.
@@ -474,15 +478,25 @@ class Hub:
             memory.release()
 
     async def _read(self) -> None:
+        failures = 0
         while True:
             try:
                 event = await self.layer.receive(self.channel)
             except asyncio.CancelledError:
                 raise
-            except Exception:
-                logger.exception("프로세스 채널 읽기 실패")
-                await asyncio.sleep(1)
+            except Exception as exc:
+                failures += 1
+                # Redis가 끊긴 동안 1초마다 트레이스백(error)을 남기면 로그와 오류 수집(Sentry)이 같은 줄로 넘친다.
+                # 첫 실패만 트레이스백으로 남기고, 이어지는 실패는 몇 번째인지만 가끔 경고로 남긴다.
+                if failures == 1:
+                    logger.exception("프로세스 채널 읽기 실패, 다시 시도한다")
+                elif failures % READ_FAIL_LOG_EVERY == 0:
+                    logger.warning("프로세스 채널 읽기가 계속 실패한다(%d번째): %s", failures, exc.__class__.__name__)
+                await asyncio.sleep(READ_RETRY_DELAY)
                 continue
+            if failures:
+                logger.info("프로세스 채널 읽기가 돌아왔다(실패 %d번 뒤)", failures)
+                failures = 0
             await self._dispatch(event)
             # 다음 메시지를 기다리는 동안 이번 메시지를 붙잡지 않는다
             del event
