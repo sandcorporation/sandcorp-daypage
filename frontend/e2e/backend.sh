@@ -46,5 +46,5 @@ if os.environ.get("E2E_SKIP_MIGRATE") != "1":
     connections.close_all()
 
 photos.set_store(photos.MemoryStore())
-uvicorn.run(application, port=int(os.environ.get("E2E_BACKEND_PORT", "8010")), log_level="warning", access_log=False)
+uvicorn.run(application, port=int(os.environ.get("E2E_BACKEND_PORT", "8010")), log_level="warning", access_log=False, lifespan="off")
 PY

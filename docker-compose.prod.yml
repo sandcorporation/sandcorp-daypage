@@ -79,7 +79,7 @@ services:
     mem_limit: 1152m
     # migrate는 배포 스크립트가 먼저 따로 돌린다(deploy/deploy.sh). 여기서는 받기만 한다.
     # 내릴 때(SIGTERM) 새 연결을 받지 않고 열린 연결을 정리할 시간을 준다. 그동안 Caddy가 다른 쪽으로 보낸다.
-    command: &backend-command ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-graceful-shutdown", "10"]
+    command: &backend-command ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--proxy-headers", "--forwarded-allow-ips", "*", "--timeout-graceful-shutdown", "10", "--lifespan", "off"]
     stop_grace_period: 20s
     # 소켓이 열린 것만이 아니라 Django가 실제로 답하고 db·redis가 붙는지 본다(ALLOWED_HOSTS의 첫 도메인을 Host로 보낸다).
     # scope=ready는 워커 신호를 보지 않는다 — 워커가 죽어도 api가 롤링에서 빠지지 않는다(#146).

@@ -20,4 +20,4 @@ USER app
 
 EXPOSE 8000
 # 역할(web·worker·beat)은 compose의 command로 고른다.
-CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+CMD ["uvicorn", "config.asgi:application", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*", "--lifespan", "off"]
