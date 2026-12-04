@@ -1,0 +1,4 @@
+# actionlint 1.7.7 이 아직 모르는 GitHub 호스팅 러너 이름
+self-hosted-runner:
+  labels:
+    - ubuntu-slim
