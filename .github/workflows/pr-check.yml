@@ -92,6 +92,8 @@ jobs:
       # 잡 한도 lint(E4·E5): 모든 잡에 timeout-minutes, 3분 넘는 잡은 예외 목록에만
       - run: python3 scripts/ci/check_timeouts.py
       - run: python3 scripts/ci/check_timeouts_test.py
+      # 부르는 쪽 권한 상한이 불리는 잡의 요구를 덮는지(#502) — 넘으면 main 의 release 가 시작되지 않는다
+      - run: python3 scripts/ci/check_call_permissions.py
       # 워크플로 문법·표현식 검사(F9, actionlint)
       - run: bash scripts/ci/actionlint.sh
       # 시험 쪼개기(matrix 샤드·xdist·--shard·병렬 일꾼)를 막는다(#446). 검사기는 저장소 안에 고정해 둔다.
