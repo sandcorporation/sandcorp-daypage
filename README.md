@@ -13,7 +13,8 @@ docker compose up -d            # Postgres, Redis
 cd backend
 uv sync
 uv run python manage.py migrate
-uv run uvicorn config.asgi:application --reload --port 8000
+# Channels 앱은 lifespan 을 쓰지 않으므로 끈다
+uv run uvicorn config.asgi:application --reload --port 8000 --lifespan off
 
 cd frontend                     # 다른 터미널
 pnpm install
