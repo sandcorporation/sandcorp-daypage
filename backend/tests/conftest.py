@@ -5,6 +5,10 @@ import time
 import pytest
 
 from daypage import admission, rooms
+from tests import fast_flush, no_network
+
+fast_flush.install()
+no_network.install()
 
 
 @pytest.fixture(autouse=True)

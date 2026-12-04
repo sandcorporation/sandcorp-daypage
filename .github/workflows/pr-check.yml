@@ -39,6 +39,7 @@ jobs:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
       - id: plan
         if: github.event_name == 'pull_request'
@@ -57,6 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: exp/ 갈래 차단
         env:
@@ -76,6 +78,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: bash deploy/deploy_test.sh
       - run: bash scripts/ci/promote_test.sh
       - run: bash scripts/ci/pinned-images.sh
@@ -125,6 +129,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
       - run: bash ../scripts/ci/test-db.sh start
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
@@ -171,6 +176,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
       - uses: ./.github/actions/setup-pnpm
         with:
@@ -196,6 +202,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          persist-credentials: false
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
       - uses: ./.github/actions/setup-pnpm
         with:
@@ -239,6 +246,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: bash ../scripts/ci/test-db.sh start
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
         with:
