@@ -27,16 +27,6 @@ jobs:
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
     services:
-      db:
-        image: postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
-        env:
-          POSTGRES_DB: daypage
-          POSTGRES_USER: daypage
-          POSTGRES_PASSWORD: daypage
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U daypage -d daypage"
-          --health-interval 1s --health-timeout 5s --health-retries 20
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
         ports: ["6379:6379"]
@@ -55,6 +45,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: bash ../scripts/ci/test-db.sh start
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
         with:
           python-version-file: backend/.python-version
@@ -95,6 +86,7 @@ jobs:
             [ -x "$bin" ] && ldd "$bin" | grep -q 'not found' && missing=1
           done
           if [ "$missing" = 1 ]; then pnpm exec playwright install-deps chromium; fi
+      - run: bash ../scripts/ci/test-db.sh wait
       - run: pnpm e2e:nightly
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
