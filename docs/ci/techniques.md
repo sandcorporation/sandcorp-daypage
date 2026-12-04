@@ -8,7 +8,7 @@
 |---|---|---|
 | A1 tmpfs + fsync 끔 | 씀 | `scripts/ci/test-db.sh:14~18` (`--tmpfs`, `fsync=off`, `synchronous_commit=off`, `jit=off`) |
 | A2 DB 배경 기동 + 준비 기다림 | 씀 | `test-db.sh start`(`:13`, 이미지 받기가 설치와 겹침) → `test-db.sh wait`(`:20`, `pg_isready` 폴링): `pr:129`, `pr:146` |
-| A3 템플릿 DB 복제 | 해당 없음 | (b) 시험 DB 는 시험 프로세스 하나가 `migrate` 한 번(17개, 실측 CPU 1.2초)으로 만든다. 템플릿은 그 한 번을 캐시 복원·`createdb -T` 로 바꾸는 것이라 얻을 상한이 1.2초이고, 캐시 복원 단계 하나가 그보다 든다(PR run 의 복원 단계 시간은 측정 뒤 채움) |
+| A3 템플릿 DB 복제 | 해당 없음 | (b) 시험 DB 는 시험 프로세스 하나가 `migrate` 한 번(17개, 실측 CPU 1.2초)으로 만든다. 템플릿은 그 한 번을 캐시 복원·`createdb -T` 로 바꾸는 것이라 얻을 상한이 1.2초이고, 캐시 복원 단계 하나가 PR run(47279830630)에서 1초라 순이득이 0.2초 안쪽이다(단계 시간 1초 단위 측정 한계 안, 잡 78초의 0.3%) |
 | A4 비밀번호 해시 MD5 | 해당 없음 | 비밀번호 로그인이 없다: 카카오 로그인만, 사용자는 `set_unusable_password()`(`backend/daypage/models.py:13`), `contrib.admin` 없음, 운영자 API 는 키 인증(`daypage/admin_api.py:24`) |
 | A5 해시 지킴 시험 | 해당 없음 | A4 와 같은 까닭 — 지킬 가벼운 해시가 없다 |
 | A6 URLconf 미리 읽기 | 씀 | `backend/tests/conftest.py:76` (`_load_urlconf_before_any_test`, session autouse) |
