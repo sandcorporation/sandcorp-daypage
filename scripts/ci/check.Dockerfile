@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 # 배포 전·PR 검사 이미지(scripts/ci/check.sh가 굽고 지운다). 운영 이미지가 아니다.
 # 빌드 노드(macos·home)의 네이티브 아키텍처로 굽는다 — QEMU를 쓰지 않는다. 의존성 층은 노드의 로컬 캐시에 남는다.
 FROM node:22.23.5-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS node
