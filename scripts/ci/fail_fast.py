@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PR 검사에서 잡 하나가 실패하면 이 실행을 취소한다(#484, laurio#1139 방식). pr-check 의 fail-fast 잡이 쓴다.
+"""PR 검사에서 잡 하나가 실패하면 이 실행을 취소한다(#484). pr-check 의 fail-fast 잡이 쓴다.
 
 환경변수 GH_TOKEN(actions: write)·GITHUB_REPOSITORY·GITHUB_RUN_ID. 판정에는 끼지 않는다(판정은 `pr-check` 잡).
 API 오류·취소 권한 없음(포크 PR)은 경고만 남긴다 — 느려질 뿐 틀리지 않는다.
