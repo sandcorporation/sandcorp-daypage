@@ -29,9 +29,6 @@ on:
 permissions:
   contents: read
 
-env:
-  CI_B3: "1" # 측정용(#500) — pr-check.yml 의 같은 이름 스위치와 함께 걷는다
-
 concurrency:
   group: release-cache
   cancel-in-progress: false

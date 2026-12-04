@@ -48,18 +48,11 @@ runs:
     # node_modules 통째 캐시(B3): 키는 잠금·package.json·node 판. 이 저장소의 node_modules 에는 소스 복사본이 없다(로컬 패키지 의존 없음)
     # — 소스 해시를 키에 넣으면 소스가 바뀔 때마다 헛돌아 넣지 않는다. 적중이면 pnpm install 을 건너뛴다. 저장은 release-cache.yml.
     - id: nm
-      if: env.CI_B3 == '1'
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: ${{ inputs.dir }}/node_modules
         key: nm-${{ runner.os }}-${{ inputs.dir }}-node22-${{ steps.pm.outputs.version }}-${{ hashFiles(format('{0}/pnpm-lock.yaml', inputs.dir), format('{0}/package.json', inputs.dir)) }}
-    - if: env.CI_B3 != '1' || steps.nm.outputs.cache-hit != 'true'
+    - if: steps.nm.outputs.cache-hit != 'true'
       shell: bash
       working-directory: ${{ inputs.dir }}
       run: pnpm install --frozen-lockfile
-    # 측정용(#500): PR 범위에 한 번 채워 다음 run 이 적중하게 한다
-    - if: env.CI_B3 == '1' && steps.nm.outputs.cache-hit != 'true' && github.event_name == 'pull_request'
-      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-      with:
-        path: ${{ inputs.dir }}/node_modules
-        key: ${{ steps.nm.outputs.cache-primary-key }}
