@@ -187,6 +187,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
+      - run: exit 1 # 실패 주입(시험, 곧 지움)
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
