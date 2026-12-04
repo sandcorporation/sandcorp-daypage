@@ -53,7 +53,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -69,18 +68,10 @@ jobs:
               ;;
           esac
       - run: bash scripts/ci/migrate-guard.sh "origin/${{ github.base_ref }}"
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
   deploy-test:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: bash deploy/deploy_test.sh
@@ -95,20 +86,12 @@ jobs:
       # 밤 e2e 가 잡 한도 전에 실패로 끝나고 알림 단계가 failure() 인지(#458). 시험은 값을 틀리게 바꿔 빨강을 본다.
       - run: python3 scripts/ci/nightly-timeout.py
       - run: bash scripts/ci/nightly-timeout_test.sh
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
   backend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     services:
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
@@ -159,20 +142,12 @@ jobs:
           if [ -z "$tests" ]; then echo "바뀐 부분에 걸리는 시험 없음"; exit 0; fi
           bash ../scripts/ci/test-db.sh wait
           uv run pytest -q $tests
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
   frontend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     defaults:
       run:
         working-directory: frontend
@@ -199,20 +174,12 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm exec vitest run --changed "origin/$BASE_REF" --passWithNoTests
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
   admin:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     defaults:
       run:
         working-directory: admin
@@ -238,13 +205,6 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm exec vitest run --changed "origin/$BASE_REF" --passWithNoTests
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   e2e:
     # staging push 에서는 건너뛴다. workflow_call 은 event_name 이 부른 쪽의 push 라 이름이 아니라 ref 로 가른다(PR 은 refs/pull/…, main push 는 refs/heads/main).
@@ -258,7 +218,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     services:
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
@@ -327,13 +286,79 @@ jobs:
           name: e2e-results
           path: frontend/test-results/
           retention-days: 7
-      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
-      - name: 첫 실패 때 실행 취소
-        if: failure() && github.event_name == 'pull_request'
-        working-directory: ${{ github.workspace }} # 잡 기본 디렉터리가 없을 때(checkout 앞 실패)도 돈다
+  cancel-on-migrate-guard:
+    # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
+    # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
+    needs: migrate-guard
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+  cancel-on-deploy-test:
+    # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
+    # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
+    needs: deploy-test
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+  cancel-on-backend:
+    # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
+    # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
+    needs: backend
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+  cancel-on-frontend:
+    # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
+    # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
+    needs: frontend
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+  cancel-on-admin:
+    # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
+    # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
+    needs: admin
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+  cancel-on-e2e:
+    # 첫 실패 때 나머지를 취소한다(#490, #494). 실패한 잡 안에서 부르면 그 잡도 cancelled 로 닫혀 뒤따르는 잡으로 뺐다.
+    # PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. pr-check 의 needs 에는 넣지 않는다(판정은 시험 잡으로).
+    needs: e2e
+    if: failure() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # 결과를 모으는 잡(#484): failure·cancelled 가 하나라도 있으면 실패, skipped 는 통과. 잡을 더하면 needs 에 넣는다.
   pr-check:
     needs: [plan, migrate-guard, deploy-test, backend, frontend, admin, e2e]
