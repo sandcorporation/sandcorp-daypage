@@ -16,8 +16,15 @@ while IFS='=' read -r k _; do
 done < <(env)
 bins="$(dirname "$(command -v node)"):$(dirname "$(command -v uv)")"
 
+# 이미지에는 libpq 가 없다(psycopg 가 시스템 libpq 를 쓴다). 러너의 libpq 와 그 의존 라이브러리를 모아 마운트한다(libc 류는 이미지 것을 쓴다).
+libs="${RUNNER_TEMP:-/tmp}/hostlibs"
+mkdir -p "$libs"
+ldd /usr/lib/x86_64-linux-gnu/libpq.so.5 | awk '$3 ~ /^\// {print $3}' | grep -Ev '/(libc|libm|libdl|libpthread|librt|libresolv)\.so' | while read -r f; do cp -L "$f" "$libs/"; done
+cp -L /usr/lib/x86_64-linux-gnu/libpq.so.5 "$libs/"
+
 exec docker run --rm --network host --ipc=host --user "$(id -u):$(id -g)" \
   -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -v "$HOME:$HOME" -v /opt/hostedtoolcache:/opt/hostedtoolcache:ro \
   -v /etc/passwd:/etc/passwd:ro -v /etc/group:/etc/group:ro \
+  -v "$libs:/opt/hostlibs:ro" -e LD_LIBRARY_PATH="/opt/hostlibs:${LD_LIBRARY_PATH:-}" \
   -w "$PWD" "${envs[@]}" -e "PATH=$bins:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" \
   "$image" "${cmd[@]}"
