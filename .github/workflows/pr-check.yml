@@ -51,6 +51,9 @@ jobs:
     # 파괴적 migrate 검사: PR 기준 대비 새 migration. scripts/ci/migrate-guard.{sh,py}는 jenkins-shared 복사본.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -66,9 +69,18 @@ jobs:
               ;;
           esac
       - run: bash scripts/ci/migrate-guard.sh "origin/${{ github.base_ref }}"
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   deploy-test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - run: bash deploy/deploy_test.sh
@@ -77,18 +89,26 @@ jobs:
       - run: bash scripts/ci/pinned-images_test.sh
       - run: python3 scripts/ci/docs_only_test.py
       - run: python3 scripts/ci/changed_tests_test.py
-      - run: python3 scripts/ci/fail_fast_test.py
       - run: python3 scripts/ci/tested_tree_test.py
       # 시험 쪼개기(matrix 샤드·xdist·--shard·병렬 일꾼)를 막는다(#446). 검사기는 저장소 안에 고정해 둔다.
       - run: python3 scripts/ci/split-lint.py .
       # 밤 e2e 가 잡 한도 전에 실패로 끝나고 알림 단계가 failure() 인지(#458). 시험은 값을 틀리게 바꿔 빨강을 본다.
       - run: python3 scripts/ci/nightly-timeout.py
       - run: bash scripts/ci/nightly-timeout_test.sh
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   backend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     services:
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
@@ -139,11 +159,20 @@ jobs:
           if [ -z "$tests" ]; then echo "바뀐 부분에 걸리는 시험 없음"; exit 0; fi
           bash ../scripts/ci/test-db.sh wait
           uv run pytest -q $tests
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   frontend:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     defaults:
       run:
         working-directory: frontend
@@ -170,11 +199,20 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: pnpm exec vitest run --changed "origin/$BASE_REF" --passWithNoTests
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   admin:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     defaults:
       run:
         working-directory: admin
@@ -211,6 +249,9 @@ jobs:
     # Playwright e2e(#344, PR 폭 360·768·1280·iPad 만 — 나머지 폭·기기 칸은 e2e-nightly.yml, #437): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write # 첫 실패 때 실행 취소(마지막 단계)
     services:
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
@@ -279,25 +320,18 @@ jobs:
           name: e2e-results
           path: frontend/test-results/
           retention-days: 7
-
-  # 잡 하나가 실패하면 이 실행을 취소한다(#484, scripts/ci/fail_fast.py). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다.
-  # needs 없이 첫머리에 실행기를 받는다. 쓰기 토큰(actions: write)은 이 잡에만 있고 이 잡은 시험 코드를 돌리지 않는다.
-  fail-fast:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-slim # 기다리기만 하므로 표준 실행기 자리를 차지하지 않는다
-    timeout-minutes: 12
-    permissions:
-      contents: read
-      actions: write
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/ci/fail_fast.py
-          sparse-checkout-cone-mode: false
-      - env:
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/ci/fail_fast.py
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
+      # 첫 실패 때 나머지를 취소한다(#490). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다. 결과 잡 pr-check 는 always() 라 취소돼도 판정을 낸다.
+      - name: 첫 실패 때 실행 취소
+        if: failure() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run cancel ${{ github.run_id }} -R ${{ github.repository }}
 
   # 결과를 모으는 잡(#484): failure·cancelled 가 하나라도 있으면 실패, skipped 는 통과. 잡을 더하면 needs 에 넣는다.
   pr-check:

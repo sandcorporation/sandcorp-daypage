@@ -13,7 +13,7 @@
 #
 # 보안 규칙(공개 저장소):
 #   - push: main만. pull_request·pull_request_target 없음. GitHub 호스팅 실행기만. 액션은 SHA 고정. 다른 secrets 없음.
-#   - 워크플로 기본 권한은 없음. tested는 actions: read, check는 contents: read(+ 건너뛰는 fail-fast 잡 몫의 actions: write), image는 packages: write, contents: write는 promote 잡에만.
+#   - 워크플로 기본 권한은 없음. tested는 actions: read, check는 contents: read(+ pr-check 의 첫 실패 취소 단계 몫의 actions: write), image는 packages: write, contents: write는 promote 잡에만.
 #   - GITHUB_TOKEN의 push는 다른 워크플로를 깨우지 않는다(production push로 Actions가 다시 돌지 않는다).
 #     저장소 웹훅(Jenkins githubPush)은 깨운다.
 name: release
@@ -50,7 +50,7 @@ jobs:
     uses: ./.github/workflows/pr-check.yml
     permissions:
       contents: read
-      actions: write # pr-check.yml 의 fail-fast 잡(PR 에서만 돈다)이 요구해 상한만 연다
+      actions: write # pr-check.yml 의 첫 실패 취소 단계(PR 에서만 돈다)가 요구해 상한만 연다
 
   image:
     uses: ./.github/workflows/image.yml
