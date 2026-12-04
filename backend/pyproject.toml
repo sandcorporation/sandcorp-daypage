@@ -26,6 +26,8 @@ dev = [
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.0",
     "pytest-django>=4.14.0",
+    "pytest-timeout>=2.4.0",
+    "pytest-random-order>=1.2.0",
 ]
 
 [tool.pytest.ini_options]
@@ -33,6 +35,8 @@ DJANGO_SETTINGS_MODULE = "config.settings"
 testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+# 시험 하나 10초 한도(E1) — 걸리면 그 자리에서 실패시킨다(CPU 한도 1초와는 별개로 벽시계 멈춤을 잡는다).
+timeout = 10
 
 # 린트는 시험의 고정 대기만 막는다(다른 규칙은 켜지 않는다). 실행: uv run ruff check
 [tool.ruff]
@@ -43,5 +47,9 @@ include = ["tests/**/*.py"]  # 운영 코드(daypage/)의 sleep 은 대상이 �
 select = ["TID251"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"datetime.datetime.now".msg = "시험은 실제 시계를 읽지 않는다 — daypage.clock.now 를 monkeypatch 로 고정한다(고정 시각 시험은 test_delete_note.py 참고). 정말 필요하면 줄 끝에 사유와 함께 # noqa: TID251."
+"datetime.datetime.today".msg = "시험은 실제 시계를 읽지 않는다 — daypage.clock.now 를 monkeypatch 로 고정한다. 정말 필요하면 줄 끝에 사유와 함께 # noqa: TID251."
+"datetime.date.today".msg = "시험은 실제 시계를 읽지 않는다 — daypage.clock.now 를 monkeypatch 로 고정한다. 정말 필요하면 줄 끝에 사유와 함께 # noqa: TID251."
+"django.utils.timezone.now".msg = "시험은 실제 시계를 읽지 않는다 — daypage.clock.now 를 monkeypatch 로 고정한다. 정말 필요하면 줄 끝에 사유와 함께 # noqa: TID251."
 "time.sleep".msg = "시험은 시간으로 기다리지 않는다 — 사건(asyncio.Event·timeout 있는 받기)이나 tests/waiting.py 의 until 로 기다린다."
 "asyncio.sleep".msg = "시험은 시간으로 기다리지 않는다 — 사건(asyncio.Event·timeout 있는 받기)이나 tests/waiting.py 의 until 로 기다린다. 정말 필요하면 줄 끝에 사유와 함께 # noqa: TID251."

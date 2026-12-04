@@ -34,7 +34,7 @@ ACTIONS = {
 
 
 def close(note_id: str) -> None:
-    Note.objects.filter(pk=note_id).update(closed_at=timezone.now(), closed_reason="광고 글")
+    Note.objects.filter(pk=note_id).update(closed_at=timezone.now(), closed_reason="광고 글")  # noqa: TID251 — 닫힌 시각의 값은 보지 않는다
 
 
 def suspend_owner(note_id: str) -> None:
