@@ -7,6 +7,8 @@ name: pr-check
 
 on:
   pull_request:
+    # 초안 PR 은 가벼운 칸만 — ready_for_review 에서 전체가 다시 돈다(#484). paths-ignore 는 두지 않는다.
+    types: [opened, synchronize, reopened, ready_for_review]
     # staging으로 가는 PR(개선 작업을 모으는 중간 PR)은 검사하지 않는다(#162). main으로 가는 PR과 workflow_call은 그대로다.
     branches-ignore: [staging]
   # staging 하나만 push 때도 돈다(사슬 병합 뒤 검토 환경에 올라가는 판을 본다). 사슬 갈래(chain/* 등)는 넣지 않는다 — 사슬 도중엔 CI 를 돌리지 않는다.
@@ -31,6 +33,8 @@ jobs:
     timeout-minutes: 3
     outputs:
       docs_only: ${{ steps.plan.outputs.docs_only }}
+      # 초안 PR(#484): 린트·타입·바뀐 부분 시험만, e2e 는 건너뛴다. PR 이 아니거나 plan 이 실패하면 빈 값(전체).
+      light: ${{ github.event.pull_request.draft }}
     steps:
       - if: github.event_name == 'pull_request'
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -72,6 +76,9 @@ jobs:
       - run: bash scripts/ci/pinned-images.sh
       - run: bash scripts/ci/pinned-images_test.sh
       - run: python3 scripts/ci/docs_only_test.py
+      - run: python3 scripts/ci/changed_tests_test.py
+      - run: python3 scripts/ci/fail_fast_test.py
+      - run: python3 scripts/ci/tested_tree_test.py
       # 시험 쪼개기(matrix 샤드·xdist·--shard·병렬 일꾼)를 막는다(#446). 검사기는 저장소 안에 고정해 둔다.
       - run: python3 scripts/ci/split-lint.py .
       # 밤 e2e 가 잡 한도 전에 실패로 끝나고 알림 단계가 failure() 인지(#458). 시험은 값을 틀리게 바꿔 빨강을 본다.
@@ -83,16 +90,6 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     services:
-      db:
-        image: postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
-        env:
-          POSTGRES_DB: daypage
-          POSTGRES_USER: daypage
-          POSTGRES_PASSWORD: daypage
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U daypage -d daypage"
-          --health-interval 5s --health-timeout 5s --health-retries 20
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
         ports: ["6379:6379"]
@@ -114,6 +111,9 @@ jobs:
         working-directory: backend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
+      - run: bash ../scripts/ci/test-db.sh start
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
         with:
           python-version-file: backend/.python-version
@@ -125,7 +125,20 @@ jobs:
           restore-keys: uv-${{ runner.os }}-
       - run: uv sync --frozen
       - run: uv run ruff check
-      - run: uv run pytest -q
+      - if: needs.plan.outputs.light != 'true'
+        run: |
+          bash ../scripts/ci/test-db.sh wait
+          uv run pytest -q
+      - name: pytest(초안 — 바뀐 부분)
+        if: needs.plan.outputs.light == 'true'
+        shell: bash
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          tests=$(git diff --name-only --no-renames -z "origin/$BASE_REF...HEAD" | python3 ../scripts/ci/changed_tests.py)
+          if [ -z "$tests" ]; then echo "바뀐 부분에 걸리는 시험 없음"; exit 0; fi
+          bash ../scripts/ci/test-db.sh wait
+          uv run pytest -q $tests
 
   frontend:
     needs: plan
@@ -136,6 +149,8 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -148,7 +163,13 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - if: needs.plan.outputs.light != 'true'
+        run: pnpm test
+      - name: vitest(초안 — 바뀐 부분)
+        if: needs.plan.outputs.light == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm exec vitest run --changed "origin/$BASE_REF" --passWithNoTests
 
   admin:
     needs: plan
@@ -159,6 +180,8 @@ jobs:
         working-directory: admin
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
@@ -170,29 +193,25 @@ jobs:
           restore-keys: pnpm-${{ runner.os }}-admin-
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm test
+      - if: needs.plan.outputs.light != 'true'
+        run: pnpm test
+      - name: vitest(초안 — 바뀐 부분)
+        if: needs.plan.outputs.light == 'true'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm exec vitest run --changed "origin/$BASE_REF" --passWithNoTests
 
   e2e:
     # staging push 에서는 건너뛴다. workflow_call 은 event_name 이 부른 쪽의 push 라 이름이 아니라 ref 로 가른다(PR 은 refs/pull/…, main push 는 refs/heads/main).
-    # 문서만 바뀐 PR 도 건너뛴다(#479).
+    # 문서만 바뀐 PR(#479)과 초안 PR(#484)도 건너뛴다.
     needs: plan
-    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' && github.ref != 'refs/heads/staging' }}
+    if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.light != 'true' && github.ref != 'refs/heads/staging' }}
     # 예외: 항목 123 대표 허락 — PR e2e 가 4분 안에 두 번 연속 들면 4로(#437)
     timeout-minutes: 6
     # Playwright e2e(#344, PR 폭 360·768·1280·iPad 만 — 나머지 폭·기기 칸은 e2e-nightly.yml, #437): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
     services:
-      db:
-        image: postgres:17.11-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
-        env:
-          POSTGRES_DB: daypage
-          POSTGRES_USER: daypage
-          POSTGRES_PASSWORD: daypage
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U daypage -d daypage"
-          --health-interval 1s --health-timeout 5s --health-retries 20
       redis:
         image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
         ports: ["6379:6379"]
@@ -211,6 +230,7 @@ jobs:
         working-directory: frontend
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: bash ../scripts/ci/test-db.sh start
       - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
         with:
           python-version-file: backend/.python-version
@@ -251,6 +271,7 @@ jobs:
             [ -x "$bin" ] && ldd "$bin" | grep -q 'not found' && missing=1
           done
           if [ "$missing" = 1 ]; then pnpm exec playwright install-deps chromium; fi
+      - run: bash ../scripts/ci/test-db.sh wait
       - run: pnpm e2e
       - if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -258,3 +279,62 @@ jobs:
           name: e2e-results
           path: frontend/test-results/
           retention-days: 7
+
+  # 잡 하나가 실패하면 이 실행을 취소한다(#484, scripts/ci/fail_fast.py). PR 에서만 — release 가 부른 실행을 취소하면 이미지까지 끊긴다.
+  # needs 없이 첫머리에 실행기를 받는다. 쓰기 토큰(actions: write)은 이 잡에만 있고 이 잡은 시험 코드를 돌리지 않는다.
+  fail-fast:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-slim # 기다리기만 하므로 표준 실행기 자리를 차지하지 않는다
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci/fail_fast.py
+          sparse-checkout-cone-mode: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/fail_fast.py
+
+  # 결과를 모으는 잡(#484): failure·cancelled 가 하나라도 있으면 실패, skipped 는 통과. 잡을 더하면 needs 에 넣는다.
+  pr-check:
+    needs: [plan, migrate-guard, deploy-test, backend, frontend, admin, e2e]
+    if: always() # 실행이 취소돼도 돈다
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      # 단계도 always() — 기본 success() 로 건너뛰면 취소된 실행에서 잡이 초록이 된다
+      - name: 판정
+        if: always()
+        env:
+          BAD: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          [ "$BAD" = false ]
+      # 통과 증거(#484): PR 에서 모든 잡이 success(건너뜀 없음)일 때만, 시험한 병합 커밋의 tree 를 이름에 남긴다.
+      # release.yml 은 main 의 tree 가 같으면 검사를 다시 돌리지 않는다(scripts/ci/tested_tree.py).
+      - id: full
+        if: >-
+          github.event_name == 'pull_request' && needs.plan.outputs.light != 'true'
+          && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped')
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: tree
+        if: steps.full.outcome == 'success'
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          echo "tree=$tree" >> "$GITHUB_OUTPUT"
+          echo "$tree" > "$RUNNER_TEMP/pr-check-passed"
+      - if: steps.full.outcome == 'success'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pr-check-passed-${{ steps.tree.outputs.tree }}
+          path: ${{ runner.temp }}/pr-check-passed
+          retention-days: 30
+          overwrite: true
