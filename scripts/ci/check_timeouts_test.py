@@ -21,7 +21,7 @@ def run(extra, name="x.yml"):
             ct.EXCEPTIONS.update(saved)
 
 
-assert run("    timeout-minutes: 3\n") == [], "3분은 통과(uses 잡은 건너뜀)"
+assert run("    timeout-minutes: 10\n") == [], "10분은 통과(uses 잡은 건너뜀)"
 assert any("없다" in e for e in run("")), "한도 없음은 실패"
-assert any("4분" in e for e in run("    timeout-minutes: 4\n")), "3분 초과는 실패"
+assert any("11분" in e for e in run("    timeout-minutes: 11\n")), "10분 초과는 실패"
 print("ok")

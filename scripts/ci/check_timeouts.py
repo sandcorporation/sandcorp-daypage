@@ -5,19 +5,17 @@
 
 규칙(표준 라이브러리만 쓴다):
   1. `.github/workflows/*.yml` 의 모든 잡에 `timeout-minutes` 가 있다. 다른 워크플로를 부르는 잡(`uses:`)은 못 쓰니 건너뛴다.
-  2. 값은 DEFAULT_MAX(3분) 이하다. 넘는 잡은 아래 EXCEPTIONS 에 이름과 한도·까닭이 있어야 하고, 그 한도를 넘지 않는다.
+  2. 값은 DEFAULT_MAX(10분) 이하다. 넘는 잡은 아래 EXCEPTIONS 에 이름과 한도·까닭이 있어야 하고, 그 한도를 넘지 않는다.
 예외를 더하는 일은 저장소 주인이 정한다. 예외가 잡 이름과 안 맞으면(지워졌거나 바뀜) 그것도 실패다 — 낡은 예외를 남기지 않는다.
 """
 import re
 import sys
 from pathlib import Path
 
-DEFAULT_MAX = 3
+DEFAULT_MAX = 10
 # (워크플로 파일, 잡 키) -> (한도 분, 까닭)
 EXCEPTIONS = {
-    ("pr-check.yml", "e2e"): (6, "항목 123 대표 결정 — PR e2e 한 묶음(쪼개지 않는다)"),
-    ("e2e-nightly.yml", "e2e-nightly"): (4, "밤 e2e 한 묶음. 시험 globalTimeout 이 잡 한도 안에서 먼저 실패로 끝나게 한다(#458)"),
-    ("image.yml", "build"): (25, "arm64 이미지 굽기. 층 캐시가 비면 3분을 넘는다 — 측정은 docs/ci/techniques.md"),
+    ("image.yml", "build"): (25, "arm64 이미지 굽기. 층 캐시가 비면 10분을 넘을 수 있다 — 측정은 docs/ci/techniques.md"),
 }
 
 

@@ -67,7 +67,7 @@
 | E2 `--assert=plain` + 무작위 순서 | 씀 | `pr:163` `pytest -q --assert=plain --random-order`(백엔드 한 잡이라 한 칸, 시드는 로그 머리) |
 | E3 junit 요약 | 씀 | `pytest --junitxml` → `scripts/ci/junit_report.py`(`pr:165`) 단계 요약 |
 | E4 잡 한도 lint | 씀 | `scripts/ci/check_timeouts.py`(+ 시험), deploy-test 잡이 돈다(`pr:89~90`). 기존 `scripts/ci/nightly-timeout.py` 는 밤 잡 전용으로 남는다 |
-| E5 잡 `timeout-minutes: 3` | 씀 | 모든 잡에 한도. 3분을 넘는 예외는 `check_timeouts.py` 의 `EXCEPTIONS` 에만: e2e 6분(대표 결정), 밤 e2e 4분, 이미지 굽기 25분 |
+| E5 잡 `timeout-minutes: 10` | 씀 | 모든 잡에 한도(멈춘 잡만 끊는 안전선, #504). 10분을 넘는 예외는 `check_timeouts.py` 의 `EXCEPTIONS` 에만: 이미지 굽기 25분 |
 
 ## F. 잡 구조·건너뛰기
 | ID | 상태 | 근거·까닭 |
