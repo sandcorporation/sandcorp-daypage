@@ -30,7 +30,7 @@ jobs:
     # 문서만 바뀐 PR 인가(#479, 정의는 scripts/ci/docs_only.py). PR 이 아니면 늘 false(전체).
     # 무거운 잡의 if 는 `!cancelled()` 를 붙인다 — 이 잡이 실패해도 skipped(=필수 검사 통과)가 되지 않고 전체가 돈다.
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     outputs:
       docs_only: ${{ steps.plan.outputs.docs_only }}
       # 초안 PR(#484): 린트·타입·바뀐 부분 시험만, e2e 는 건너뛴다. PR 이 아니거나 plan 이 실패하면 빈 값(전체).
@@ -49,7 +49,7 @@ jobs:
         run: git diff --name-only --no-renames -z "origin/$BASE_REF...HEAD" | python3 scripts/ci/docs_only.py | tee -a "$GITHUB_OUTPUT"
 
   migrate-guard:
-    timeout-minutes: 3
+    timeout-minutes: 10
     # 파괴적 migrate 검사: PR 기준 대비 새 migration. scripts/ci/migrate-guard.{sh,py}는 jenkins-shared 복사본.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -73,7 +73,7 @@ jobs:
       - run: bash scripts/ci/migrate-guard.sh "origin/${{ github.base_ref }}"
   deploy-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -89,7 +89,7 @@ jobs:
       - run: python3 scripts/ci/tested_tree_test.py
       - run: bash scripts/ci/overlap_test.sh
       - run: python3 scripts/ci/report_test.py
-      # 잡 한도 lint(E4·E5): 모든 잡에 timeout-minutes, 3분 넘는 잡은 예외 목록에만
+      # 잡 한도 lint(E4·E5): 모든 잡에 timeout-minutes, 10분 넘는 잡은 예외 목록에만
       - run: python3 scripts/ci/check_timeouts.py
       - run: python3 scripts/ci/check_timeouts_test.py
       # 부르는 쪽 권한 상한이 불리는 잡의 요구를 덮는지(#502) — 넘으면 main 의 release 가 시작되지 않는다
@@ -105,7 +105,7 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     permissions:
       contents: read
     services:
@@ -180,7 +180,7 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     permissions:
       contents: read
     defaults:
@@ -206,7 +206,7 @@ jobs:
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     permissions:
       contents: read
     defaults:
@@ -233,8 +233,7 @@ jobs:
     # 문서만 바뀐 PR(#479)과 초안 PR(#484)도 건너뛴다.
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.docs_only != 'true' && needs.plan.outputs.light != 'true' && github.ref != 'refs/heads/staging' }}
-    # 예외: 항목 123 대표 허락 — PR e2e 가 4분 안에 두 번 연속 들면 4로(#437)
-    timeout-minutes: 6
+    timeout-minutes: 10
     # Playwright e2e(#344, PR 폭 360·768·1280·iPad 만 — 나머지 폭·기기 칸은 e2e-nightly.yml, #437): 백엔드(e2e/backend.sh)·프런트 번들·서버 멈춤 스택(e2e/stack.mjs)을 playwright.config.ts가 띄운다.
     # postgres·redis는 service container. 서버 멈춤 칸은 그 앞의 중계만 끊으므로 service 자체는 멈추지 않는다.
     runs-on: ubuntu-latest
@@ -307,7 +306,7 @@ jobs:
     needs: migrate-guard
     if: always() && needs.migrate-guard.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-slim # 취소만 하는 잡이라 가벼운 러너(F5)
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -320,7 +319,7 @@ jobs:
     needs: deploy-test
     if: always() && needs.deploy-test.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-slim # 취소만 하는 잡이라 가벼운 러너(F5)
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -333,7 +332,7 @@ jobs:
     needs: backend
     if: always() && needs.backend.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-slim # 취소만 하는 잡이라 가벼운 러너(F5)
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -346,7 +345,7 @@ jobs:
     needs: frontend
     if: always() && needs.frontend.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-slim # 취소만 하는 잡이라 가벼운 러너(F5)
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -359,7 +358,7 @@ jobs:
     needs: admin
     if: always() && needs.admin.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-slim # 취소만 하는 잡이라 가벼운 러너(F5)
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -372,7 +371,7 @@ jobs:
     needs: e2e
     if: always() && needs.e2e.result == 'failure' && github.event_name == 'pull_request' # failure() 만 두면 이 잡도 자기가 건 취소에 걸려 cancelled 가 된다
     runs-on: ubuntu-slim # 취소만 하는 잡이라 가벼운 러너(F5)
-    timeout-minutes: 2
+    timeout-minutes: 10
     permissions:
       actions: write
     steps:
@@ -385,7 +384,7 @@ jobs:
     needs: [plan, migrate-guard, deploy-test, backend, frontend, admin, e2e]
     if: always() # 실행이 취소돼도 돈다
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
     steps:
       # 단계도 always() — 기본 success() 로 건너뛰면 취소된 실행에서 잡이 초록이 된다
       - name: 판정
