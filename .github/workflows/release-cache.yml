@@ -59,7 +59,7 @@ jobs:
           UV_PYTHON_DOWNLOADS: never
       - run: uv cache prune --ci
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/uv
           key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -81,7 +81,7 @@ jobs:
         with:
           dir: ${{ matrix.dir }}
       - if: steps.setup.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.local/share/pnpm/store
@@ -89,7 +89,7 @@ jobs:
           key: ${{ steps.setup.outputs.key }}
       # node_modules 통째(B3) — 키가 잠금·package.json 이라 install 이 실제로 돈 이 run 에서만 저장한다
       - if: steps.setup.outputs.nm-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ matrix.dir }}/node_modules
           key: ${{ steps.setup.outputs.nm-key }}
@@ -117,7 +117,7 @@ jobs:
         working-directory: frontend
         run: pnpm exec playwright install --with-deps chromium
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ${{ steps.cache.outputs.cache-primary-key }}
@@ -161,7 +161,7 @@ jobs:
           bash ../scripts/ci/test-db.sh wait
           bash ../scripts/ci/pgtpl.sh build ~/pgtpl/test_daypage.sql
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/pgtpl
           key: ${{ steps.cache.outputs.cache-primary-key }}
