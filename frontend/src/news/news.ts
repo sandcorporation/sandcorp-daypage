@@ -24,6 +24,17 @@ export const KIND_LABEL: Record<NewsKind, string> = { new: '새 기능', fix: '�
 /** 최신이 위 */
 export const NEWS: NewsEntry[] = [
   {
+    id: '2026-12-09-paper-image',
+    date: '12월 9일 밤',
+    items: [
+      {
+        kind: 'new',
+        title: '내지에 이미지 깔기',
+        text: '노트 설정의 내지에서 png 같은 이미지를 올리면 모든 장 맨 아래 배경으로 깔려요. 필기와 사진은 그 위에 올라가고, 같은 노트를 보는 다른 기기에도 같은 배경이 보여요. 큰 이미지는 알아서 줄여 올리고, 언제든 지울 수 있어요. 장 PNG와 책 저장에도 배경이 같이 들어가요.',
+      },
+    ],
+  },
+  {
     id: '2026-11-28-delete-selected',
     date: '11월 28일 오후',
     items: [
