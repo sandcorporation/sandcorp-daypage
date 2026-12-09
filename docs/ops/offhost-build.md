@@ -21,7 +21,7 @@ main push ─▶ Actions release.yml
                promote needs check·image(둘 다 초록일 때만) — production 브랜치를 <sha>로 fast-forward(GITHUB_TOKEN, contents: write는 이 잡만)
 production push(웹훅) ─▶ Jenkins sandcorp-daypage(잡 브랜치 */production)
                굽지 않음·검사 없음 → oracle: 이미지 둘이 ghcr에 있는지(상한 5분) → pull → deploy/deploy.sh
-               (migrate → backend·backend2 하나씩 → 정적 파일 → Caddy reload → worker·beat → 헬스)
+               (migrate → worker·beat → backend·backend2 하나씩 → 정적 파일 → Caddy reload → 헬스)
                실패 → 직전 성공 이미지로 같은 스크립트(SANDCORP_ROLLBACK=1)
 ```
 
@@ -66,14 +66,16 @@ compose(`docker-compose.yml`·`docker-compose.prod.yml`)·`pr-check.yml` service
 
 ## 무중단과 자동 롤백
 
-`deploy/deploy.sh`는 한꺼번에 내리지 않는다. migrate는 옛 backend가 요청을 받는 동안 돌고, backend를 바꾼 뒤 healthy가 되어야 backend2를 바꾼다(그동안 Caddy가 살아 있는 쪽으로 보낸다). Caddy는 다시 만들지 않고 설정만 reload한다.
+worker·beat를 backend·정적 파일보다 먼저 바꾸는 까닭(#509): 옛 worker·beat의 주기 봉인이 이미지 올리기 화면(새 정적 파일)이 열린 뒤에 돌면 이미지가 있는 노트의 장을 `image` 없이 봉인할 수 있다. 정적 파일이 맨 뒤라서 이미지가 처음 올라갈 수 있는 때에는 worker·beat·backend가 모두 새 판이다.
+
+`deploy/deploy.sh`는 한꺼번에 내리지 않는다. migrate는 옛 backend가 요청을 받는 동안 돌고, 이어 worker·beat를 바꾼다. 그 뒤 backend를 바꾸고 healthy가 되어야 backend2를 바꾼다(그동안 Caddy가 살아 있는 쪽으로 보낸다). Caddy는 다시 만들지 않고 설정만 reload한다.
 
 라이브러리는 이 스크립트를 `DAYPAGE_BACKEND_IMAGE`·`DAYPAGE_WEB_DIST_IMAGE`(새 sha)와 `SANDCORP_ROLLBACK=0`으로 부른다. **0이 아니게 끝나면** 직전 성공 빌드의 sha 이미지로 **같은 스크립트를 `SANDCORP_ROLLBACK=1`로 한 번 더** 부른다. 스크립트는 그때 migrate를 건너뛰고 같은 순서로 되돌린다.
-- 새 backend가 healthy가 안 되면 스크립트는 backend2를 건드리기 전에 멈춘다. backend2(옛 이미지)가 계속 받는 동안 롤백이 backend를 옛 이미지로 다시 만들고, backend2는 이미지가 같아 그대로 둔다.
+- 새 backend가 healthy가 안 되면 스크립트는 backend2를 건드리기 전에 멈춘다(worker·beat는 이미 새 이미지). backend2(옛 이미지)가 계속 받는 동안 롤백이 worker·beat와 backend를 옛 이미지로 다시 만들고, backend2는 이미지가 같아 그대로 둔다.
 - 마지막 헬스 확인이 실패하면(두 backend 모두 새 이미지) 롤백도 backend → healthy → backend2 순서로 하나씩 되돌린다. 정적 파일도 옛 이미지로 다시 넣는다.
 - pull·migrate에서 멈추면 backend는 아직 옛 이미지라, 롤백 호출은 아무것도 다시 만들지 않는다(정적 파일만 옛 것으로 다시 넣는다).
 - 빌드는 `FAILURE`, 디스코드에는 「↩️ 자동 롤백」. 롤백도 실패하면 「🚨」. migrate는 되돌리지 않는다(옛 코드가 새 스키마와 호환돼야 한다 — PR의 파괴적 migrate 검사).
-- 운영에서 일부러 깨뜨려 시험하지 않는다. `bash deploy/deploy_test.sh`가 가짜 docker로 이 두 번 부르기를 그대로 흉내 내어 성공·healthy 실패·헬스 실패·migrate 실패를 돌리고, 「backend를 다시 만드는 순간 다른 backend가 healthy가 아니면 실패」(무중단)와 「롤백 때 migrate 없음」을 본다.
+- 운영에서 일부러 깨뜨려 시험하지 않는다. `bash deploy/deploy_test.sh`가 가짜 docker로 이 두 번 부르기를 그대로 흉내 내어 성공·healthy 실패·헬스 실패·migrate 실패를 돌리고, 「backend를 다시 만드는 순간 다른 backend가 healthy가 아니면 실패」(무중단)와 「롤백 때 migrate 없음」, 호출 순서(migrate → worker·beat → backend → 정적 파일 → Caddy, 롤백은 migrate만 뺀 같은 순서)를 본다.
 - 같은 sha는 push가 다시 깨워도 배포하지 않는다(깨진 커밋이 브랜치 push마다 배포·롤백을 되풀이하지 않게). 다시 해 보려면 「Build Now」.
 - 봉인한 장의 글 상자 수(migrate 0016)는 배포가 겹친 동안 옛 backend가 봉인·늦은 편집을 처리하면 비거나 뒤처질 수 있다. 그 배포가 끝난 뒤(옛 backend가 모두 내려간 뒤) backend 컨테이너에서 `python manage.py recount_text_boxes`를 한 번 돌린다(장마다 짧게 잠그고, 여러 번 돌려도 같다). 옵션이 없으면 봉인한 장 전부를 푼다. 장이 많으면 `--since`로 배포 시작 시각 앞의 정각부터만 센다(늦은 편집은 봉인 직후에 합쳐지므로 그 정각에 봉인한 장까지 든다). 예: 14:20에 시작한 배포 → `python manage.py recount_text_boxes --since 2026-12-03T14:00+09:00`.
 

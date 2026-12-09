@@ -91,6 +91,25 @@ one_by_one() {
   ' "$WS/log"
 }
 
+# 배포 한 번(---- 줄 하나)에서 단계 순서를 이어서 적는다: 1=migrate 2=worker·beat 3=backend(2) 4=정적 파일 5=Caddy reload.
+# 같은 단계가 이어지면 하나로 적고, 단계가 거꾸로 가면 숫자가 다시 나와 드러난다. 인자: 몇 번째 배포(1 새 배포, 2 롤백)
+phases() {
+  awk -v want="$1" '
+    /^---- deploy.sh/ { n++; last = 0; next }
+    n != want { next }
+    /^MIGRATE/ { r = 1 }
+    /^RECREATE (worker|beat) / { r = 2 }
+    /^RECREATE backend2? / { r = 3 }
+    /^docker compose .*run .*web-dist/ { r = 4 }
+    /^docker compose exec .*caddy reload/ { r = 5 }
+    /^(MIGRATE|RECREATE (worker|beat|backend2?) |docker compose .*run .*web-dist|docker compose exec .*caddy reload)/ {
+      if (r != last) out = out (out == "" ? "" : " ") r
+      last = r
+    }
+    END { print out }
+  ' "$WS/log"
+}
+
 CASE="성공"
 fresh success
 deploy_like_library
@@ -102,6 +121,7 @@ check "migrate 한 번, backend 교체보다 먼저" awk '/MIGRATE/{m=NR} /^RECR
 check "Caddy 는 다시 만들지 않는다(reload 만)" bash -c "! grep -q '^RECREATE web ' '$WS/log' && grep -q 'caddy reload' '$WS/log'"
 check "무중단(OUTAGE 없음)" no_outage
 check "backend 하나씩" one_by_one
+check "호출 순서 migrate → worker·beat → backend → 정적 파일 → Caddy (실제: $(phases 1))" test "$(phases 1)" = "1 2 3 4 5"
 check "compose 가 배포 sha(SANDCORP_IMAGE_SHA)를 받는다" bash -c "! grep '^RECREATE ' '$WS/log' | grep -v 'sha=$NEW_SHA\$'"
 check "docker-compose.prod.yml 이 그 sha 를 SENTRY_RELEASE 로 넘긴다" grep -q 'SENTRY_RELEASE: \${SANDCORP_IMAGE_SHA:-}' "$root/docker-compose.prod.yml"
 check "스모크는 워커 신호를 빼고 본다(/api/health?scope=ready)" grep -q "api/health?scope=ready' " "$root/deploy/deploy.sh"
@@ -126,6 +146,7 @@ check "backend2 는 새 이미지로 바뀐 적이 없다(앞 것이 healthy 가
 check "무중단(OUTAGE 없음) — 실패한 동안 backend2 가 받는다" no_outage
 check "롤백은 migrate 를 건너뛴다" no_migrate_in_rollback
 check "backend 하나씩(롤백 포함)" one_by_one
+check "새 배포는 migrate → worker·beat → backend 에서 멈추고, 롤백은 같은 순서에서 migrate 만 뺀다 (실제: $(phases 1) / $(phases 2))" test "$(phases 1)|$(phases 2)" = "1 2 3|2 3 4 5"
 
 CASE="교체 뒤 헬스 실패 → 자동 롤백(두 backend 모두 되돌림)"
 fresh badhealth
@@ -139,6 +160,7 @@ check "롤백도 backend 를 하나씩 바꾼다" test "$(sed -n '/SANDCORP_ROLL
 check "무중단(OUTAGE 없음)" no_outage
 check "롤백은 migrate 를 건너뛴다" no_migrate_in_rollback
 check "backend 하나씩(롤백 포함)" one_by_one
+check "새 배포는 migrate → worker·beat → backend → 정적 파일 → Caddy, 롤백은 migrate 만 뺀 같은 순서 (실제: $(phases 1) / $(phases 2))" test "$(phases 1)|$(phases 2)" = "1 2 3 4 5|2 3 4 5"
 
 CASE="migrate 실패 → backend 는 그대로(롤백 호출은 아무것도 다시 만들지 않는다)"
 fresh migratefail
