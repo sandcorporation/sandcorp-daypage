@@ -6,7 +6,7 @@ import logging
 from django.db import transaction
 from pycrdt import Doc
 
-from . import broadcast, clock, photos
+from . import broadcast, clock, paper, photos
 from .models import Note, Page
 from .pages import _merge, current_key, doc_stats, drop_empty_text_boxes
 from .points import pack_points
@@ -18,8 +18,16 @@ COUNT_FIELDS = ("stroke_count", "text_box_count", "participant_count", "is_empty
 
 
 def seal_page(page_id: int) -> bool:
-    """장 하나를 봉인한다. 이미 봉인됐으면 False."""
+    """장 하나를 봉인한다. 이미 봉인됐으면 False.
+
+    잠금 순서는 노트 행 → 장 행 하나뿐이다. 노트 종이(내지 이미지 포함)를 노트 행 잠금 안에서 읽어 복사하므로(이미지 교체·지우기·
+    쓸어 담기와 같은 잠금) 어느 진입점에서 불러도 먼저 이 장의 노트 행을 잡고(이미 잡았으면 그대로 통과) 그 다음 장 행을 잡는다.
+    강도는 NO KEY UPDATE다: 사진 올리기는 장 행을 잠근 뒤 사진을 넣고, 그 외래 키 검사가 노트 행에 KEY SHARE를 건다 —
+    FOR UPDATE를 쥔 채 장 행을 기다리면 교착한다.
+    """
     with transaction.atomic():
+        note_id = Page.objects.filter(pk=page_id).values_list("note_id", flat=True).get()
+        note = Note.objects.select_for_update(no_key=True).filter(pk=note_id).first()
         # 웹소켓 쪽 증분 저장과 같은 행 잠금을 잡는다.
         page = Page.objects.select_for_update().get(pk=page_id)
         if page.sealed_at is not None:
@@ -27,10 +35,20 @@ def seal_page(page_id: int) -> bool:
         doc = _merge(page)
         _settle(page, doc, changed=False)
         page.sealed_at = clock.now()
-        # 그날 쓰던 노트 종이를 남긴다(뒤에 노트 종이를 바꿔도 지난 기록은 그대로 보이게)
-        page.paper = Note.objects.filter(pk=page.note_id).values_list("paper", flat=True).first() or {}
+        # 그날 쓰던 노트 종이를 남긴다(뒤에 노트 종이를 바꿔도 지난 기록은 그대로 보이게). 새 판은 내지 이미지 id를 더해
+        # 복사한다: 이미지 바이트는 id가 불변이라 복제하지 않고 봉인된 장이 같은 id로 계속 가리킨다.
+        page.paper = _paper_to_keep(note)
         page.save(update_fields=["state", *COUNT_FIELDS, "sealed_at", "paper"])
         return True
+
+
+def _paper_to_keep(note: Note | None) -> dict:
+    if note is None:
+        return {}
+    kept = dict(note.paper or {})
+    if (image := paper.clean_image(note.paper_image)) is not None:
+        kept["image"] = image
+    return kept
 
 
 def _settle(page: Page, doc: Doc, changed: bool) -> None:

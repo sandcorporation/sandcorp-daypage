@@ -329,8 +329,9 @@ def owned_note(request, note_id: str) -> Note:
 def update_note(request, note_id: str, body: UpdateNoteIn):
     owned_note(request, note_id)
     with transaction.atomic():
-        # 입장(membership.join)과 같은 행 잠금 안에서 검사하고 저장해 정원을 넘지 않게 한다.
-        note = Note.objects.select_for_update().get(pk=note_id)
+        # 입장(membership.join)과 같은 행 잠금 안에서 검사하고 저장해 정원을 넘지 않게 한다. 봉인(sealing.seal_page)도
+        # 노트 행을 먼저 잡으므로 강도는 NO KEY UPDATE다(사진 올리기의 외래 키 검사와 교착하지 않게).
+        note = Note.objects.select_for_update(no_key=True).get(pk=note_id)
         if body.name is not None:
             note.name = clean_name(body.name)
         # memberLimit은 null(무제한)도 의미가 있으므로 보냈는지 여부로 구분한다.
