@@ -10,7 +10,7 @@ import type { NoteDetail } from '../note/types'
 import { isPageEmpty } from '../page/doc'
 import { bookFileName, bookOrder, comparePages, isBookCancelled, renderNoteBook, type BookSource } from '../page/exportPdf'
 import { downloadBlob, exportFileName, pageFileTail, pngCaption, renderPagePng } from '../page/exportPng'
-import { normalizePaper, type Paper } from '../page/paper'
+import { normalizePaper, paperImageBase, type Paper } from '../page/paper'
 import { PageView } from '../page/PageView'
 import { TextLayer } from '../page/TextLayer'
 import { PhotoImages } from '../page/PhotoLayer'
@@ -289,6 +289,7 @@ export function SealedPageView({
   paper,
   src,
   photos,
+  staff = false,
   label,
   span,
 }: {
@@ -300,6 +301,8 @@ export function SealedPageView({
   src?: string
   /** 사진 주소 앞부분(없으면 참여자용 photoBase(noteId)) */
   photos?: string
+  /** 운영자 화면: 내지 이미지도 /api/admin 쪽 주소로 받는다 */
+  staff?: boolean
   /** 제목(없으면 날짜) */
   label?: string
   /** 열려 있던 때(closedAt이 없으면 아직 열린 장). 하루를 다 채우지 않았으면 제목 밑(닫힌 장)과 저장 파일 이름에 기간을 보인다. */
@@ -318,6 +321,7 @@ export function SealedPageView({
   const [saving, setSaving] = useState(false)
   const { toast, show } = useToast()
   const photoSrc = photos ?? photoBase(noteId)
+  const paperImages = paperImageBase(noteId, staff)
   const period = span?.closedAt ? formatPagePeriod(span.openedAt, span.closedAt) : null
 
   useEffect(() => {
@@ -376,6 +380,7 @@ export function SealedPageView({
         <PageView
           doc={doc}
           paper={paper}
+          paperImages={paperImages}
           tool="select"
           ink="#000"
           widthLevel={1}

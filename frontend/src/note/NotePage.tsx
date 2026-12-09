@@ -60,9 +60,10 @@ import { NewsButton } from "../news/NewsButton";
 import { PaperButton } from "./PaperButton";
 import {
   isCustomPaperColor,
-  normalizePaper,
-  type Paper,
+  paperImageBase,
+  type PaperChange,
 } from "../page/paper";
+import { usePaperSync } from "./usePaperSync";
 import { fingerScrollsOnly, type PenOnlyMode } from "../page/penOnly";
 import { SuggestButton, type SuggestionContext } from "../suggest/SuggestButton";
 import { NoteHeader } from "./NoteHeader";
@@ -635,40 +636,30 @@ export function NotePage({ initial }: Props) {
     (colors: string[]) => setNote((n) => ({ ...n, colors })),
     [],
   );
-  const setNotePaper = useCallback(
-    (raw: unknown) => setNote((n) => ({ ...n, paper: normalizePaper(raw) })),
-    [],
-  );
   // 알림을 받은 횟수. 값이 그대로인 알림(다시 허용)에도 열어 둔 참여자 목록을 다시 읽게 한다
   const [infoSeq, setInfoSeq] = useState(0);
   const setNoteInfo = useCallback((info: NoteInfo) => {
     setNote((n) => ({ ...n, ...info }));
     setInfoSeq((seq) => seq + 1);
   }, []);
-  const paper = normalizePaper(note.paper);
-  // 종이 바꾸기: 화면은 바로 바꾸고 저장한다(실패하면 되돌린다). 다른 사람에게는 서버가 알린다.
+  // 종이: 서버가 확인한 종이와 보이는 종이를 따로 갖는다(규칙은 paperSync.ts). 바꾸기는 화면에 바로 얹고 저장한다.
+  const { paper, sync: paperSync } = usePaperSync(note.id, initial.paper);
+  const onNotePaper = useCallback(
+    (raw: unknown, snapshot: boolean) =>
+      snapshot ? paperSync.snapshot(raw) : paperSync.notice(raw),
+    [paperSync],
+  );
   const changePaper = useCallback(
-    async (change: Partial<Paper>) => {
-      const before = note.paper;
-      setNote((n) => ({
-        ...n,
-        paper: { ...normalizePaper(n.paper), ...change },
-      }));
-      try {
-        const saved = await api<Paper>(`/api/notes/${note.id}/paper`, {
-          method: "PATCH",
-          body: JSON.stringify(change),
-        });
-        setNotePaper(saved);
-        // 모양·여백·기본 색은 고른 칸의 선택 상태가 읽힌다. 직접 만든 색은 만들기 화면이 닫혀 알릴 자리가 없다.
-        if (change.color && isCustomPaperColor(change.color))
-          show("종이 색을 바꿨어요");
-      } catch {
-        setNote((n) => ({ ...n, paper: before }));
+    async (change: PaperChange) => {
+      if (!(await paperSync.change(change))) {
         show("종이를 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.");
+        return;
       }
+      // 모양·여백·기본 색은 고른 칸의 선택 상태가 읽힌다. 직접 만든 색은 만들기 화면이 닫혀 알릴 자리가 없다.
+      if (change.color && isCustomPaperColor(change.color))
+        show("종이 색을 바꿨어요");
     },
-    [note.id, note.paper, setNotePaper, show],
+    [paperSync, show],
   );
   // 주인이 봉인 시각을 바꿨다: 지금 장이면 봉인 예정 시각을 바꿔 카운트다운을 맞춘다(장이 바뀌면 page_rolled가 온다)
   const onNotePageChange = useCallback(
@@ -696,7 +687,7 @@ export function NotePage({ initial }: Props) {
     onNotToday: refreshToday,
     onFatal: setFatal,
     onNoteColors: setNoteColors,
-    onNotePaper: setNotePaper,
+    onNotePaper,
     onNotePage: onNotePageChange,
     onNoteInfo: setNoteInfo,
     onEditsLost,
@@ -1303,6 +1294,7 @@ export function NotePage({ initial }: Props) {
         <PageView
           doc={doc}
           paper={paper}
+          paperImages={paperImageBase(note.id)}
           tool={tool}
           ink={ink}
           widthLevel={widthLevel}

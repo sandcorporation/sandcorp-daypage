@@ -101,3 +101,22 @@ test('같은 날 둘째 장 제목의 「2번째 장」은 갈라지지 않는 �
   const title = await screen.findByRole('heading', { level: 2 })
   expect(title.textContent).toBe('열린 페이지 · 10월 23일 (금) 2번째 장')
 })
+
+test('운영자 화면은 내지 이미지를 admin 주소로 받는다', async () => {
+  const image = 'd4'.repeat(16)
+  const withImage = { ...note, openPage: '2026-10-22', paper: { image }, pages: [{ ...note.pages[0], paper: { image } }] }
+  vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+    url === '/api/admin/notes/n1'
+      ? new Response(JSON.stringify(withImage), { headers: { 'Content-Type': 'application/json' } })
+      : new Response(Y.encodeStateAsUpdate(new Y.Doc()) as BodyInit, { headers: { 'Content-Type': 'application/octet-stream' } }),
+  ))
+  render(
+    <MemoryRouter initialEntries={['/staff/notes/n1/2026-10-22']}>
+      <Routes>
+        <Route path="/staff/notes/:noteId/:pageKey?" element={<StaffNotePage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  await screen.findByRole('heading', { level: 2 })
+  await waitFor(() => expect(document.querySelector('.page-layer.paper')?.getAttribute('style')).toContain(`/api/admin/notes/n1/paper-image/${image}`))
+})

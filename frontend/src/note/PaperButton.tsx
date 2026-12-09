@@ -7,6 +7,7 @@ import {
   PAPER_PATTERNS,
   paperStyle,
   type Paper,
+  type PaperChange,
   type PaperColor,
   type PaperPreset,
 } from '../page/paper'
@@ -14,7 +15,7 @@ import {
 type Props = {
   paper: Paper
   /** 바꾼 항목만 넘긴다 */
-  onChange: (change: Partial<Paper>) => void
+  onChange: (change: PaperChange) => void
 }
 
 /** 종이 색 만들기에서 보여 줄 추천 색(글씨가 잘 보이는 옅은 색) */

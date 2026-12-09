@@ -123,6 +123,40 @@ test('노트 색이 바뀌었다는 알림(102)을 받으면 도구 막대가 �
   expect(screen.getByRole('button', { name: '노트 색 #16794f' })).toBeInTheDocument()
 })
 
+const PAPER_IMAGE = 'c3'.repeat(16)
+const paperLayerStyle = () => document.querySelector('.page-layer.paper')?.getAttribute('style') ?? ''
+
+test('종이 알림(103)을 받으면 새로 고침 없이 내지 이미지 배경이 깔리고 지워진다', () => {
+  renderNote()
+  expect(paperLayerStyle()).not.toContain('paper-image')
+  act(() => latest().receive(103, { type: 'note_paper', paper: { pattern: 'lined', margin: true, color: 'white', image: PAPER_IMAGE, rev: 1 } }))
+  expect(paperLayerStyle()).toContain(`/api/notes/n1/paper-image/${PAPER_IMAGE}`)
+  // 늦게 온 옛 알림은 버린다
+  act(() => latest().receive(103, { type: 'note_paper', paper: { pattern: 'lined', margin: true, color: 'white', rev: 0 } }))
+  expect(paperLayerStyle()).toContain(PAPER_IMAGE)
+  act(() => latest().receive(103, { type: 'note_paper', paper: { pattern: 'lined', margin: true, color: 'white', rev: 2 } }))
+  expect(paperLayerStyle()).not.toContain('paper-image')
+})
+
+test('노트를 늦게 연 화면은 노트 정보의 종이 이미지로 같은 배경을 받는다', () => {
+  render(
+    <MemoryRouter>
+      <NotePage initial={{ ...NOTE, paper: { pattern: 'lined', margin: true, color: 'white', image: PAPER_IMAGE, rev: 4 } }} />
+    </MemoryRouter>,
+  )
+  expect(paperLayerStyle()).toContain(`/api/notes/n1/paper-image/${PAPER_IMAGE}`)
+})
+
+test('다시 접속하면 snapshot 종이를 rev 비교 없이 받아 끊긴 사이 바뀐 배경을 맞춘다', () => {
+  render(
+    <MemoryRouter>
+      <NotePage initial={{ ...NOTE, paper: { pattern: 'lined', margin: true, color: 'white', image: PAPER_IMAGE, rev: 4 } }} />
+    </MemoryRouter>,
+  )
+  act(() => latest().receive(103, { type: 'note_paper', snapshot: true, paper: { pattern: 'lined', margin: true, color: 'white', rev: 4 } }))
+  expect(paperLayerStyle()).not.toContain('paper-image')
+})
+
 test('노트 머리말 알림(105)을 받으면 이름과 참여 수가 바로 바뀐다', async () => {
   renderNote()
   expect(screen.getByText('참여 2명')).toBeInTheDocument()

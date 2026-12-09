@@ -33,7 +33,7 @@ export const MESSAGE_PAGE_ROLLED = 100
 export const MESSAGE_QUEUED = 101
 /** 노트 색이 바뀜: {type: 'note_colors', colors} (consumers.py의 MESSAGE_NOTE_COLORS) */
 export const MESSAGE_NOTE_COLORS = 102
-/** 노트 종이가 바뀜: {type: 'note_paper', paper} (consumers.py의 MESSAGE_NOTE_PAPER) */
+/** 노트 종이가 바뀜: {type: 'note_paper', paper, snapshot?} (consumers.py의 MESSAGE_NOTE_PAPER). snapshot은 (재)접속 때 한 번 오는 현재 종이다 */
 export const MESSAGE_NOTE_PAPER = 103
 /** 장의 봉인 예정이 바뀜(주인이 봉인 시각을 바꿈): {type: 'note_page', key, dueAt, sealHour} (MESSAGE_NOTE_PAGE) */
 export const MESSAGE_NOTE_PAGE = 104
@@ -86,7 +86,7 @@ type Options = {
   /** 노트 색이 바뀌었을 때(누가 더하거나 뺐다) */
   onNoteColors?: (colors: string[]) => void
   /** 노트 종이가 바뀜(누가 바꿨든) */
-  onNotePaper?: (paper: unknown) => void
+  onNotePaper?: (paper: unknown, snapshot: boolean) => void
   /** 장의 봉인 예정 시각이 바뀜(주인이 봉인 시각을 바꿈) */
   onNotePage?: (change: NotePageChange) => void
   /** 장이 바뀌는 순간 내 편집 중 count개를 옮기지 못해 버렸다(서버가 버렸거나, 옛 연결이 닫힌 뒤 옛 문서에 했다) */
@@ -282,8 +282,8 @@ export function useRealtime({
       if (msg.type === 'note_colors') onNoteColors?.(msg.colors)
     }
     p.messageHandlers[MESSAGE_NOTE_PAPER] = (_encoder, decoder) => {
-      const msg = JSON.parse(decoding.readVarString(decoder)) as { type: string; paper: unknown }
-      if (msg.type === 'note_paper') onNotePaper?.(msg.paper)
+      const msg = JSON.parse(decoding.readVarString(decoder)) as { type: string; paper: unknown; snapshot?: boolean }
+      if (msg.type === 'note_paper') onNotePaper?.(msg.paper, msg.snapshot === true)
     }
     p.messageHandlers[MESSAGE_NOTE_PAGE] = (_encoder, decoder) => {
       const msg = JSON.parse(decoding.readVarString(decoder)) as { type: string } & NotePageChange
