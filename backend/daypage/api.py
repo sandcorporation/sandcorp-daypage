@@ -14,7 +14,7 @@ from ninja import Field, NinjaAPI, Schema
 from ninja.security import django_auth
 
 from . import health as health_checks
-from . import broadcast, clock, member_state, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
+from . import broadcast, clock, member_state, membership, moderation, pages, paper, paper_images, photos, rooms, sealing, shortcuts, suggestions
 from .models import Note, NoteBan, NoteMember, Page, Photo, Suggestion
 
 
@@ -279,7 +279,7 @@ def note_detail(request, note_id: str, join: bool = True):
         "memberCount": note.members.count(),
         "memberLimit": note.member_limit,
         "colors": note.colors,
-        "paper": paper.normalize(note.paper),
+        "paper": paper_images.of_note(note),
     }
 
 
@@ -295,13 +295,18 @@ def update_paper(request, note_id: str, body: PaperIn):
     """노트 종이 바꾸기. 참여자라면 누구나. 준 항목만 바꾸고, 접속해 있는 사람들의 화면도 바로 바꾼다."""
     member_note(request, note_id)
     with transaction.atomic():
-        note = Note.objects.select_for_update().get(pk=note_id)
+        # 종이를 바꾸는 쓰기는 모두 같은 노트 행 잠금 안에서 읽고-고치고-저장한다. 키가 아닌 열만 고치므로 NO KEY UPDATE로
+        # 충분하고, 사진 올리기의 외래 키 검사(노트 행 KEY SHARE)와 부딪히지 않는다.
+        note = get_object_or_404(Note.objects.select_for_update(no_key=True), pk=note_id)
         current = paper.normalize(note.paper)
         changes = {k: v for k, v in body.dict().items() if v is not None}
+        # 모양·여백·색은 JSON 열만, 내지 이미지(별도 열)는 건드리지 않는다.
         note.paper = paper.normalize({**current, **changes})
-        note.save(update_fields=["paper"])
-        announce_note_event(note.id, {"type": "note.paper", "paper": note.paper})
-    return note.paper
+        note.paper_rev += 1
+        note.save(update_fields=["paper", "paper_rev"])
+        result = paper_images.of_note(note)
+        announce_note_event(note.id, {"type": "note.paper", "paper": result})
+    return result
 
 
 class UpdateNoteIn(Schema):
@@ -432,6 +437,8 @@ def announce_note_event(note_id: str, event: dict) -> None:
 @api.get("/notes/{note_id}/pages")
 def sealed_pages(request, note_id: str):
     note = member_note(request, note_id)
+    recorded = pages.recorded_pages(note)
+    papers = paper_images.of_pages(note.id, (p.paper for p, _, _ in recorded))
     return [
         {
             "key": pages.page_key(p.date, p.seq),
@@ -445,9 +452,9 @@ def sealed_pages(request, note_id: str):
             "textBoxCount": p.text_box_count,
             "photoCount": p.photo_count,
             # 그날 쓰던 종이(종이 설정 전에 봉인한 장은 기본 줄 노트)
-            "paper": paper.normalize(p.paper),
+            "paper": papers[i],
         }
-        for p, opened, closed in pages.recorded_pages(note)
+        for i, (p, opened, closed) in enumerate(recorded)
     ]
 
 

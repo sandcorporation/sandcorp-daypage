@@ -63,7 +63,8 @@ MESSAGE_PAGE_ROLLED = 100
 MESSAGE_QUEUED = 101
 # 노트 색이 바뀜: {"type":"note_colors","colors":[...]}
 MESSAGE_NOTE_COLORS = 102
-# 노트 종이가 바뀜: {"type":"note_paper","paper":{pattern, margin, color}}
+# 노트 종이가 바뀜: {"type":"note_paper","paper":{pattern, margin, color, rev, image?},"snapshot"?:true}
+# snapshot은 (재)접속 때 한 번 보내는 현재 종이다. 받는 쪽은 rev 비교 없이 받는다(끊긴 사이 바뀐 종이를 맞춘다).
 MESSAGE_NOTE_PAPER = 103
 # 장의 봉인 예정 시각이 바뀜(주인이 봉인 시각을 바꿈): {"type":"note_page","key","dueAt","sealHour"}
 MESSAGE_NOTE_PAGE = 104

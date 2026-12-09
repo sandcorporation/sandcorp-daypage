@@ -52,6 +52,7 @@ class Store(Protocol):
     def put(self, key: str, data: bytes, mime: str) -> None: ...
     def get(self, key: str) -> bytes: ...
     def delete(self, keys: list[str]) -> None: ...
+    def list_keys(self, prefix: str) -> list[str]: ...
 
 
 def region_from_endpoint(endpoint: str) -> str:
@@ -91,6 +92,20 @@ class S3Store:
     def get(self, key: str) -> bytes:
         return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
 
+    def list_keys(self, prefix: str) -> list[str]:
+        """접두어로 시작하는 객체 키 전부(끝까지 받는다)."""
+        keys: list[str] = []
+        token = None
+        while True:
+            args = {"Bucket": self.bucket, "Prefix": prefix}
+            if token:
+                args["ContinuationToken"] = token
+            res = self.client.list_objects_v2(**args)
+            keys.extend(o["Key"] for o in res.get("Contents", []))
+            if not res.get("IsTruncated"):
+                return keys
+            token = res.get("NextContinuationToken")
+
     def delete(self, keys: list[str]) -> None:
         # 여러 개 한꺼번에 지우기(DeleteObjects)는 OCI가 Content-MD5를 요구하는데 botocore는 더는 붙이지 않는다.
         # 한 번에 지우는 건 많아야 한 장의 올리기 횟수(UPLOADS_PER_PAGE)라 하나씩 지운다.
@@ -109,6 +124,9 @@ class MemoryStore:
 
     def get(self, key: str) -> bytes:
         return self.objects[key][0]
+
+    def list_keys(self, prefix: str) -> list[str]:
+        return sorted(k for k in self.objects if k.startswith(prefix))
 
     def delete(self, keys: list[str]) -> None:
         for k in keys:

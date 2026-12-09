@@ -41,5 +41,5 @@ async def test_connected_people_see_the_new_paper():
 
     patch = sync_to_async(owner.patch)
     await patch(f"/api/notes/{note_id}/paper", {"pattern": "dot", "color": "cream"}, content_type="application/json")
-    assert await next_paper(y.ws) == {"pattern": "dot", "margin": True, "color": "cream"}
+    assert await next_paper(y.ws) == {"pattern": "dot", "margin": True, "color": "cream", "rev": 1}
     await y.close()
