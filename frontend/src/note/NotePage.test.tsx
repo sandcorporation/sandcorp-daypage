@@ -16,6 +16,12 @@ import { DEFAULT_KEYMAP, resetKeymapStore, setKeymap } from '../page/shortcuts'
 /** 장 교체 뒤 다시 읽기(참여하지 않는 조회, ?join=false)와 처음 읽기 모두 */
 const isNoteRead = (url: string) => url.split('?')[0] === '/api/notes/n1'
 
+vi.mock('../page/paperImage', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../page/paperImage')>()),
+  // 캔버스가 없는 jsdom: 줄이기는 건너뛰고 올리기 요청만 시험한다
+  shrinkPaperImage: vi.fn(async () => ({ data: new Uint8Array(3), mime: 'image/webp', width: 4, height: 4 })),
+}))
+
 vi.mock('y-websocket', async () => ({ WebsocketProvider: (await import('../test/fakeProvider')).FakeProvider }))
 
 const NOTE: NoteDetail = {
@@ -155,6 +161,30 @@ test('다시 접속하면 snapshot 종이를 rev 비교 없이 받아 끊긴 사
   )
   act(() => latest().receive(103, { type: 'note_paper', snapshot: true, paper: { pattern: 'lined', margin: true, color: 'white', rev: 4 } }))
   expect(paperLayerStyle()).not.toContain('paper-image')
+})
+
+test('내지 이미지는 응답을 받은 뒤에야 배경이 바뀌고, 끊기면 버튼을 쓸 수 없다', async () => {
+  let reply!: (res: Response) => void
+  const request = vi.fn(() => new Promise<Response>((resolve) => (reply = resolve)))
+  vi.stubGlobal('fetch', request)
+  renderNote()
+  act(() => latest().emit('status', [{ status: 'connected' }]))
+  await userEvent.click(screen.getByRole('button', { name: '종이' }))
+  const input = document.querySelector<HTMLInputElement>('.paper-image input[type=file]')!
+  await userEvent.upload(input, new File([new Uint8Array(2)], 'bg.png', { type: 'image/png' }))
+  await waitFor(() => expect(request).toHaveBeenCalledWith('/api/notes/n1/paper-image', expect.objectContaining({ method: 'POST' })))
+  // 올리는 동안은 기존 배경이 그대로다
+  expect(screen.getByRole('button', { name: '올리는 중…' })).toBeDisabled()
+  expect(paperLayerStyle()).not.toContain('paper-image')
+  await act(async () =>
+    reply(new Response(JSON.stringify({ pattern: 'lined', margin: true, color: 'white', image: PAPER_IMAGE, rev: 1 }), { status: 200, headers: { 'Content-Type': 'application/json' } })),
+  )
+  await waitFor(() => expect(paperLayerStyle()).toContain(`/api/notes/n1/paper-image/${PAPER_IMAGE}`))
+  expect(screen.getByRole('button', { name: '이미지 바꾸기' })).toBeEnabled()
+  // 연결이 끊기면 쓸 수 없다
+  act(() => latest().emit('status', [{ status: 'disconnected' }]))
+  expect(screen.getByRole('button', { name: '이미지 바꾸기' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '지우기' })).toBeDisabled()
 })
 
 test('노트 머리말 알림(105)을 받으면 이름과 참여 수가 바로 바뀐다', async () => {

@@ -64,6 +64,7 @@ import {
   type PaperChange,
 } from "../page/paper";
 import { usePaperSync } from "./usePaperSync";
+import { usePaperImage } from "./usePaperImage";
 import { fingerScrollsOnly, type PenOnlyMode } from "../page/penOnly";
 import { SuggestButton, type SuggestionContext } from "../suggest/SuggestButton";
 import { NoteHeader } from "./NoteHeader";
@@ -694,6 +695,13 @@ export function NotePage({ initial }: Props) {
   });
   reconnectRef.current = reconnect;
   abandonSwitchRef.current = abandonSwitch;
+  // 내지 이미지: 응답을 받은 뒤에만 배경이 바뀌고(낙관 표시 없음), 연결이 끊기면 쓸 수 없다
+  const paperImage = usePaperImage({
+    noteId: note.id,
+    accept: paperSync.notice,
+    connected: status === "connected",
+    show,
+  });
   // 끊긴 채 쓴 것이 남아 있으면 탭을 떠나기 전에 묻는다(#250). 이 화면은 늘 쓸 수 있는 오늘 장이다.
   const unsent = useUnsentChanges(
     doc,
@@ -1176,6 +1184,7 @@ export function NotePage({ initial }: Props) {
               <PaperButton
                 paper={paper}
                 onChange={(c) => void changePaper(c)}
+                image={paperImage}
               />
               <MemberLimitControl
                 members={{ noteId: note.id, infoSeq, onNotice: show, online: presence.peers.map((p) => p.nickname) }}
