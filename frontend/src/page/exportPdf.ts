@@ -246,8 +246,9 @@ export async function renderBookPage(
   total: number,
   pixelScale: number,
   photos?: string,
+  paperImages?: string,
 ): Promise<HTMLCanvasElement> {
-  const inner = await renderPageCanvas(doc, pixelScale, page.paper, photos)
+  const inner = await renderPageCanvas(doc, pixelScale, page.paper, photos, paperImages)
   const canvas = document.createElement('canvas')
   canvas.width = PAGE_WIDTH * pixelScale
   canvas.height = BOOK_PAGE_HEIGHT * pixelScale
@@ -294,6 +295,8 @@ export type BookOptions = {
   pages: BookSource[]
   /** 사진 주소 앞부분(photoBase) */
   photos?: string
+  /** 내지 이미지 주소 앞부분(paperImageBase). 받지 못하면 책을 엮지 않고 PaperImageLoadError로 멈춘다 */
+  paperImages?: string
   /** 신호가 오면 남은 장을 더 그리지 않고 AbortError로 멈춘다 */
   signal?: AbortSignal
   /** 장을 하나 그릴 때마다(표지 제외) */
@@ -319,6 +322,7 @@ export async function renderNoteBook({
   memberCount,
   pages,
   photos,
+  paperImages,
   signal,
   onProgress,
   pixelScale = 1.5,
@@ -359,7 +363,7 @@ export async function renderNoteBook({
       doc.destroy()
       throwIfCancelled(signal)
     }
-    const canvas = await renderBookPage(doc, { ...page, paper: page.paper ?? DEFAULT_PAPER }, i, total, pixelScale, photos)
+    const canvas = await renderBookPage(doc, { ...page, paper: page.paper ?? DEFAULT_PAPER }, i, total, pixelScale, photos, paperImages)
     pdfPages.push(toPdfPage(canvas, await canvasJpeg(canvas, quality), pixelScale))
     doc.destroy()
     onProgress?.(i + 1, total)

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, test } from 'vitest'
 import {
+  coverCrop,
   fallbackFormat,
   fitPaperImage,
   hasTransparentPixel,
@@ -132,5 +133,27 @@ describe('줄이기', () => {
 
   test('인코더가 아무것도 못 만들면(null) 그림을 못 다루는 것으로 본다', async () => {
     await expect(fitPaperImage(100, 100, false, async () => null)).rejects.toBeInstanceOf(PaperImageUnreadable)
+  })
+})
+
+describe('coverCrop(화면의 cover·center와 같은 자르기)', () => {
+  test('가로로 넓은 원본은 양옆을 같게 잘라 장 비율에 맞춘다', () => {
+    const { sx, sy, sw, sh } = coverCrop(2000, 624, 1600, 2496)
+    expect(sy).toBe(0)
+    expect(sh).toBe(624)
+    expect(sw / sh).toBeCloseTo(1600 / 2496)
+    expect(sx).toBeCloseTo((2000 - sw) / 2)
+  })
+
+  test('세로로 긴 원본은 위아래를 같게 자른다', () => {
+    const { sx, sy, sw, sh } = coverCrop(400, 4000, 1600, 2496)
+    expect(sx).toBe(0)
+    expect(sw).toBe(400)
+    expect(sh / sw).toBeCloseTo(2496 / 1600)
+    expect(sy).toBeCloseTo((4000 - sh) / 2)
+  })
+
+  test('장과 같은 비율이면 자르지 않는다', () => {
+    expect(coverCrop(800, 1248, 1600, 2496)).toEqual({ sx: 0, sy: 0, sw: 800, sh: 1248 })
   })
 })

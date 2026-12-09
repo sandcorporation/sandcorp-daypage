@@ -1,4 +1,5 @@
 import { api } from '../api/client'
+import { PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { fitSide } from './photos'
 
 /**
@@ -138,4 +139,42 @@ export function uploadPaperImage(noteId: string, data: Uint8Array, mime: string)
 /** 내지 이미지를 지운다(원래 종이로). 갱신된 종이를 돌려준다 */
 export function deletePaperImage(noteId: string): Promise<unknown> {
   return api<unknown>(`/api/notes/${encodeURIComponent(noteId)}/paper-image`, { method: 'DELETE' })
+}
+
+/** 내보내기에서 내지 이미지를 받거나 풀지 못했다. 이미지 없이 만들지 않고 멈춘다 */
+export class PaperImageLoadError extends Error {
+  constructor() {
+    super('내지 이미지를 불러오지 못했어요')
+    this.name = 'PaperImageLoadError'
+  }
+}
+
+/** 화면의 `background-size: cover; center`와 같은 자르기: 원본에서 쓸 사각형 */
+export function coverCrop(imageWidth: number, imageHeight: number, width: number, height: number) {
+  const scale = Math.max(width / imageWidth, height / imageHeight)
+  const sw = width / scale
+  const sh = height / scale
+  return { sx: (imageWidth - sw) / 2, sy: (imageHeight - sh) / 2, sw, sh }
+}
+
+/** 내지 이미지를 같은 출처로 받아 그림으로 푼다. 받지 못하거나 풀지 못하면 PaperImageLoadError */
+export async function decodePaperImage(base: string, id: string): Promise<ImageBitmap> {
+  try {
+    const res = await fetch(`${base}/${encodeURIComponent(id)}`, { credentials: 'same-origin' })
+    if (!res.ok) throw new PaperImageLoadError()
+    return await createImageBitmap(await res.blob())
+  } catch {
+    throw new PaperImageLoadError()
+  }
+}
+
+/** 장 전체(PAGE_WIDTH×PAGE_HEIGHT)를 덮도록 이미지를 그린다. 종이 색·무늬를 그린 바로 뒤, 사진·획·글보다 먼저 부른다 */
+export function paintPaperImage(
+  ctx: Pick<CanvasRenderingContext2D, 'setTransform' | 'drawImage'>,
+  image: Pick<ImageBitmap, 'width' | 'height'> & CanvasImageSource,
+  pixelScale: number,
+): void {
+  const { sx, sy, sw, sh } = coverCrop(image.width, image.height, PAGE_WIDTH, PAGE_HEIGHT)
+  ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0)
+  ctx.drawImage(image, sx, sy, sw, sh, 0, 0, PAGE_WIDTH, PAGE_HEIGHT)
 }
