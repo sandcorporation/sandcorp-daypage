@@ -2438,6 +2438,15 @@
   display: flex;
   gap: 10px;
 }
+.paper-image {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.paper-image .btn:disabled {
+  cursor: not-allowed;
+}
 .paper-color {
   width: 44px;
   height: 44px;

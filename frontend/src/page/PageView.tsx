@@ -79,6 +79,8 @@ type Props = {
   onPick?: (color: string) => void
   /** 노트 종이(모양·여백 선·색). 없으면 기본 줄 노트 */
   paper?: Paper
+  /** 내지 이미지 주소의 앞부분(paper.image가 있을 때 맨 아래에 깐다). 운영자 화면은 staff 쪽 주소 */
+  paperImages?: string
   /** 펜 전용 모드(penOnly.ts): 손가락은 그리지 않고 한 손가락으로도 스크롤한다 */
   fingerScrolls?: boolean
   /** 펜(스타일러스) 입력을 처음 봤을 때 */
@@ -154,6 +156,7 @@ export function PageView({
   onPick,
   eraserRadius,
   paper = DEFAULT_PAPER,
+  paperImages,
   fingerScrolls = false,
   onPenSeen,
   viewLocked = false,
@@ -1576,7 +1579,7 @@ export function PageView({
         <div className="page-stage" style={{ width, height, transform: isIdentityView(view) ? undefined : viewCss(view, width, height) }}>
           <div
             className="page-layer paper"
-            style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT, transform: `scale(${scale})`, ...paperStyle(paper) }}
+            style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT, transform: `scale(${scale})`, ...paperStyle(paper, 1, paperImages) }}
           />
           {underlay && (
             <div className="page-layer photos" style={{ width: PAGE_WIDTH, height: PAGE_HEIGHT, transform: `scale(${scale})` }}>

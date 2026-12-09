@@ -10,7 +10,10 @@ export type PaperPattern = 'lined' | 'grid' | 'dot' | 'blank'
 export type PaperPreset = 'white' | 'cream' | 'gray'
 /** 기본 종이 색이거나 직접 고른 색 코드(#rrggbb, 소문자) */
 export type PaperColor = PaperPreset | `#${string}`
-export type Paper = { pattern: PaperPattern; margin: boolean; color: PaperColor }
+/** image: 내지 이미지 id(없으면 없다). 장 전체를 덮는 png로, 종이 색·무늬 위에 맨 아래층으로 깔린다(backend/daypage/paper_images.py) */
+export type Paper = { pattern: PaperPattern; margin: boolean; color: PaperColor; image?: string }
+/** PATCH로 바꾸는 항목(이미지는 올리기·지우기 요청이 바꾼다) */
+export type PaperChange = Partial<Pick<Paper, 'pattern' | 'margin' | 'color'>>
 type Palette = { name: string; ground: string; rule: string; dot: string; margin: string }
 
 export const DEFAULT_PAPER: Paper = { pattern: 'lined', margin: true, color: 'white' }
@@ -65,25 +68,39 @@ export function paperPalette(color: PaperColor): Palette {
   }
 }
 
-/** 서버·메시지에서 온 값. 모르는 값이나 빠진 항목은 기본값으로 채운다. */
+const IMAGE_ID = /^[0-9a-f]{32}$/
+
+/** 서버·메시지에서 온 값. 모르는 값이나 빠진 항목은 기본값으로 채운다. 이미지 id는 있을 때만 싣는다. */
 export function normalizePaper(raw: unknown): Paper {
   const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  return {
+  const paper: Paper = {
     pattern: isPattern(r.pattern) ? r.pattern : DEFAULT_PAPER.pattern,
     margin: typeof r.margin === 'boolean' ? r.margin : DEFAULT_PAPER.margin,
     color: readColor(r.color),
   }
+  if (typeof r.image === 'string' && IMAGE_ID.test(r.image)) paper.image = r.image
+  return paper
 }
 
-/**
- * 화면 종이(장 좌표 크기의 층)에 쓰는 CSS 배경. 무늬 간격은 줄 간격(LINE_GAP)과 같다.
- * scale을 주면 그만큼 작게 그린다(종이 고르기의 미리보기 칸). 선 굵기는 1px 그대로라 작아도 보인다.
- */
-export function paperStyle(paper: Paper, scale = 1): CSSProperties {
+/** 서버 종이의 판 번호. 구판 서버는 주지 않는다(undefined). */
+export function paperRev(raw: unknown): number | undefined {
+  const rev = raw && typeof raw === 'object' ? (raw as { rev?: unknown }).rev : undefined
+  return typeof rev === 'number' && Number.isInteger(rev) && rev >= 0 ? rev : undefined
+}
+
+/** 내지 이미지 주소의 앞부분. 운영자 화면은 /api/admin 쪽으로 받는다(사진의 photoBase와 같은 꼴) */
+export function paperImageBase(noteId: string, staff = false): string {
+  return `/api/${staff ? 'admin/' : ''}notes/${encodeURIComponent(noteId)}/paper-image`
+}
+
+type Layer = { image: string; size: string; position: string; repeat?: string }
+
+/** 무늬 층(여백 선·줄·모눈·점). 간격은 줄 간격(LINE_GAP)과 같다. */
+function patternLayers(paper: Paper, scale: number): Layer[] {
   const c = paperPalette(paper.color)
   const LINE_GAP = Math.round(LINE_GAP_FULL * scale)
   const MARGIN_X = MARGIN_X_FULL * scale
-  const layers: { image: string; size: string; position: string }[] = []
+  const layers: Layer[] = []
   if (paper.margin) {
     const x = Math.round(MARGIN_X - 26 * scale)
     layers.push({
@@ -104,6 +121,21 @@ export function paperStyle(paper: Paper, scale = 1): CSSProperties {
       position: `${LINE_GAP / 2}px ${LINE_GAP / 2}px`,
     })
   }
+  return layers
+}
+
+/**
+ * 화면 종이(장 좌표 크기의 층)에 쓰는 CSS 배경. 무늬 간격은 줄 간격(LINE_GAP)과 같다.
+ * scale을 주면 그만큼 작게 그린다(종이 고르기의 미리보기 칸). 선 굵기는 1px 그대로라 작아도 보인다.
+ * imageBase(내지 이미지 주소의 앞부분)를 주고 paper.image가 있으면 이미지를 색·무늬 위, 그 밖의 모든 층 아래(맨 아래)에
+ * 장 전체를 덮게(가운데 맞춤·비율 유지) 깐다. 아직 못 받았거나 못 불러오면 CSS가 그리지 않아 이미지 없이 쓴다.
+ */
+export function paperStyle(paper: Paper, scale = 1, imageBase?: string): CSSProperties {
+  const c = paperPalette(paper.color)
+  const layers = patternLayers(paper, scale)
+  if (paper.image && imageBase) {
+    layers.unshift({ image: `url("${imageBase}/${encodeURIComponent(paper.image)}")`, size: 'cover', position: 'center', repeat: 'no-repeat' })
+  }
   if (layers.length === 0) {
     return { backgroundColor: c.ground, backgroundImage: 'none', backgroundSize: undefined, backgroundPosition: undefined }
   }
@@ -112,6 +144,7 @@ export function paperStyle(paper: Paper, scale = 1): CSSProperties {
     backgroundImage: layers.map((l) => l.image).join(', '),
     backgroundSize: layers.map((l) => l.size).join(', '),
     backgroundPosition: layers.map((l) => l.position).join(', '),
+    ...(paper.image && imageBase ? { backgroundRepeat: layers.map((l) => l.repeat ?? 'repeat').join(', ') } : {}),
   }
 }
 

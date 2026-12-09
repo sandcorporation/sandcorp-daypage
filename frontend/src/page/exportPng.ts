@@ -5,6 +5,7 @@ import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { layerOf, layerPlan, readLayers } from './layers'
 import { paintColorStrokes, paintLayers, paintPaper } from './render'
 import type { Paper } from './paper'
+import { decodePaperImage, paintPaperImage, PaperImageLoadError } from './paperImage'
 import { decodePhoto, readPhotos } from './photos'
 import { textStyle } from './textStyle'
 
@@ -144,6 +145,8 @@ export async function renderPageCanvas(
   paper?: Paper,
   /** 사진 주소 앞부분(photoBase). 없으면 사진은 빼고 그린다 */
   photos?: string,
+  /** 내지 이미지 주소 앞부분(paperImageBase). paper.image가 있는데 받지 못하면 PaperImageLoadError로 멈춘다 */
+  paperImages?: string,
 ): Promise<HTMLCanvasElement> {
   await document.fonts?.ready
   const canvas = document.createElement('canvas')
@@ -152,6 +155,14 @@ export async function renderPageCanvas(
   const ctx = canvas.getContext('2d')
   if (!ctx) throw new Error('canvas를 쓸 수 없어요')
   paintPaper(ctx, pixelScale, paper)
+  // 내지 이미지는 종이 색·무늬 바로 위, 사진·채색·잉크 아래
+  if (paper?.image) {
+    // 주소를 못 받았다면 호출 실수다. 이미지를 조용히 빼면 배경 없는 파일이 저장되니 실패로 멈춘다
+    if (!paperImages) throw new PaperImageLoadError()
+    const image = await decodePaperImage(paperImages, paper.image)
+    paintPaperImage(ctx, image, pixelScale)
+    image.close()
+  }
   // 사진은 종이 위, 채색·잉크 아래
   ctx.setTransform(pixelScale, 0, 0, pixelScale, 0, 0)
   for (const photo of photos ? readPhotos(doc) : []) {
@@ -224,8 +235,15 @@ async function withCaption(page: HTMLCanvasElement, caption: PngCaption, pixelSc
 }
 
 /** 장 전체를 한 장의 PNG로 그린다(종이 + 획 + 글 상자). caption이 있으면 아래에 띠를 덧붙인다. */
-export async function renderPagePng(doc: Y.Doc, pixelScale = 1, paper?: Paper, photos?: string, caption?: PngCaption): Promise<Blob> {
-  const page = await renderPageCanvas(doc, pixelScale, paper, photos)
+export async function renderPagePng(
+  doc: Y.Doc,
+  pixelScale = 1,
+  paper?: Paper,
+  photos?: string,
+  caption?: PngCaption,
+  paperImages?: string,
+): Promise<Blob> {
+  const page = await renderPageCanvas(doc, pixelScale, paper, photos, paperImages)
   const canvas = caption ? await withCaption(page, caption, pixelScale) : page
   return new Promise((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('이미지를 만들지 못했어요'))), 'image/png'),

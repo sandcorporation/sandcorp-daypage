@@ -39,7 +39,7 @@ from pycrdt import (
     write_message,
 )
 
-from . import admission, awareness, boundary, clock, hub, member_state, membership, moderation, pages, presence_rules, rooms
+from . import admission, awareness, boundary, clock, hub, member_state, membership, moderation, pages, paper_images, presence_rules, rooms
 from .hub import EMPTY_UPDATE, db, page_group  # noqa: F401  page_group은 다른 모듈이 여기서 가져간다
 from .models import Note, NoteMember, Page, User
 
@@ -63,7 +63,8 @@ MESSAGE_PAGE_ROLLED = 100
 MESSAGE_QUEUED = 101
 # 노트 색이 바뀜: {"type":"note_colors","colors":[...]}
 MESSAGE_NOTE_COLORS = 102
-# 노트 종이가 바뀜: {"type":"note_paper","paper":{pattern, margin, color}}
+# 노트 종이가 바뀜: {"type":"note_paper","paper":{pattern, margin, color, rev, image?},"snapshot"?:true}
+# snapshot은 (재)접속 때 한 번 보내는 현재 종이다. 받는 쪽은 rev 비교 없이 받는다(끊긴 사이 바뀐 종이를 맞춘다).
 MESSAGE_NOTE_PAPER = 103
 # 장의 봉인 예정 시각이 바뀜(주인이 봉인 시각을 바꿈): {"type":"note_page","key","dueAt","sealHour"}
 MESSAGE_NOTE_PAGE = 104
@@ -155,6 +156,12 @@ def _recheck_sync(note_id: str, user_id: int) -> tuple[int | None, NoteMember | 
 
 
 _recheck = database_sync_to_async(_recheck_sync)
+
+
+def _paper_snapshot_sync(note_id: str) -> dict | None:
+    """지금 노트 종이(모양·여백·색·image·rev). 접속할 때마다 한 번 보내 끊긴 사이 바뀐 종이를 맞춘다(#509). 노트가 없으면 None."""
+    note = Note.objects.filter(pk=note_id).first()
+    return None if note is None else paper_images.of_note(note)
 
 
 def _page_info_sync(page_id) -> dict:
@@ -320,6 +327,11 @@ class PageConsumer(AsyncWebsocketConsumer):
         # 그룹에 든 뒤 지금 머리말을 보낸다. 그룹에 들기 전에 바뀐 것도 여기서 따라잡는다.
         if (info := await database_sync_to_async(membership.current_info)(self.note_id)) is not None:
             await self.send(bytes_data=note_info_message(info))
+        # 종이도 같이 따라잡는다: 끊긴 사이 바뀐 모양·색·내지 이미지를 snapshot 표시로 보낸다(받는 쪽은 rev 비교 없이 받는다).
+        if (current_paper := await database_sync_to_async(_paper_snapshot_sync)(self.note_id)) is not None:
+            await self.send(
+                bytes_data=daypage_message(MESSAGE_NOTE_PAPER, {"type": "note_paper", "paper": current_paper, "snapshot": True})
+            )
         # 장의 봉인 예정 시각도 같은 바뀜 방송(note_page)이라 함께 따라잡는다(#464). 지난 장에는 지금 시각이 아니다.
         if self.past_page is None:
             await self.send(bytes_data=daypage_message(MESSAGE_NOTE_PAGE, await database_sync_to_async(_page_info_sync)(page.id)))

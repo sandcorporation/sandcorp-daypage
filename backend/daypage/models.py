@@ -56,6 +56,10 @@ class Note(models.Model):
     colors = models.JSONField(default=list, blank=True)
     # 노트 종이(paper.py). 빈 값이면 기본 줄 노트. db_default: 배포 중 옛 코드가 이 열 없이 노트를 만들어도 되게.
     paper = models.JSONField(default=dict, blank=True, db_default=Value({}, output_field=models.JSONField()))
+    # 내지 이미지 id(paper_images.py)와 종이 판 번호. 종이 JSON 열에 넣지 않고 따로 둔다: 이 열들을 모르는 옛 코드가 종이를
+    # 읽고 바꿔도 건드리지 않고, 옛 봉인이 종이를 복사해도 이미지 id가 장에 섞이지 않는다(#509).
+    paper_image = models.CharField(max_length=32, null=True, blank=True, default=None)
+    paper_rev = models.PositiveIntegerField(default=0, db_default=0)
     # 봉인 시각(KST 0~23시). 노트의 하루는 이 시각에 시작해 다음 날 이 시각에 끝난다. 기본은 자정.
     seal_hour = models.PositiveSmallIntegerField(default=0, db_default=0)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -149,6 +153,21 @@ class Photo(models.Model):
     mime = models.CharField(max_length=20)
     size = models.PositiveIntegerField()
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class PaperImage(models.Model):
+    """노트 종이의 내지 이미지 하나(줄인 PNG·JPEG·WebP). 바이트는 오브젝트 저장소에 두고(paper_images.py) id의 바이트는 바뀌지 않는다.
+
+    노트 외래 키는 DB 제약도 연쇄 삭제도 없다: 이 테이블을 모르는 옛 코드가 노트를 지울 때 막으면 안 된다. 남은 행은 정리가 지운다.
+    unused_since: 노트 종이에 붙어 있지 않은 채로 시작된 때(올리는 중·갈아치워진·지워진 이미지). 붙어 있으면 비어 있다.
+    """
+
+    id = models.CharField(primary_key=True, max_length=32)
+    note = models.ForeignKey(Note, on_delete=models.DO_NOTHING, db_constraint=False, related_name="+")
+    mime = models.CharField(max_length=20)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+    unused_since = models.DateTimeField(null=True, blank=True, default=None)
 
 
 class Suggestion(models.Model):

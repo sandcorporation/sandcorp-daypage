@@ -14,6 +14,15 @@ export const dialogOf = (page: Page) => page.getByRole('alertdialog', { name: '�
 export const asksOnUnload = (page: Page) => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))
 export const connected = (page: Page) => expect(page.locator('.connection-pill')).toContainText('실시간 연결됨 · 자동 저장')
 
+/**
+ * 펜으로 획을 긋고, 그 획이 「못 보낸 변경」으로 잡혀 떠나기 경고(beforeunload)가 걸릴 때까지 기다린다.
+ * 긋자마자 뒤로를 누르면 가드 항목이 서기 전에 앞 문서로 떠나 창이 뜨지 않는다(#437, 느린 러너에서 #417 이 획~뒤로 13ms 로 졌다).
+ */
+export async function strokeUntilGuarded(page: Page, points: { x: number; y: number }[]) {
+  await (await Hands.on(page)).penStroke(points)
+  await expect.poll(() => asksOnUnload(page)).toBe(true)
+}
+
 export type Before = { kind: 'none' } | { kind: 'inApp' } | { kind: 'document'; path: string }
 
 /** 앞 항목을 만들고 노트를 열어, 끊긴 채 획 하나를 긋고 뒤로를 눌러 창을 띄운다 */
@@ -32,12 +41,10 @@ export async function askingBack(page: Page, before: Before) {
   await page.context().setOffline(true)
   await expect(page.getByRole('button', { name: /^오프라인/ })).toBeVisible()
   const v = (await page.locator('.page-viewport').boundingBox())!
-  await (await Hands.on(page)).penStroke([
+  await strokeUntilGuarded(page, [
     { x: v.x + 100, y: v.y + 100 },
     { x: v.x + 200, y: v.y + 150 },
   ])
-  // 획이 「못 보낸 변경」으로 잡혀 떠나기 경고(beforeunload)가 걸릴 때까지 기다린다. 긋자마자 뒤로를 누르면 그 전에 가드가 걸리지 않은 채 앞 문서로 떠나 창이 뜨지 않는다(#437).
-  await expect.poll(() => asksOnUnload(page)).toBe(true)
   await page.goBack()
   await expect(dialogOf(page)).toBeVisible()
   return { noteUrl }

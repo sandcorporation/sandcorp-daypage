@@ -14,8 +14,8 @@ from ninja import Field, NinjaAPI, Schema
 from ninja.security import django_auth
 
 from . import health as health_checks
-from . import broadcast, clock, member_state, membership, moderation, pages, paper, photos, rooms, sealing, shortcuts, suggestions
-from .models import Note, NoteBan, NoteMember, Page, Photo, Suggestion
+from . import broadcast, clock, member_state, membership, moderation, pages, paper, paper_images, photos, rooms, sealing, shortcuts, suggestions
+from .models import Note, NoteBan, NoteMember, Page, PaperImage, Photo, Suggestion
 
 
 class ApiError(Exception):
@@ -279,7 +279,7 @@ def note_detail(request, note_id: str, join: bool = True):
         "memberCount": note.members.count(),
         "memberLimit": note.member_limit,
         "colors": note.colors,
-        "paper": paper.normalize(note.paper),
+        "paper": paper_images.of_note(note),
     }
 
 
@@ -295,13 +295,18 @@ def update_paper(request, note_id: str, body: PaperIn):
     """노트 종이 바꾸기. 참여자라면 누구나. 준 항목만 바꾸고, 접속해 있는 사람들의 화면도 바로 바꾼다."""
     member_note(request, note_id)
     with transaction.atomic():
-        note = Note.objects.select_for_update().get(pk=note_id)
+        # 종이를 바꾸는 쓰기는 모두 같은 노트 행 잠금 안에서 읽고-고치고-저장한다. 키가 아닌 열만 고치므로 NO KEY UPDATE로
+        # 충분하고, 사진 올리기의 외래 키 검사(노트 행 KEY SHARE)와 부딪히지 않는다.
+        note = get_object_or_404(Note.objects.select_for_update(no_key=True), pk=note_id)
         current = paper.normalize(note.paper)
         changes = {k: v for k, v in body.dict().items() if v is not None}
+        # 모양·여백·색은 JSON 열만, 내지 이미지(별도 열)는 건드리지 않는다.
         note.paper = paper.normalize({**current, **changes})
-        note.save(update_fields=["paper"])
-        announce_note_event(note.id, {"type": "note.paper", "paper": note.paper})
-    return note.paper
+        note.paper_rev += 1
+        note.save(update_fields=["paper", "paper_rev"])
+        result = paper_images.of_note(note)
+        announce_note_event(note.id, {"type": "note.paper", "paper": result})
+    return result
 
 
 class UpdateNoteIn(Schema):
@@ -324,8 +329,9 @@ def owned_note(request, note_id: str) -> Note:
 def update_note(request, note_id: str, body: UpdateNoteIn):
     owned_note(request, note_id)
     with transaction.atomic():
-        # 입장(membership.join)과 같은 행 잠금 안에서 검사하고 저장해 정원을 넘지 않게 한다.
-        note = Note.objects.select_for_update().get(pk=note_id)
+        # 입장(membership.join)과 같은 행 잠금 안에서 검사하고 저장해 정원을 넘지 않게 한다. 봉인(sealing.seal_page)도
+        # 노트 행을 먼저 잡으므로 강도는 NO KEY UPDATE다(사진 올리기의 외래 키 검사와 교착하지 않게).
+        note = Note.objects.select_for_update(no_key=True).get(pk=note_id)
         if body.name is not None:
             note.name = clean_name(body.name)
         # memberLimit은 null(무제한)도 의미가 있으므로 보냈는지 여부로 구분한다.
@@ -432,6 +438,8 @@ def announce_note_event(note_id: str, event: dict) -> None:
 @api.get("/notes/{note_id}/pages")
 def sealed_pages(request, note_id: str):
     note = member_note(request, note_id)
+    recorded = pages.recorded_pages(note)
+    papers = paper_images.of_pages(note.id, (p.paper for p, _, _ in recorded))
     return [
         {
             "key": pages.page_key(p.date, p.seq),
@@ -445,9 +453,9 @@ def sealed_pages(request, note_id: str):
             "textBoxCount": p.text_box_count,
             "photoCount": p.photo_count,
             # 그날 쓰던 종이(종이 설정 전에 봉인한 장은 기본 줄 노트)
-            "paper": paper.normalize(p.paper),
+            "paper": papers[i],
         }
-        for p, opened, closed in pages.recorded_pages(note)
+        for i, (p, opened, closed) in enumerate(recorded)
     ]
 
 
@@ -539,13 +547,78 @@ def photo_response(note: Note, photo_id: str) -> HttpResponse:
     return res
 
 
+@api.post("/notes/{note_id}/paper-image")
+def upload_paper_image(request, note_id: str):
+    """노트 내지 이미지 올리기(본문은 줄인 그림 바이트 그대로). 참여자라면 누구나. 모든 장 맨 아래 배경이 되고, 갱신된 종이를 돌려준다."""
+    note = member_note(request, note_id)
+    s = photos.store()
+    if s is None:
+        raise ApiError(503, "photos_off", "지금은 내지 이미지를 올릴 수 없어요.")
+    data = request.body
+    if len(data) > paper_images.MAX_BYTES:
+        raise ApiError(413, "paper_image_too_big", "내지 이미지가 너무 커요.")
+    mime = photos.sniff_mime(data)
+    if mime is None:
+        raise ApiError(400, "bad_paper_image", "PNG·JPEG·WebP 이미지만 올릴 수 있어요.")
+    try:
+        return paper_images.upload(note.id, data, mime, s)
+    except paper_images.Unavailable:
+        raise ApiError(503, "paper_image_unavailable", "지금은 내지 이미지를 올릴 수 없어요. 잠시 뒤 다시 해 주세요.")
+    except paper_images.StoreFailed:
+        raise ApiError(502, "paper_image_store_failed", "내지 이미지를 올리지 못했어요. 잠시 뒤 다시 해 주세요.")
+    except paper_images.NoteGone:
+        raise ApiError(404, "note_gone", "노트를 찾을 수 없어요.")
+    except paper_images.ImageGone:
+        raise ApiError(409, "paper_image_gone", "올리는 사이 이미지가 정리됐어요. 다시 올려 주세요.")
+
+
+@api.delete("/notes/{note_id}/paper-image")
+def delete_paper_image(request, note_id: str):
+    """내지 이미지 지우기: 종이에서 빼고 원래 종이로 돌아간다. 참여자라면 누구나. 갱신된 종이를 돌려준다."""
+    member_note(request, note_id)
+    try:
+        return paper_images.remove(note_id)
+    except paper_images.NoteGone:
+        raise ApiError(404, "note_gone", "노트를 찾을 수 없어요.")
+
+
+@api.get("/notes/{note_id}/paper-image/{image_id}")
+def get_paper_image(request, note_id: str, image_id: str):
+    """내지 이미지 바이트(지금 이미지와 봉인된 장이 가리키는 이미지). 같은 출처라 캔버스에 그려 저장할 수 있다."""
+    note = member_note(request, note_id)
+    return paper_image_response(note, image_id)
+
+
+def paper_image_response(note: Note, image_id: str) -> HttpResponse:
+    row = get_object_or_404(PaperImage, pk=image_id, note=note)
+    s = photos.store()
+    if s is None:
+        raise Http404
+    try:
+        data = s.get(paper_images.object_key(note.id, row.id))
+    except Exception:
+        raise Http404
+    res = HttpResponse(data, content_type=row.mime)
+    # 같은 id의 바이트는 바뀌지 않는다.
+    res["Cache-Control"] = "private, max-age=31536000, immutable"
+    res["X-Content-Type-Options"] = "nosniff"
+    return res
+
+
 @api.delete("/notes/{note_id}")
 def delete_note(request, note_id: str):
     """만든 사람만 지운다. 참여자가 있어도 지우고, 장·기록까지 모두 바로 없앤다(보관하지 않음)."""
-    note = owned_note(request, note_id)
-    photo_keys = [photos.object_key(note.id, pid) for pid in Photo.objects.filter(note=note).values_list("id", flat=True)]
-    note.delete()
-    photos.delete_later(photo_keys)
+    owned_note(request, note_id)
+    # 키 수집·내지 이미지 행 삭제·노트 삭제는 노트 행 잠금을 잡은 한 트랜잭션이다. 올리기의 붙임(같은 잠금 안에서 노트가 살아
+    # 있는지 본다)은 삭제 뒤에 새 이미지를 붙이지 못한다. 객체는 커밋 뒤 지우고 실패하면 대사가 지운다.
+    with transaction.atomic():
+        note = get_object_or_404(Note.objects.select_for_update(), pk=note_id)
+        keys = [photos.object_key(note.id, pid) for pid in Photo.objects.filter(note=note).values_list("id", flat=True)]
+        image_rows = PaperImage.objects.filter(note_id=note.id)
+        keys += [paper_images.object_key(note.id, pid) for pid in image_rows.values_list("id", flat=True)]
+        image_rows.delete()
+        note.delete()
+    photos.delete_later(keys)
     # 접속해 있던 사람들의 방을 닫아 '노트를 찾을 수 없어요'로 보낸다.
     announce_note_event(note_id, {"type": "note.deleted"})
     return HttpResponse(status=204)

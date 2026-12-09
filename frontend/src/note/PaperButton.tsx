@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react'
 import { ToolPopover } from '../components/ToolPopover'
 import { ColorField, useColorField } from '../page/ColorField'
+import { PAPER_IMAGE_ACCEPT } from '../page/paperImage'
+import type { PaperImageControl } from './usePaperImage'
 import {
   isCustomPaperColor,
   PAPER_COLORS,
   PAPER_PATTERNS,
   paperStyle,
   type Paper,
+  type PaperChange,
   type PaperColor,
   type PaperPreset,
 } from '../page/paper'
@@ -14,14 +17,16 @@ import {
 type Props = {
   paper: Paper
   /** 바꾼 항목만 넘긴다 */
-  onChange: (change: Partial<Paper>) => void
+  onChange: (change: PaperChange) => void
+  /** 내지 이미지 올리기·바꾸기·지우기(없으면 이 구역을 보이지 않는다) */
+  image?: PaperImageControl
 }
 
 /** 종이 색 만들기에서 보여 줄 추천 색(글씨가 잘 보이는 옅은 색) */
 const RECOMMENDED_PAPER_COLORS = ['#fdf2f8', '#eef6ff', '#ecfdf3', '#fffbe6', '#f3efff', '#f6f1ea']
 
 /** 머리글의 '종이' 버튼과 종이 설정 창. 노트 전체 설정이라 참여자 누구나 바꾸고 모두의 화면이 같이 바뀐다. */
-export function PaperButton({ paper, onChange }: Props) {
+export function PaperButton({ paper, onChange, image }: Props) {
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const ref = useRef<HTMLButtonElement>(null)
@@ -117,11 +122,48 @@ export function PaperButton({ paper, onChange }: Props) {
                   </svg>
                 </button>
               </div>
+              {image && <PaperImageField hasImage={paper.image !== undefined} control={image} />}
             </>
           )}
         </ToolPopover>
       )}
     </div>
+  )
+}
+
+/** 내지 이미지: 올리기·바꾸기·지우기. 응답을 받은 뒤에야 배경이 바뀌고(올리는 동안은 기존 배경), 연결이 끊기면 쓸 수 없다. */
+function PaperImageField({ hasImage, control }: { hasImage: boolean; control: PaperImageControl }) {
+  const input = useRef<HTMLInputElement>(null)
+  const { busy, blocked } = control
+  return (
+    <>
+      <p className="paper-section">내지 이미지</p>
+      <div className="paper-image" aria-busy={busy !== null}>
+        <input
+          ref={input}
+          type="file"
+          accept={PAPER_IMAGE_ACCEPT}
+          hidden
+          onChange={(e) => {
+            const file = e.currentTarget.files?.[0]
+            e.currentTarget.value = ''
+            if (file) control.upload(file)
+          }}
+        />
+        <span title={blocked ?? undefined}>
+          <button type="button" className="btn" disabled={blocked !== null} onClick={() => input.current?.click()}>
+            {busy === 'upload' ? '올리는 중…' : hasImage ? '이미지 바꾸기' : '이미지 올리기'}
+          </button>
+        </span>
+        {hasImage && (
+          <span title={blocked ?? undefined}>
+            <button type="button" className="btn" disabled={blocked !== null} onClick={control.remove}>
+              {busy === 'remove' ? '지우는 중…' : '지우기'}
+            </button>
+          </span>
+        )}
+      </div>
+    </>
   )
 }
 

@@ -13,12 +13,14 @@ from tests.helpers import create_note, login_as
 pytestmark = pytest.mark.django_db
 
 DEFAULT = {"pattern": "lined", "margin": True, "color": "white"}
+# 노트 종이는 판 번호(rev)가 같이 나간다. 봉인된 장의 종이에는 없다.
+NOTE_DEFAULT = {**DEFAULT, "rev": 0}
 
 
 def test_new_note_has_the_default_lined_paper():
     client = login_as(1)
     note_id = create_note(client)
-    assert client.get(f"/api/notes/{note_id}").json()["paper"] == DEFAULT
+    assert client.get(f"/api/notes/{note_id}").json()["paper"] == NOTE_DEFAULT
 
 
 def test_any_member_changes_the_paper_for_everyone():
@@ -28,11 +30,11 @@ def test_any_member_changes_the_paper_for_everyone():
     guest.get(f"/api/notes/{note_id}")
     res = guest.patch(f"/api/notes/{note_id}/paper", {"pattern": "dot", "color": "cream"}, content_type="application/json")
     assert res.status_code == 200
-    assert res.json() == {"pattern": "dot", "margin": True, "color": "cream"}
+    assert res.json() == {"pattern": "dot", "margin": True, "color": "cream", "rev": 1}
     # 만든 사람 화면(다음에 읽을 때)도 같은 종이
-    assert owner.get(f"/api/notes/{note_id}").json()["paper"] == {"pattern": "dot", "margin": True, "color": "cream"}
+    assert owner.get(f"/api/notes/{note_id}").json()["paper"] == {"pattern": "dot", "margin": True, "color": "cream", "rev": 1}
     res = owner.patch(f"/api/notes/{note_id}/paper", {"margin": False}, content_type="application/json")
-    assert res.json() == {"pattern": "dot", "margin": False, "color": "cream"}
+    assert res.json() == {"pattern": "dot", "margin": False, "color": "cream", "rev": 2}
 
 
 def test_only_members_change_the_paper_and_values_are_checked():
@@ -83,4 +85,4 @@ def test_removed_chalk_paper_falls_back_to_white():
     owner = login_as(1)
     note_id = create_note(owner)
     Note.objects.filter(pk=note_id).update(paper={"pattern": "dot", "margin": False, "color": "chalk"})
-    assert owner.get(f"/api/notes/{note_id}").json()["paper"] == {"pattern": "dot", "margin": False, "color": "white"}
+    assert owner.get(f"/api/notes/{note_id}").json()["paper"] == {"pattern": "dot", "margin": False, "color": "white", "rev": 0}

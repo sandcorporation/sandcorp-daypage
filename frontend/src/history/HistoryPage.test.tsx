@@ -15,6 +15,7 @@ vi.mock('../page/exportPng', async (importOriginal) => ({
 }))
 
 import { renderNoteBook } from '../page/exportPdf'
+import { PaperImageLoadError } from '../page/paperImage'
 import { downloadBlob, renderPagePng } from '../page/exportPng'
 
 const note = {
@@ -163,6 +164,24 @@ test('‘책으로 저장’은 지난 페이지를 모두 날짜순으로 엮�
   const doc = await options.pages[1].load()
   expect(doc).toBeInstanceOf(Y.Doc)
   expect(fetch).toHaveBeenCalledWith('/api/notes/n1/pages/2026-10-22', expect.anything())
+})
+
+test('‘이미지로 저장’과 ‘책으로 저장’에 내지 이미지 주소를 넘기고, 이미지를 못 받으면 내려받지 않고 다시 해 보라고 알린다', async () => {
+  open()
+  const save = await screen.findByRole('button', { name: '이미지로 저장' })
+  await waitFor(() => expect(save).toBeEnabled())
+  vi.mocked(renderPagePng).mockRejectedValueOnce(new PaperImageLoadError())
+  await userEvent.click(save)
+  expect(await screen.findByText('내지 이미지를 불러오지 못했어요. 다시 해 보세요')).toBeInTheDocument()
+  expect(downloadBlob).not.toHaveBeenCalled()
+  expect(vi.mocked(renderPagePng).mock.calls[0][5]).toBe('/api/notes/n1/paper-image')
+
+  vi.mocked(renderNoteBook).mockRejectedValueOnce(new PaperImageLoadError())
+  await userEvent.click(screen.getByRole('button', { name: '책으로 저장 (PDF)' }))
+  await waitFor(() => expect(renderNoteBook).toHaveBeenCalled())
+  expect(vi.mocked(renderNoteBook).mock.calls[0][0].paperImages).toBe('/api/notes/n1/paper-image')
+  expect(downloadBlob).not.toHaveBeenCalled()
+  expect(screen.queryByText('책을 만들지 못했어요')).not.toBeInTheDocument()
 })
 
 test('엮는 동안 버튼은 진행 상황을 보이고 눌리지 않으며, 실패하면 알린다', async () => {

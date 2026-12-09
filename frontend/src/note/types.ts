@@ -28,7 +28,7 @@ export type NoteDetail = {
   /** 노트 색(#rrggbb, 더한 순서) */
   colors: string[]
   /** 노트 종이(서버가 늘 준다. 옛 응답·시험용으로 빠질 수 있다) */
-  paper?: Paper
+  paper?: Paper & { rev?: number }
 }
 
 export type Peer = {

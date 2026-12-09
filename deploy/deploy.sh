@@ -7,10 +7,14 @@
 # 시험용 조절: DEPLOY_SLEEP(대기 간격 초), DEPLOY_HEALTHY_TRIES(기본 90), DEPLOY_HEALTH_TRIES(기본 40).
 #
 # 무중단 배포: 한꺼번에 내리지 않고 하나씩 바꾼다.
-#   1) 이미지 준비(Jenkins: ghcr에서 pull만, oracle에서 굽지 않는다 #99 / 변수가 없으면 로컬 빌드) → 2) migrate(옛 백엔드가 계속 받는 중) → 3) backend, backend2를 하나씩 교체
+#   1) 이미지 준비(Jenkins: ghcr에서 pull만, oracle에서 굽지 않는다 #99 / 변수가 없으면 로컬 빌드) → 2) migrate(옛 백엔드가 계속 받는 중)
+#   → 3) worker·beat 교체(사용자 요청과 무관) → 4) backend, backend2를 하나씩 교체
 #   (다음 것을 바꾸기 전에 앞의 것이 헬스를 통과할 때까지 기다린다. 그동안 Caddy가 다른 쪽으로 보낸다)
-#   → 4) 정적 파일을 볼륨에 넣고 index.html만 바꿔 끼움 → 5) Caddy 설정 reload(컨테이너는 그대로)
-#   → 6) worker·beat 교체(사용자 요청과 무관)
+#   → 5) 정적 파일을 볼륨에 넣고 index.html만 바꿔 끼움 → 6) Caddy 설정 reload(컨테이너는 그대로)
+# 롤백(SANDCORP_ROLLBACK=1)은 같은 순서에서 migrate만 건너뛴다.
+# worker·beat·정적 파일 순서의 까닭(#509): 이미지 올리기 화면(새 정적 파일)이 열린 뒤에 옛 worker·beat가 남아 있으면 옛 주기 봉인이
+# 이미지가 있는 노트의 장을 image 없이 봉인할 수 있다. 정적 파일을 맨 뒤로 하고 worker·beat를 앞에 두면 이미지가 처음 올라갈 수 있는 때에는
+# 옛 worker·beat·백엔드가 모두 새 판으로 바뀌어 있다. 새 worker·beat가 옛 백엔드와 잠시 같이 도는 것은 안전하다(쓰는 열은 migrate로 이미 있다).
 # migrate는 옛 코드와 새 코드가 같은 DB에서 잠깐 함께 돈다는 전제다. 열을 지우거나 이름을 바꾸는
 # 마이그레이션은 두 번의 배포로 나눈다(먼저 안 쓰게 하고, 다음 배포에서 지운다).
 set -euo pipefail
@@ -65,6 +69,9 @@ else
   compose run --rm --no-deps backend python manage.py migrate --noinput
 fi
 
+echo "== worker·beat"
+compose up -d --no-deps $BUILD_FLAG worker beat
+
 echo "== 백엔드 하나씩 교체"
 for svc in backend backend2; do
   compose up -d --no-deps $BUILD_FLAG "$svc"
@@ -77,9 +84,6 @@ compose --profile deploy run --rm --no-deps web-dist
 echo "== Caddy (떠 있으면 컨테이너는 그대로 두고 설정만 다시 읽는다)"
 compose up -d --no-deps web
 compose exec -T web caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
-
-echo "== worker·beat"
-compose up -d --no-deps $BUILD_FLAG worker beat
 
 # Django는 ALLOWED_HOSTS에 없는 Host를 거부하므로 운영 도메인을 Host로 보낸다.
 HOST=$(grep -E '^DJANGO_ALLOWED_HOSTS=' .env | cut -d= -f2 | cut -d, -f1 || true)

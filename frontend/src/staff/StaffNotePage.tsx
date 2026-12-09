@@ -127,6 +127,7 @@ export function StaffNotePage() {
           span={selected.span}
           src={`/api/admin/notes/${noteId}/pages/${selected.key}`}
           photos={photoBase(noteId, true)}
+          staff
         />
       </main>
     </div>

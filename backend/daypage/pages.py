@@ -70,7 +70,7 @@ def open_page(note: Note, now: dt.datetime | None = None) -> Page:
     if last is not None and last.sealed_at is None and now < last.due_at:
         return last
     with transaction.atomic():
-        note = Note.objects.select_for_update().get(pk=note.pk)
+        note = Note.objects.select_for_update(no_key=True).get(pk=note.pk)
         last = _latest(note)
         if last is not None and last.sealed_at is None:
             if now < last.due_at:
