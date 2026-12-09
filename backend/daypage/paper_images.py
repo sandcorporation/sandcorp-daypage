@@ -103,8 +103,15 @@ def upload(note_id: str, data: bytes, mime: str, store: photos.Store) -> dict:
         raise StoreFailed from None
     try:
         result = _attach(note_id, image_id)
-    except Exception:
+    except (NoteGone, ImageGone):
+        # 붙임 트랜잭션이 아무것도 커밋하지 않고 끝난 것이 확실한 경우만 바로 정리한다
         discard(note_id, image_id, store)
+        raise
+    except Exception:
+        # 그 밖의 실패는 COMMIT 이 DB 에서 성공했는데 완료 응답만 못 받은 경우일 수 있다. 그러면 행과 객체가 이미 현재 이미지이고(그 사이 봉인됐으면
+        # 장이 참조한다) 지우면 붙은 배경과 지난 장의 참조가 끊긴다. 행을 그대로 둔다: 안 붙었다면 unused_since 가 이미 찍혀 있어 쓸어 담기가
+        # 노트 잠금 안에서 참조를 확인한 뒤 유예 뒤에 행과 객체를 지운다.
+        logger.exception("내지 이미지를 붙이다 실패했어요(행은 쓸어 담기가 판단해요)")
         raise
     sweep_note_quietly(note_id)
     return result
@@ -130,7 +137,7 @@ def _attach(note_id: str, image_id: str) -> dict:
 
 
 def discard(note_id: str, image_id: str, store: photos.Store) -> None:
-    """붙이지 못한 새 행과 객체를 지워 본다. 어느 쪽이 실패해도 괜찮다: 행이 남으면 쓸어 담기가, 행이 없으면 대사가 객체를 지운다."""
+    """붙임이 아무것도 커밋하지 않았음이 확실할 때(NoteGone·ImageGone) 새 행과 객체를 지워 본다. 확실하지 않으면 부르지 않는다. 어느 쪽이 실패해도 괜찮다: 행이 남으면 쓸어 담기가, 행이 없으면 대사가 객체를 지운다."""
     try:
         PaperImage.objects.filter(pk=image_id).delete()
     except Exception:

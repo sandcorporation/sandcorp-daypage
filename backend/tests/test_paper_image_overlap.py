@@ -155,35 +155,28 @@ def test_grace_passes_while_put_is_stalled(store, monkeypatch):
     assert paper_images.reconcile(store) == 1 and store.objects == {}
 
 
-# ⓒ ④ 실패 + 객체 삭제 실패 겹침(DB 불능까지 겹쳐 행도 못 지운 경우와, 객체만 못 지운 경우)
-@pytest.mark.parametrize("row_delete_fails", [False, True])
-def test_attach_failure_with_failing_deletes_still_leaves_a_key_that_is_cleaned(store, monkeypatch, row_delete_fails):
+# ⓒ ④ 실패 뒤 정리는 쓸어 담기 몫이다: 커밋 여부를 모르는 붙임 실패는 행을 지우지 않는다(객체 삭제가 실패해도 행이 키를 쥔다)
+def test_attach_failure_leaves_the_row_and_the_object_for_the_sweep(store, monkeypatch):
     _, guest, note_id = member_note()
-    real_save, real_filter, real_delete = Note.save, PaperImage.objects.filter, store.delete
+    real_save, real_delete = Note.save, store.delete
 
     def save(self, *a, **kw):
         if "paper_image" in (kw.get("update_fields") or ()):
             raise RuntimeError("붙이기 실패")
         return real_save(self, *a, **kw)
 
-    def filter_(*a, **kw):
-        if row_delete_fails and set(kw) == {"pk"}:
-            raise OperationalError("DB 불능")
-        return real_filter(*a, **kw)
-
     def failing_delete(keys):
         raise OSError("저장소 삭제 실패")
 
     monkeypatch.setattr(Note, "save", save)
-    monkeypatch.setattr(PaperImage.objects, "filter", filter_)
     monkeypatch.setattr(store, "delete", failing_delete)
     job = Job("upload", upload(guest, note_id))
     with pytest.raises(RuntimeError):
         job.finish()
-    # 키가 남는다: 행이 있거나(쓸어 담기), 행이 없으면 객체가 있다(대사)
+    # 실패 처리가 행도 객체도 지우지 않는다
     assert len(store.objects) == 1
-    assert PaperImage.objects.count() == (1 if row_delete_fails else 0)
-    # 복구 뒤
+    assert PaperImage.objects.count() == 1
+    # 복구 뒤 유예가 지나면 쓸어 담기가 행과 객체를 지운다
     monkeypatch.undo()
     monkeypatch.setattr(store, "delete", real_delete)
     forward(monkeypatch)

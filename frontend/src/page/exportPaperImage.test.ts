@@ -94,8 +94,13 @@ describe('내지 이미지가 내보내기 그림에 들어간다', () => {
     expect(calls).toEqual(['paper', 'color', 'ink'])
   })
 
-  test('주소 앞부분을 안 주면 이미지는 빼고 그린다(사진과 같다)', async () => {
-    await renderPageCanvas(createPageDoc('2026-12-01'), 1, withImage)
+  test('이미지가 있는데 주소 앞부분을 안 주면 호출 실수라 이미지 없이 만들지 않고 멈춘다', async () => {
+    await expect(renderPageCanvas(createPageDoc('2026-12-01'), 1, withImage)).rejects.toBeInstanceOf(PaperImageLoadError)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  test('이미지가 없는 종이는 주소 앞부분이 없어도 그린다', async () => {
+    await renderPageCanvas(createPageDoc('2026-12-01'), 1, plain)
     expect(fetch).not.toHaveBeenCalled()
   })
 })

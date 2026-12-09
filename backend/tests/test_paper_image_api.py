@@ -1,5 +1,7 @@
 """내지 이미지 서버 쪽(#511): 올리기·바꾸기·지우기·읽기 계약, 접근 거절, 운영자 열람, 동시 변경(순차), 실패 계약."""
 
+import datetime as dt
+
 import pytest
 
 from daypage import broadcast, paper_images, photos
@@ -260,16 +262,50 @@ def attach_fails(monkeypatch):
     monkeypatch.setattr(Note, "save", save)
 
 
-def test_attach_failure_cleans_row_and_object_and_sends_nothing(store, sent, monkeypatch, django_capture_on_commit_callbacks):
+def test_attach_failure_keeps_the_row_for_the_sweep_and_sends_nothing(store, sent, monkeypatch, django_capture_on_commit_callbacks):
     owner, _, note_id = member_note()
     attach_fails(monkeypatch)
     with django_capture_on_commit_callbacks(execute=True):
         with pytest.raises(RuntimeError):
             up(owner, note_id)
-    assert not PaperImage.objects.exists()
-    assert store.objects == {}
+    # 커밋 여부를 알 수 없는 실패라 바로 지우지 않는다: 행(unused_since 가 찍힘)과 객체가 남고 종이는 그대로다
+    row = PaperImage.objects.get()
+    assert row.unused_since is not None
+    assert len(store.objects) == 1
     assert sent == []
     assert "image" not in paper_of(owner, note_id)
+    # 유예 뒤에 쓸어 담기가 노트 잠금 안에서 참조를 확인하고 행과 객체를 지운다
+    real = paper_images.clock.now()
+    monkeypatch.setattr(paper_images.clock, "now", lambda: real + paper_images.SWEEP_GRACE + dt.timedelta(minutes=1))
+    assert paper_images.sweep_note(note_id) == 1
+    assert not PaperImage.objects.exists()
+    assert store.objects == {}
+
+
+def test_commit_succeeds_but_completion_fails_keeps_the_attached_image(store, sent, monkeypatch, django_capture_on_commit_callbacks):
+    from django.db import DatabaseError
+
+    owner, _, note_id = member_note()
+    real_attach = paper_images._attach
+
+    def attach_then_lose_the_ack(note_id, image_id):
+        real_attach(note_id, image_id)  # 트랜잭션은 DB 에서 커밋됐다
+        raise DatabaseError("완료 응답을 못 받았다")
+
+    monkeypatch.setattr(paper_images, "_attach", attach_then_lose_the_ack)
+    with django_capture_on_commit_callbacks(execute=True):
+        with pytest.raises(DatabaseError):
+            up(owner, note_id)
+    note = Note.objects.get(pk=note_id)
+    assert note.paper_image is not None
+    assert PaperImage.objects.filter(pk=note.paper_image).exists()
+    assert paper_images.object_key(note_id, note.paper_image) in store.objects
+    # 붙은 이미지는 쓸어 담기도 건드리지 않는다
+    real = paper_images.clock.now()
+    monkeypatch.setattr(paper_images.clock, "now", lambda: real + paper_images.SWEEP_GRACE + dt.timedelta(days=1))
+    assert paper_images.sweep_note(note_id) == 0
+    assert PaperImage.objects.filter(pk=note.paper_image).exists()
+    assert len(store.objects) == 1
 
 
 def test_note_deleted_while_uploading_is_404_and_leaves_nothing(store, sent, monkeypatch):

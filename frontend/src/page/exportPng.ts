@@ -5,7 +5,7 @@ import { LINE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from './geometry'
 import { layerOf, layerPlan, readLayers } from './layers'
 import { paintColorStrokes, paintLayers, paintPaper } from './render'
 import type { Paper } from './paper'
-import { decodePaperImage, paintPaperImage } from './paperImage'
+import { decodePaperImage, paintPaperImage, PaperImageLoadError } from './paperImage'
 import { decodePhoto, readPhotos } from './photos'
 import { textStyle } from './textStyle'
 
@@ -156,7 +156,9 @@ export async function renderPageCanvas(
   if (!ctx) throw new Error('canvas를 쓸 수 없어요')
   paintPaper(ctx, pixelScale, paper)
   // 내지 이미지는 종이 색·무늬 바로 위, 사진·채색·잉크 아래
-  if (paper?.image && paperImages) {
+  if (paper?.image) {
+    // 주소를 못 받았다면 호출 실수다. 이미지를 조용히 빼면 배경 없는 파일이 저장되니 실패로 멈춘다
+    if (!paperImages) throw new PaperImageLoadError()
     const image = await decodePaperImage(paperImages, paper.image)
     paintPaperImage(ctx, image, pixelScale)
     image.close()
