@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
-import { apiAs, freshKakaoId, Hands } from './helpers'
+import { apiAs, freshKakaoId } from './helpers'
+import { strokeUntilGuarded } from './leavehistory'
 
 /**
  * #413 홈에서 노트로 들어가 연결이 끊긴 채 그은 뒤 브라우저 뒤로를 누른다. 앱 안 링크로 나갈 때와 같은 「저장을 확인하지 못한 변경이 있어요」 창이
@@ -15,8 +16,7 @@ export async function backGuardFlow(page: Page) {
   await page.context().setOffline(true)
   await expect(page.getByRole('button', { name: /^오프라인/ })).toBeVisible()
   const v = (await page.locator('.page-viewport').boundingBox())!
-  const hands = await Hands.on(page)
-  await hands.penStroke([
+  await strokeUntilGuarded(page, [
     { x: v.x + 100, y: v.y + 100 },
     { x: v.x + 160, y: v.y + 130 },
     { x: v.x + 200, y: v.y + 150 },
@@ -52,7 +52,7 @@ export async function backGuardLeave(page: Page) {
   await page.context().setOffline(true)
   await expect(page.getByRole('button', { name: /^오프라인/ })).toBeVisible()
   const v = (await page.locator('.page-viewport').boundingBox())!
-  await (await Hands.on(page)).penStroke([
+  await strokeUntilGuarded(page, [
     { x: v.x + 100, y: v.y + 100 },
     { x: v.x + 200, y: v.y + 150 },
   ])
@@ -79,7 +79,7 @@ async function offlineStroke(page: Page, { fromHome = true } = {}) {
   await page.context().setOffline(true)
   await expect(page.getByRole('button', { name: /^오프라인/ })).toBeVisible()
   const v = (await page.locator('.page-viewport').boundingBox())!
-  await (await Hands.on(page)).penStroke([
+  await strokeUntilGuarded(page, [
     { x: v.x + 100, y: v.y + 100 },
     { x: v.x + 200, y: v.y + 150 },
   ])
