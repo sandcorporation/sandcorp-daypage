@@ -30,6 +30,21 @@ def _test_settings(settings):
     admission.reset_store()
 
 
+@pytest.fixture
+def image_store(settings):
+    """사진·내지 이미지용 메모리 저장소(설정도 켠다)."""
+    from daypage import photos
+
+    settings.PHOTO_S3_ENDPOINT = "https://ns.compat.objectstorage.us-example-1.oraclecloud.com"
+    settings.PHOTO_S3_BUCKET = "daypage-photos"
+    settings.PHOTO_S3_ACCESS_KEY = "key"
+    settings.PHOTO_S3_SECRET_KEY = "secret"
+    s = photos.MemoryStore()
+    photos.set_store(s)
+    yield s
+    photos.set_store(None)
+
+
 _CPU_LIMIT_SECONDS = float(os.environ.get("DAYPAGE_TEST_CPU_LIMIT", "1.0"))
 
 

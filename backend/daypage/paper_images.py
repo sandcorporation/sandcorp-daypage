@@ -4,12 +4,13 @@
 바이트는 바뀌지 않는다(그래서 읽기 응답은 오래 캐시해도 된다). id는 노트 종이의 별도 열(Note.paper_image)에 붙는다.
 """
 
+import datetime as dt
 import logging
 
 from django.db import DatabaseError, transaction
 
 from . import clock, paper, photos
-from .models import Note, PaperImage
+from .models import Note, Page, PaperImage
 
 logger = logging.getLogger(__name__)
 
@@ -101,10 +102,12 @@ def upload(note_id: str, data: bytes, mime: str, store: photos.Store) -> dict:
         logger.exception("내지 이미지를 저장소에 올리지 못했어요")
         raise StoreFailed from None
     try:
-        return _attach(note_id, image_id)
+        result = _attach(note_id, image_id)
     except Exception:
         discard(note_id, image_id, store)
         raise
+    sweep_note_quietly(note_id)
+    return result
 
 
 def _attach(note_id: str, image_id: str) -> dict:
@@ -153,4 +156,105 @@ def remove(note_id: str) -> dict:
         PaperImage.objects.filter(pk=previous, note_id=note_id).update(unused_since=clock.now())
         result = of_note(note)
         _announce(note_id, result)
+    sweep_note_quietly(note_id)
     return result
+
+
+# ── 정리 ────────────────────────────────────────────────────────
+# 쓸어 담기: 노트마다 한 트랜잭션(노트 행 잠금)에서 쓰이지 않는 행을 지운다. 대사: 하루 한 번 행이 없는 객체를 지운다.
+# 객체 삭제는 실패해도 되고 늦어도 된다: 행이 없는 객체는 대사가 결국 지운다.
+
+# 올리는 중인 행이 정리되기까지의 여유. 정확성이 아니라 느린 올리기가 불필요하게 실패하지 않게 하는 여유다.
+SWEEP_GRACE = dt.timedelta(minutes=10)
+
+
+def _drop_objects(keys: list[str], store: photos.Store | None) -> None:
+    if not keys or store is None:
+        return
+    try:
+        store.delete(keys)
+    except Exception:
+        logger.exception("내지 이미지 객체 %d개를 저장소에서 지우지 못했어요(대사가 지워요)", len(keys))
+
+
+def sweep_note(note_id: str) -> int:
+    """이 노트에서 쓰이지 않는 이미지 행(유예를 넘기고, 노트의 현재 이미지도 봉인된 장의 이미지도 아닌 것)을 지운다.
+    행을 잠금 안에서 지우고 커밋한 뒤 객체를 지운다. 지운 행 수."""
+    now = clock.now()
+    with transaction.atomic():
+        note = _lock_note(note_id)
+        if note is None:
+            return 0
+        stale = list(
+            PaperImage.objects.filter(note_id=note_id, unused_since__isnull=False, unused_since__lt=now - SWEEP_GRACE)
+            .exclude(pk=note.paper_image or "")
+            .values_list("id", flat=True)
+        )
+        if not stale:
+            return 0
+        sealed = set(
+            Page.objects.filter(note_id=note_id, paper__image__in=stale).values_list("paper__image", flat=True)
+        )
+        gone = [i for i in stale if i not in sealed]
+        PaperImage.objects.filter(pk__in=gone).delete()
+    _drop_objects([object_key(note_id, i) for i in gone], photos.store())
+    return len(gone)
+
+
+def sweep_orphans() -> int:
+    """노트가 이미 없는 행(옛 판의 노트 삭제가 남긴 것, 노트 삭제와 겹친 올리기)을 잠금 없이 행과 객체까지 지운다."""
+    rows = list(PaperImage.objects.exclude(note_id__in=Note.objects.values("pk")).values_list("id", "note_id"))
+    if rows:
+        PaperImage.objects.filter(pk__in=[i for i, _ in rows]).delete()
+        _drop_objects([object_key(n, i) for i, n in rows], photos.store())
+    return len(rows)
+
+
+def sweep_all() -> int:
+    """모든 노트를 쓸어 담는다(매시 도는 주기 작업)."""
+    cutoff = clock.now() - SWEEP_GRACE
+    note_ids = list(
+        PaperImage.objects.filter(unused_since__isnull=False, unused_since__lt=cutoff)
+        .values_list("note_id", flat=True)
+        .distinct()
+    )
+    total = sweep_orphans()
+    for note_id in note_ids:
+        total += sweep_note(note_id)
+    return total
+
+
+def sweep_note_quietly(note_id: str) -> None:
+    """올리기·지우기 뒤의 쓸어 담기. 실패해도 요청은 성공이다(다음 주기 작업이 한다)."""
+    try:
+        sweep_note(note_id)
+    except Exception:
+        logger.exception("내지 이미지를 쓸어 담지 못했어요")
+
+
+def reconcile(store: photos.Store) -> int:
+    """저장소의 내지 이미지 접두어를 훑어 이미지 행이 없는 id의 객체를 지운다. 지운 객체 수.
+
+    순서가 안전의 근거다: ① 목록을 끝까지 먼저 받고(행은 아직 읽지 않는다) ② 객체마다 그때 그 행 하나를 조회하고(행 목록 스냅숏을
+    쓰지 않는다) ③ 없을 때만 지운다 ④ 조회가 DB 오류로 실패하면 이후 객체도 지우지 않고 중단한다(확인 못 한 객체는 있는 것으로 본다).
+    업로드는 항상 행을 먼저 커밋하고 객체를 나중에 올리며 한번 지워진 id의 행은 다시 생기지 않으니, 목록 뒤에 시작한 업로드의
+    객체는 목록에 없고 목록에 있는 객체는 그때의 행으로 판단된다."""
+    keys = store.list_keys(KEY_PREFIX)
+    deleted = 0
+    for key in keys:
+        image_id = image_id_of_key(key)
+        if image_id is None:
+            continue
+        try:
+            has_row = PaperImage.objects.filter(pk=image_id).exists()
+        except DatabaseError:
+            logger.exception("내지 이미지 행을 확인하지 못해 대사를 멈춰요")
+            return deleted
+        if has_row:
+            continue
+        try:
+            store.delete([key])
+            deleted += 1
+        except Exception:
+            logger.exception("행 없는 내지 이미지 객체를 지우지 못했어요")
+    return deleted

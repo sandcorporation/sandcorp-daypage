@@ -607,10 +607,17 @@ def paper_image_response(note: Note, image_id: str) -> HttpResponse:
 @api.delete("/notes/{note_id}")
 def delete_note(request, note_id: str):
     """만든 사람만 지운다. 참여자가 있어도 지우고, 장·기록까지 모두 바로 없앤다(보관하지 않음)."""
-    note = owned_note(request, note_id)
-    photo_keys = [photos.object_key(note.id, pid) for pid in Photo.objects.filter(note=note).values_list("id", flat=True)]
-    note.delete()
-    photos.delete_later(photo_keys)
+    owned_note(request, note_id)
+    # 키 수집·내지 이미지 행 삭제·노트 삭제는 노트 행 잠금을 잡은 한 트랜잭션이다. 올리기의 붙임(같은 잠금 안에서 노트가 살아
+    # 있는지 본다)은 삭제 뒤에 새 이미지를 붙이지 못한다. 객체는 커밋 뒤 지우고 실패하면 대사가 지운다.
+    with transaction.atomic():
+        note = get_object_or_404(Note.objects.select_for_update(), pk=note_id)
+        keys = [photos.object_key(note.id, pid) for pid in Photo.objects.filter(note=note).values_list("id", flat=True)]
+        image_rows = PaperImage.objects.filter(note_id=note.id)
+        keys += [paper_images.object_key(note.id, pid) for pid in image_rows.values_list("id", flat=True)]
+        image_rows.delete()
+        note.delete()
+    photos.delete_later(keys)
     # 접속해 있던 사람들의 방을 닫아 '노트를 찾을 수 없어요'로 보낸다.
     announce_note_event(note_id, {"type": "note.deleted"})
     return HttpResponse(status=204)

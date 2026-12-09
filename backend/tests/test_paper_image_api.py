@@ -14,15 +14,8 @@ JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
 
 
 @pytest.fixture(autouse=True)
-def store(settings):
-    settings.PHOTO_S3_ENDPOINT = "https://ns.compat.objectstorage.us-example-1.oraclecloud.com"
-    settings.PHOTO_S3_BUCKET = "daypage-photos"
-    settings.PHOTO_S3_ACCESS_KEY = "key"
-    settings.PHOTO_S3_SECRET_KEY = "secret"
-    s = photos.MemoryStore()
-    photos.set_store(s)
-    yield s
-    photos.set_store(None)
+def store(image_store):
+    return image_store
 
 
 @pytest.fixture
