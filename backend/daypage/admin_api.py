@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 from ninja.security import SessionAuth
 
-from . import admission, clock, moderation, pages, suggestions
+from . import admission, clock, moderation, pages, paper_images, suggestions
 from .models import AdminLog, Note, NoteMember, Page, Suggestion, User
 
 
@@ -237,13 +237,15 @@ def note_detail(request, note_id: str):
     note = get_object_or_404(Note, pk=note_id)
     moderation.log(request.auth, "view_note", note=note)
     members = NoteMember.objects.filter(note=note).order_by("joined_at", "id")
+    recorded = pages.recorded_pages(note)
+    page_papers = paper_images.of_pages(note.id, (p.paper for p, _, _ in recorded))
     return {
         "id": note.id,
         "name": note.name,
         "createdAt": note.created_at.isoformat(),
         "ownerId": note.owner_id,
         "memberLimit": note.member_limit,
-        "paper": note.paper,
+        "paper": paper_images.of_note(note),
         "closed": moderation.closed(note),
         # 지금 쓰는 장의 키(장을 만들지는 않는다)
         "openPage": pages.current_key(note),
@@ -271,9 +273,9 @@ def note_detail(request, note_id: str):
                 "strokeCount": p.stroke_count,
                 "textBoxCount": p.text_box_count,
                 "photoCount": p.photo_count,
-                "paper": p.paper,
+                "paper": page_papers[i],
             }
-            for p, opened, closed in pages.recorded_pages(note)
+            for i, (p, opened, closed) in enumerate(recorded)
         ],
     }
 
@@ -284,6 +286,14 @@ def note_photo(request, note_id: str, photo_id: str):
     from .api import photo_response
 
     return photo_response(get_object_or_404(Note, pk=note_id), photo_id)
+
+
+@router.get("/notes/{note_id}/paper-image/{image_id}")
+def note_paper_image(request, note_id: str, image_id: str):
+    """노트 종이의 내지 이미지(운영자가 신고된 노트를 볼 때, 참여자가 아니어도). 열람 기록은 장을 열 때 남고 여기서는 남기지 않는다."""
+    from .api import paper_image_response
+
+    return paper_image_response(get_object_or_404(Note, pk=note_id), image_id)
 
 
 @router.get("/notes/{note_id}/pages/{key}")

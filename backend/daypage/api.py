@@ -15,7 +15,7 @@ from ninja.security import django_auth
 
 from . import health as health_checks
 from . import broadcast, clock, member_state, membership, moderation, pages, paper, paper_images, photos, rooms, sealing, shortcuts, suggestions
-from .models import Note, NoteBan, NoteMember, Page, Photo, Suggestion
+from .models import Note, NoteBan, NoteMember, Page, PaperImage, Photo, Suggestion
 
 
 class ApiError(Exception):
@@ -541,6 +541,64 @@ def photo_response(note: Note, photo_id: str) -> HttpResponse:
         raise Http404
     res = HttpResponse(data, content_type=photo.mime)
     # 같은 id의 사진은 바뀌지 않는다. 저장소 요청을 줄이려고 브라우저가 오래 들고 있게 한다.
+    res["Cache-Control"] = "private, max-age=31536000, immutable"
+    res["X-Content-Type-Options"] = "nosniff"
+    return res
+
+
+@api.post("/notes/{note_id}/paper-image")
+def upload_paper_image(request, note_id: str):
+    """노트 내지 이미지 올리기(본문은 줄인 그림 바이트 그대로). 참여자라면 누구나. 모든 장 맨 아래 배경이 되고, 갱신된 종이를 돌려준다."""
+    note = member_note(request, note_id)
+    s = photos.store()
+    if s is None:
+        raise ApiError(503, "photos_off", "지금은 내지 이미지를 올릴 수 없어요.")
+    data = request.body
+    if len(data) > paper_images.MAX_BYTES:
+        raise ApiError(413, "paper_image_too_big", "내지 이미지가 너무 커요.")
+    mime = photos.sniff_mime(data)
+    if mime is None:
+        raise ApiError(400, "bad_paper_image", "PNG·JPEG·WebP 이미지만 올릴 수 있어요.")
+    try:
+        return paper_images.upload(note.id, data, mime, s)
+    except paper_images.Unavailable:
+        raise ApiError(503, "paper_image_unavailable", "지금은 내지 이미지를 올릴 수 없어요. 잠시 뒤 다시 해 주세요.")
+    except paper_images.StoreFailed:
+        raise ApiError(502, "paper_image_store_failed", "내지 이미지를 올리지 못했어요. 잠시 뒤 다시 해 주세요.")
+    except paper_images.NoteGone:
+        raise ApiError(404, "note_gone", "노트를 찾을 수 없어요.")
+    except paper_images.ImageGone:
+        raise ApiError(409, "paper_image_gone", "올리는 사이 이미지가 정리됐어요. 다시 올려 주세요.")
+
+
+@api.delete("/notes/{note_id}/paper-image")
+def delete_paper_image(request, note_id: str):
+    """내지 이미지 지우기: 종이에서 빼고 원래 종이로 돌아간다. 참여자라면 누구나. 갱신된 종이를 돌려준다."""
+    member_note(request, note_id)
+    try:
+        return paper_images.remove(note_id)
+    except paper_images.NoteGone:
+        raise ApiError(404, "note_gone", "노트를 찾을 수 없어요.")
+
+
+@api.get("/notes/{note_id}/paper-image/{image_id}")
+def get_paper_image(request, note_id: str, image_id: str):
+    """내지 이미지 바이트(지금 이미지와 봉인된 장이 가리키는 이미지). 같은 출처라 캔버스에 그려 저장할 수 있다."""
+    note = member_note(request, note_id)
+    return paper_image_response(note, image_id)
+
+
+def paper_image_response(note: Note, image_id: str) -> HttpResponse:
+    row = get_object_or_404(PaperImage, pk=image_id, note=note)
+    s = photos.store()
+    if s is None:
+        raise Http404
+    try:
+        data = s.get(paper_images.object_key(note.id, row.id))
+    except Exception:
+        raise Http404
+    res = HttpResponse(data, content_type=row.mime)
+    # 같은 id의 바이트는 바뀌지 않는다.
     res["Cache-Control"] = "private, max-age=31536000, immutable"
     res["X-Content-Type-Options"] = "nosniff"
     return res
