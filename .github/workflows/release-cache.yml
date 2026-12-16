@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
         with:
           python-version-file: backend/.python-version
       - run: pip install 'uv>=0.9,<0.10'
@@ -151,7 +151,7 @@ jobs:
       - if: steps.cache.outputs.cache-hit != 'true'
         run: bash ../scripts/ci/test-db.sh start
       - if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
         with:
           python-version-file: backend/.python-version
       - if: steps.cache.outputs.cache-hit != 'true'
@@ -191,7 +191,7 @@ jobs:
       - id: exists
         run: if docker manifest inspect "${{ steps.ref.outputs.ref }}" >/dev/null 2>&1; then echo "found=true" >> "$GITHUB_OUTPUT"; fi
       - if: steps.exists.outputs.found != 'true'
-        uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
         with:
           python-version-file: backend/.python-version
       - if: steps.exists.outputs.found != 'true'

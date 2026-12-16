@@ -134,7 +134,7 @@ jobs:
           persist-credentials: false
           fetch-depth: ${{ needs.plan.outputs.light == 'true' && '0' || '1' }} # 초안은 기준 갈래와 견준다
       - run: bash ../scripts/ci/test-db.sh start
-      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
         with:
           python-version-file: backend/.python-version
       - run: pip install 'uv>=0.9,<0.10'
@@ -273,7 +273,7 @@ jobs:
       - run: bash ../scripts/ci/test-db.sh start
         env:
           CI_DB_IMAGE: ${{ format('ghcr.io/sandcorporation/daypage-ci-db:{0}', hashFiles('backend/daypage/migrations/*.py', 'backend/uv.lock')) }}
-      - uses: actions/setup-python@7f4fc3e22c37d6ff65e88745f38bd3157c663f7c # v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v5
         with:
           python-version-file: backend/.python-version
       - run: pip install 'uv>=0.9,<0.10'
